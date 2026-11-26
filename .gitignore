@@ -12,8 +12,10 @@ telegram_bot/config.json
 __pycache__/
 *.pyc
 
-# Large archive bundles (Hosted on Cloudflare R2 CDN)
+# Large archive bundles & binaries (Hosted on Cloudflare R2 CDN)
 *.zip
 downloads/*.zip
+downloads/*.apk
+android-native/
 .wrangler/
 .DS_Store

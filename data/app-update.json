@@ -2,10 +2,11 @@
   "versionCode": 10200,
   "versionName": "1.2.0-beta",
   "minSupportedVersion": "1.0.0",
-  "releaseDate": "2026-11-16",
-  "packageName": "com.htetofficial.app",
-  "apkUrl": "https://github.com/htetofficial/htetofficial.github.io/releases/tag/v1.2.0-beta",
-  "directDownloadUrl": "https://github.com/htetofficial/htetofficial.github.io/releases/download/v1.2.0-beta/htet-official-v1.2.0-beta.apk",
+  "releaseDate": "2026-11-26",
+  "packageName": "org.htetofficial.app",
+  "apkUrl": "https://web.htetofficial.workers.dev/downloads/htet-official.apk",
+  "directDownloadUrl": "https://web.htetofficial.workers.dev/downloads/htet-official.apk",
+  "githubReleaseUrl": "https://github.com/htetofficial/htetofficial.github.io/releases/tag/v1.2.0-beta",
   "releaseNotes": {
     "mm": "Htet Official Android App (v1.2.0-beta) တရားဝင် ထွက်ရှိပါပြီ။ မြန်မာစာလုံးပေါင်း စနစ်သစ်၊ အော့ဖ်လိုင်း စာကြည့်တိုက်နှင့် မြန်ဆန်သော စာဖတ်အတွေ့အကြုံများ ပါဝင်ပါသည်။",
     "en": "Htet Official Android App (v1.2.0-beta) released. Features offline research library, Pyidaungsu typography, and high-performance reading engine."

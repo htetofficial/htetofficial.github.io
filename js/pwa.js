@@ -400,20 +400,20 @@
           </p>
 
           <div class="space-y-2.5 mb-5">
-            <a href="https://github.com/htetofficial/htetofficial.github.io/releases/tag/v1.2.0-beta" target="_blank" rel="noopener noreferrer" class="p-3.5 rounded-2xl border border-emerald-500/30 bg-emerald-50/70 dark:bg-emerald-950/30 hover:border-emerald-500/60 transition-all flex items-center justify-between group">
+            <a href="downloads/htet-official.apk" download="htet-official.apk" class="p-3.5 rounded-2xl border border-emerald-500/30 bg-emerald-50/70 dark:bg-emerald-950/30 hover:border-emerald-500/60 transition-all flex items-center justify-between group">
               <div class="flex items-center space-x-3">
                 <div class="w-8 h-8 rounded-xl bg-emerald-500 text-white flex items-center justify-center text-base shrink-0 group-hover:scale-105 transition-transform">
                   <i class="ri-download-2-line"></i>
                 </div>
                 <div>
                   <div class="text-xs font-bold text-charcoal flex items-center gap-1.5">
-                    <span>Android APK ဒေါင်းလုဒ်</span>
-                    <span class="text-[9px] px-1.5 py-0.2 rounded-md bg-emerald-600 text-white font-mono font-bold">v1.2.0-beta</span>
+                    <span>Android APK တိုက်ရိုက်ဒေါင်းလုဒ်</span>
+                    <span class="text-[9px] px-1.5 py-0.2 rounded-md bg-emerald-600 text-white font-mono font-bold">Official</span>
                   </div>
-                  <div class="text-[10px] text-muted">တရားဝင် Android App Package Installer</div>
+                  <div class="text-[10px] text-muted">တရားဝင် Android App Package (Direct APK)</div>
                 </div>
               </div>
-              <i class="ri-arrow-right-line text-muted group-hover:text-emerald-600 transition-colors"></i>
+              <i class="ri-arrow-down-line text-muted group-hover:text-emerald-600 transition-colors"></i>
             </a>
 
             <button id="android-pwa-trigger-btn" class="w-full p-3.5 rounded-2xl border border-hairline bg-cream/70 dark:bg-stone-900/60 hover:bg-cream dark:hover:bg-stone-900 transition-all flex items-center justify-between text-left group cursor-pointer">
@@ -564,12 +564,12 @@
           </p>
 
           <div class="mb-5">
-            <a href="https://github.com/htetofficial/htetofficial.github.io/releases/tag/v1.2.0-beta" target="_blank" rel="noopener noreferrer" class="p-3 rounded-2xl border border-emerald-500/30 bg-emerald-50/70 dark:bg-emerald-950/30 hover:border-emerald-500/60 transition-all flex items-center justify-between group">
+            <a href="downloads/htet-official.apk" download="htet-official.apk" class="p-3 rounded-2xl border border-emerald-500/30 bg-emerald-50/70 dark:bg-emerald-950/30 hover:border-emerald-500/60 transition-all flex items-center justify-between group">
               <div class="flex items-center space-x-2.5">
                 <i class="ri-android-line text-lg text-emerald-600"></i>
                 <div class="text-xs font-bold text-charcoal">Android ဖုန်းသုံးစွဲသူများအတွက် APK ရယူရန်</div>
               </div>
-              <i class="ri-external-link-line text-muted group-hover:text-emerald-600"></i>
+              <i class="ri-download-2-line text-muted group-hover:text-emerald-600"></i>
             </a>
           </div>
 
@@ -973,7 +973,7 @@
               <span class="truncate font-medium">${config.announcementText}</span>
             </div>
             <div class="flex items-center space-x-2 shrink-0">
-              <a href="https://github.com/htetofficial/htetofficial.github.io/releases/tag/v1.2.0-beta" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-full bg-white text-[#8A2B1D] hover:bg-cream font-bold text-[11px] flex items-center space-x-1 transition-all shadow-xs" aria-label="Android App ရယူရန်">
+              <a href="downloads/htet-official.apk" download="htet-official.apk" class="px-2.5 py-1 rounded-full bg-white text-[#8A2B1D] hover:bg-cream font-bold text-[11px] flex items-center space-x-1 transition-all shadow-xs" aria-label="Android App ရယူရန်">
                 <i class="ri-android-line text-xs"></i>
                 <span class="hidden sm:inline">Android App</span>
                 <span>ရယူရန်</span>
