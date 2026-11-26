@@ -115,179 +115,374 @@ def copy_web_assets():
     print("✓ Offline Web & Research Assets bundled into Resources/www")
 
 def generate_start_page():
-    start_html = """<!DOCTYPE html>
+    start_html = r"""<!DOCTYPE html>
 <html lang="my" class="light">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>စာမျက်နှာသစ် — ထက် ဘရောက်ဇာ (Htet Browser)</title>
-  <link rel="stylesheet" href="css/tailwind.css">
-  <link rel="stylesheet" href="fonts/fonts.css">
   <link rel="stylesheet" href="css/remixicon.css">
+  <script src="js/tailwind.min.js"></script>
   <style>
-    body { font-family: 'Pyidaungsu', -apple-system, BlinkMacSystemFont, sans-serif; }
-    .glass-card { background: rgba(255, 255, 255, 0.7); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+    @font-face {
+      font-family: 'Pyidaungsu';
+      src: url('fonts/Pyidaungsu-Regular.ttf') format('truetype');
+      font-weight: 400;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: 'Pyidaungsu';
+      src: url('fonts/Pyidaungsu-Bold.ttf') format('truetype');
+      font-weight: 700;
+      font-display: swap;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Pyidaungsu', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: radial-gradient(circle at 10% 20%, rgba(184, 58, 45, 0.05), transparent 40%),
+                  radial-gradient(circle at 90% 80%, rgba(59, 130, 246, 0.05), transparent 40%),
+                  #FAF8F5;
+      color: #1D1D1F;
+      min-height: 100vh;
+      margin: 0;
+      transition: background-color 0.3s ease, color 0.3s ease;
+    }
     @media (prefers-color-scheme: dark) {
-      .glass-card { background: rgba(30, 30, 32, 0.75); }
+      body {
+        background: radial-gradient(circle at 10% 20%, rgba(184, 58, 45, 0.12), transparent 40%),
+                    radial-gradient(circle at 90% 80%, rgba(59, 130, 246, 0.08), transparent 40%),
+                    #121215;
+        color: #F5F5F7;
+      }
+      .glass {
+        background: rgba(28, 28, 32, 0.75) !important;
+        border-color: rgba(255, 255, 255, 0.08) !important;
+      }
+      .glass-card {
+        background: rgba(28, 28, 32, 0.72) !important;
+        border-color: rgba(255, 255, 255, 0.08) !important;
+      }
+      .glass-card:hover {
+        border-color: rgba(184, 58, 45, 0.5) !important;
+        background: rgba(36, 36, 42, 0.85) !important;
+      }
+    }
+    .glass {
+      background: rgba(255, 255, 255, 0.82);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(0, 0, 0, 0.06);
+    }
+    .glass-card {
+      background: rgba(255, 255, 255, 0.75);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(0, 0, 0, 0.06);
+      transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .glass-card:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 12px 30px -6px rgba(0, 0, 0, 0.08);
+      border-color: rgba(184, 58, 45, 0.4);
+    }
+    .engine-btn.active {
+      background: #B83A2D !important;
+      color: white !important;
     }
   </style>
 </head>
-<body class="bg-[#FAF8F5] dark:bg-[#121214] text-[#1D1D1F] dark:text-[#F5F5F7] min-h-screen flex flex-col justify-between selection:bg-[#B83A2D] selection:text-white transition-colors duration-300">
+<body class="flex flex-col justify-between min-h-screen selection:bg-[#B83A2D] selection:text-white">
 
-  <!-- Header Utilities -->
-  <header class="w-full max-w-5xl mx-auto px-6 py-6 flex items-center justify-between">
-    <div class="flex items-center space-x-3">
-      <div class="w-10 h-10 rounded-2xl bg-[#B83A2D] text-white flex items-center justify-center font-bold text-xl shadow-md">
+  <!-- Header -->
+  <header class="w-full max-w-5xl mx-auto px-6 py-5 flex flex-wrap items-center justify-between gap-4">
+    <div class="flex items-center space-x-3.5">
+      <div class="w-10 h-10 rounded-2xl bg-[#B83A2D] text-white flex items-center justify-center font-bold text-xl shadow-lg ring-2 ring-[#B83A2D]/30 shrink-0">
         ထ
       </div>
       <div>
-        <h1 class="font-bold text-base leading-tight">ထက် ဘရောက်ဇာ</h1>
-        <span class="text-[11px] text-gray-500 font-mono tracking-wider">Htet Browser v2.0 • Myanmar Native Engine</span>
+        <div class="flex items-center space-x-2">
+          <h1 class="font-extrabold text-base tracking-tight leading-none">ထက် ဘရောက်ဇာ</h1>
+          <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-[#B83A2D]/10 text-[#B83A2D] border border-[#B83A2D]/20">v2.0</span>
+        </div>
+        <p class="text-[11px] text-gray-500 font-mono tracking-wide mt-0.5">Apple Silicon Native • Myanmar First Web Engine</p>
       </div>
     </div>
-    <div class="flex items-center space-x-3 text-xs text-gray-500 font-mono">
-      <span id="burmese-clock" class="px-3 py-1.5 rounded-full bg-black/5 dark:bg-white/5 border border-black/5 dark:border-white/5">...</span>
+
+    <!-- Live Myanmar Time & Date -->
+    <div class="flex items-center space-x-2 text-xs font-mono">
+      <div class="px-3.5 py-1.5 rounded-full glass flex items-center space-x-2 shadow-xs">
+        <i class="ri-time-line text-[#B83A2D]"></i>
+        <span id="live-time" class="font-bold">...</span>
+      </div>
+      <div class="hidden sm:flex px-3.5 py-1.5 rounded-full glass items-center space-x-2 shadow-xs">
+        <i class="ri-calendar-line text-[#B83A2D]"></i>
+        <span id="live-date">...</span>
+      </div>
     </div>
   </header>
 
-  <!-- Central Search & Speed Dial -->
-  <main class="w-full max-w-3xl mx-auto px-6 my-auto text-center">
+  <!-- Central Search & Experience -->
+  <main class="w-full max-w-4xl mx-auto px-6 my-auto py-4 text-center">
 
-    <!-- Brand Emblem -->
-    <div class="mb-6 inline-block">
-      <span class="px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-600 border border-emerald-500/20">
-        🇲🇲 မြန်မာပြည်အတွက် သီးသန့် အဆင့်မြင့် ဘရောက်ဇာ
-      </span>
+    <!-- Greeting Badge -->
+    <div class="mb-3 inline-flex items-center space-x-2 px-3.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-600 border border-emerald-500/20">
+      <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+      <span id="greeting-text">မင်္ဂလာနံနက်ခင်းပါ</span>
     </div>
 
-    <h2 class="text-3xl sm:text-4xl font-extrabold mb-8 tracking-tight font-serif">
+    <h2 class="text-3xl sm:text-4xl font-extrabold mb-6 tracking-tight font-serif text-gray-900 dark:text-gray-50">
       ဗဟုသုတနှင့် သုတေသနကမ္ဘာကို ရှာဖွေပါ
     </h2>
 
+    <!-- Search Engine Switcher Pills -->
+    <div class="inline-flex items-center p-1 rounded-2xl glass mb-4 space-x-1 text-xs font-medium">
+      <button onclick="setEngine('google')" id="eng-google" class="engine-btn active px-3.5 py-1.5 rounded-xl cursor-pointer transition-all flex items-center space-x-1.5">
+        <i class="ri-google-fill"></i>
+        <span>Google</span>
+      </button>
+      <button onclick="setEngine('duckduckgo')" id="eng-duckduckgo" class="engine-btn px-3.5 py-1.5 rounded-xl cursor-pointer transition-all flex items-center space-x-1.5 text-gray-600 dark:text-gray-300">
+        <i class="ri-shield-check-fill"></i>
+        <span>DuckDuckGo</span>
+      </button>
+      <button onclick="setEngine('bing')" id="eng-bing" class="engine-btn px-3.5 py-1.5 rounded-xl cursor-pointer transition-all flex items-center space-x-1.5 text-gray-600 dark:text-gray-300">
+        <i class="ri-microsoft-fill"></i>
+        <span>Bing</span>
+      </button>
+      <button onclick="setEngine('wikipedia')" id="eng-wikipedia" class="engine-btn px-3.5 py-1.5 rounded-xl cursor-pointer transition-all flex items-center space-x-1.5 text-gray-600 dark:text-gray-300">
+        <i class="ri-global-line"></i>
+        <span>ဝီကီပီးဒီးယား</span>
+      </button>
+      <button onclick="setEngine('htet')" id="eng-htet" class="engine-btn px-3.5 py-1.5 rounded-xl cursor-pointer transition-all flex items-center space-x-1.5 text-gray-600 dark:text-gray-300">
+        <i class="ri-article-line"></i>
+        <span>သုတေသန</span>
+      </button>
+    </div>
+
     <!-- Search Box -->
-    <div class="glass-card border border-black/10 dark:border-white/10 rounded-3xl p-2 shadow-2xl mb-8 flex items-center transition-all focus-within:ring-2 focus-within:ring-[#B83A2D]">
+    <div class="glass rounded-3xl p-2.5 shadow-xl mb-7 flex items-center transition-all ring-1 ring-black/5 dark:ring-white/10 focus-within:ring-2 focus-within:ring-[#B83A2D] max-w-2xl mx-auto">
       <div class="w-10 h-10 flex items-center justify-center text-gray-400 text-lg">
         <i class="ri-search-line"></i>
       </div>
-      <input type="text" id="start-search-input" placeholder="Google သို့မဟုတ် အင်တာနက်တွင် ရှာဖွေလိုသည်ကို ရိုက်ထည့်ပါ (URL လည်း ရိုက်နိုင်သည်)..." class="w-full bg-transparent border-none outline-none text-sm sm:text-base px-2 py-2.5 text-gray-800 dark:text-gray-100 placeholder-gray-400">
-      <button onclick="handleSearch()" class="px-5 py-2.5 rounded-2xl bg-[#B83A2D] hover:bg-[#9E2F23] text-white font-semibold text-xs transition-colors flex items-center space-x-1 shrink-0 cursor-pointer">
-        <span>ရှာမည်</span>
+      <input type="text" id="start-search-input" autofocus placeholder="ရှာဖွေလိုသည်ကို ရိုက်ထည့်ပါ (ဝက်ဘ်လိပ်စာလည်း ရိုက်နိုင်ပါသည်)..." class="w-full bg-transparent border-none outline-none text-sm sm:text-base px-2 py-2 text-gray-800 dark:text-gray-100 placeholder-gray-400 font-normal">
+      <button onclick="clearSearchInput()" id="clear-search-btn" class="hidden text-gray-400 hover:text-gray-600 px-2 cursor-pointer">
+        <i class="ri-close-circle-fill text-lg"></i>
+      </button>
+      <button onclick="handleSearch()" class="px-5 py-2.5 rounded-2xl bg-[#B83A2D] hover:bg-[#9E2F23] text-white font-semibold text-xs transition-all flex items-center space-x-1.5 shrink-0 cursor-pointer shadow-md">
+        <span>ရှာဖွေမည်</span>
         <i class="ri-arrow-right-line"></i>
       </button>
     </div>
 
-    <!-- Speed Dial Bookmarks -->
-    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3.5 mb-10 text-left">
-      <a href="index.html" class="glass-card p-3.5 rounded-2xl border border-black/5 dark:border-white/5 hover:border-[#B83A2D]/50 hover:shadow-md transition-all flex items-center space-x-3 group">
-        <div class="w-10 h-10 rounded-xl bg-red-500/10 text-red-600 flex items-center justify-center text-lg shrink-0 group-hover:scale-105 transition-transform">
-          <i class="ri-government-line"></i>
-        </div>
-        <div class="min-w-0">
-          <div class="text-xs font-bold truncate">ထက် ပင်မ</div>
-          <div class="text-[10px] text-gray-400 truncate">Htet Official Home</div>
-        </div>
-      </a>
+    <!-- 8 Speed Dial Cards Grid -->
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 mb-7 text-left max-w-3xl mx-auto">
 
-      <a href="articles.html" class="glass-card p-3.5 rounded-2xl border border-black/5 dark:border-white/5 hover:border-[#B83A2D]/50 hover:shadow-md transition-all flex items-center space-x-3 group">
-        <div class="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-600 flex items-center justify-center text-lg shrink-0 group-hover:scale-105 transition-transform">
+      <a href="articles.html" class="glass-card p-3.5 rounded-2xl flex items-center space-x-3 group cursor-pointer">
+        <div class="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-600 flex items-center justify-center text-xl shrink-0 group-hover:scale-110 transition-transform">
           <i class="ri-article-line"></i>
         </div>
         <div class="min-w-0">
-          <div class="text-xs font-bold truncate">သုတေသနများ</div>
+          <div class="text-xs font-bold truncate text-gray-900 dark:text-gray-100">သုတေသနများ</div>
           <div class="text-[10px] text-gray-400 truncate">Articles Archive</div>
         </div>
       </a>
 
-      <a href="publications.html" class="glass-card p-3.5 rounded-2xl border border-black/5 dark:border-white/5 hover:border-[#B83A2D]/50 hover:shadow-md transition-all flex items-center space-x-3 group">
-        <div class="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-600 flex items-center justify-center text-lg shrink-0 group-hover:scale-105 transition-transform">
+      <a href="publications.html" class="glass-card p-3.5 rounded-2xl flex items-center space-x-3 group cursor-pointer">
+        <div class="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-600 flex items-center justify-center text-xl shrink-0 group-hover:scale-110 transition-transform">
           <i class="ri-book-open-line"></i>
         </div>
         <div class="min-w-0">
-          <div class="text-xs font-bold truncate">စာအုပ် စာတမ်း</div>
+          <div class="text-xs font-bold truncate text-gray-900 dark:text-gray-100">စာအုပ် စာတမ်း</div>
           <div class="text-[10px] text-gray-400 truncate">Monographs & Books</div>
         </div>
       </a>
 
-      <a href="glossary.html" class="glass-card p-3.5 rounded-2xl border border-black/5 dark:border-white/5 hover:border-[#B83A2D]/50 hover:shadow-md transition-all flex items-center space-x-3 group">
-        <div class="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center text-lg shrink-0 group-hover:scale-105 transition-transform">
+      <a href="glossary.html" class="glass-card p-3.5 rounded-2xl flex items-center space-x-3 group cursor-pointer">
+        <div class="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center text-xl shrink-0 group-hover:scale-110 transition-transform">
           <i class="ri-character-recognition-line"></i>
         </div>
         <div class="min-w-0">
-          <div class="text-xs font-bold truncate">ဝေါဟာရ အဘိဓာန်</div>
+          <div class="text-xs font-bold truncate text-gray-900 dark:text-gray-100">ဝေါဟာရ အဘိဓာန်</div>
           <div class="text-[10px] text-gray-400 truncate">Myanmar Lexicon</div>
         </div>
       </a>
 
-      <a href="https://www.google.com" class="glass-card p-3.5 rounded-2xl border border-black/5 dark:border-white/5 hover:border-blue-500/50 hover:shadow-md transition-all flex items-center space-x-3 group">
-        <div class="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-600 flex items-center justify-center text-lg shrink-0 group-hover:scale-105 transition-transform">
+      <a href="journal.html" class="glass-card p-3.5 rounded-2xl flex items-center space-x-3 group cursor-pointer">
+        <div class="w-10 h-10 rounded-xl bg-purple-500/10 text-purple-600 flex items-center justify-center text-xl shrink-0 group-hover:scale-110 transition-transform">
+          <i class="ri-booklet-line"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="text-xs font-bold truncate text-gray-900 dark:text-gray-100">အတွေးအမြင်</div>
+          <div class="text-[10px] text-gray-400 truncate">Personal Journal</div>
+        </div>
+      </a>
+
+      <a href="https://www.google.com" class="glass-card p-3.5 rounded-2xl flex items-center space-x-3 group cursor-pointer">
+        <div class="w-10 h-10 rounded-xl bg-red-500/10 text-red-600 flex items-center justify-center text-xl shrink-0 group-hover:scale-110 transition-transform">
           <i class="ri-google-fill"></i>
         </div>
         <div class="min-w-0">
-          <div class="text-xs font-bold truncate">Google Search</div>
+          <div class="text-xs font-bold truncate text-gray-900 dark:text-gray-100">Google Search</div>
           <div class="text-[10px] text-gray-400 truncate">google.com</div>
         </div>
       </a>
 
-      <a href="https://my.wikipedia.org" class="glass-card p-3.5 rounded-2xl border border-black/5 dark:border-white/5 hover:border-gray-500/50 hover:shadow-md transition-all flex items-center space-x-3 group">
-        <div class="w-10 h-10 rounded-xl bg-gray-500/10 text-gray-600 flex items-center justify-center text-lg shrink-0 group-hover:scale-105 transition-transform">
+      <a href="https://my.wikipedia.org" class="glass-card p-3.5 rounded-2xl flex items-center space-x-3 group cursor-pointer">
+        <div class="w-10 h-10 rounded-xl bg-gray-500/10 text-gray-600 flex items-center justify-center text-xl shrink-0 group-hover:scale-110 transition-transform">
           <i class="ri-global-line"></i>
         </div>
         <div class="min-w-0">
-          <div class="text-xs font-bold truncate">ဝီကီပီးဒီးယား</div>
+          <div class="text-xs font-bold truncate text-gray-900 dark:text-gray-100">ဝီကီပီးဒီးယား</div>
           <div class="text-[10px] text-gray-400 truncate">my.wikipedia.org</div>
         </div>
       </a>
 
-      <a href="https://t.me/htetmmofficial" class="glass-card p-3.5 rounded-2xl border border-black/5 dark:border-white/5 hover:border-cyan-500/50 hover:shadow-md transition-all flex items-center space-x-3 group">
-        <div class="w-10 h-10 rounded-xl bg-cyan-500/10 text-cyan-600 flex items-center justify-center text-lg shrink-0 group-hover:scale-105 transition-transform">
+      <a href="https://t.me/htetmmofficial" class="glass-card p-3.5 rounded-2xl flex items-center space-x-3 group cursor-pointer">
+        <div class="w-10 h-10 rounded-xl bg-cyan-500/10 text-cyan-600 flex items-center justify-center text-xl shrink-0 group-hover:scale-110 transition-transform">
           <i class="ri-telegram-fill"></i>
         </div>
         <div class="min-w-0">
-          <div class="text-xs font-bold truncate">Telegram ချန်နယ်</div>
+          <div class="text-xs font-bold truncate text-gray-900 dark:text-gray-100">Telegram Channel</div>
           <div class="text-[10px] text-gray-400 truncate">@htetmmofficial</div>
         </div>
       </a>
 
-      <a href="journal.html" class="glass-card p-3.5 rounded-2xl border border-black/5 dark:border-white/5 hover:border-purple-500/50 hover:shadow-md transition-all flex items-center space-x-3 group">
-        <div class="w-10 h-10 rounded-xl bg-purple-500/10 text-purple-600 flex items-center justify-center text-lg shrink-0 group-hover:scale-105 transition-transform">
-          <i class="ri-booklet-line"></i>
+      <a href="technology.html" class="glass-card p-3.5 rounded-2xl flex items-center space-x-3 group cursor-pointer">
+        <div class="w-10 h-10 rounded-xl bg-rose-500/10 text-[#B83A2D] flex items-center justify-center text-xl shrink-0 group-hover:scale-110 transition-transform">
+          <i class="ri-cpu-line"></i>
         </div>
         <div class="min-w-0">
-          <div class="text-xs font-bold truncate">အတွေးအမြင်</div>
-          <div class="text-[10px] text-gray-400 truncate">Personal Journal</div>
+          <div class="text-xs font-bold truncate text-gray-900 dark:text-gray-100">နည်းပညာ စနစ်များ</div>
+          <div class="text-[10px] text-gray-400 truncate">Architecture & Tools</div>
         </div>
       </a>
+
+    </div>
+
+    <!-- In-Page Interactive Tools Box (Zawgyi Converter & Quick Dictionary) -->
+    <div class="glass-card rounded-2xl p-5 mb-7 text-left max-w-2xl mx-auto border border-black/5 dark:border-white/5 shadow-xs">
+      <div class="flex items-center justify-between mb-4 border-b border-black/5 dark:border-white/5 pb-3">
+        <div class="flex items-center space-x-2">
+          <button onclick="switchToolTab('converter')" id="tool-tab-converter" class="tab-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-[#B83A2D]/10 text-[#B83A2D] cursor-pointer">
+            <i class="ri-translate-2 mr-1"></i> ဇော်ဂျီ ↔ ယူနီကုဒ် ကူးပြောင်းမည်
+          </button>
+          <button onclick="switchToolTab('dictionary')" id="tool-tab-dictionary" class="tab-btn px-3 py-1.5 rounded-xl text-xs font-bold text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 cursor-pointer">
+            <i class="ri-book-read-line mr-1"></i> အမြန် ဝေါဟာရ ရှာဖွေရေး
+          </button>
+        </div>
+        <span class="text-[11px] text-gray-400 font-mono">In-Page Tools</span>
+      </div>
+
+      <!-- Tool 1: Converter Pane -->
+      <div id="pane-converter">
+        <textarea id="converter-text" rows="3" placeholder="ပြောင်းလဲလိုသော စာသားကို ဤနေရာတွင် ရိုက်ထည့်ပါ သို့မဟုတ် ကူးထည့်ပါ..." class="w-full p-3 rounded-xl bg-black/5 dark:bg-white/5 border border-black/5 dark:border-white/5 text-xs text-gray-800 dark:text-gray-100 outline-none resize-none mb-3 font-normal"></textarea>
+        <div class="flex items-center justify-between">
+          <div class="flex space-x-2">
+            <button onclick="convertText('z2u')" class="px-3.5 py-1.5 rounded-xl bg-[#B83A2D] text-white text-xs font-semibold cursor-pointer hover:bg-[#9E2F23] transition-colors">
+              ဇော်ဂျီ ➔ ယူနီကုဒ်
+            </button>
+            <button onclick="convertText('u2z')" class="px-3.5 py-1.5 rounded-xl bg-black/10 dark:bg-white/10 hover:bg-black/15 text-xs font-semibold cursor-pointer transition-colors">
+              ယူနီကုဒ် ➔ ဇော်ဂျီ
+            </button>
+          </div>
+          <button onclick="copyConvertedText()" id="copy-btn" class="px-3.5 py-1.5 rounded-xl text-xs font-medium text-gray-600 dark:text-gray-300 hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer flex items-center space-x-1">
+            <i class="ri-file-copy-line"></i>
+            <span id="copy-label">ကူးယူမည်</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Tool 2: Dictionary Pane -->
+      <div id="pane-dictionary" class="hidden">
+        <div class="flex space-x-2 mb-3">
+          <input type="text" id="dict-search-input" placeholder="မြန်မာ သို့မဟုတ် အင်္ဂလိပ် စကားလုံး ရိုက်ထည့်ပါ..." class="w-full p-2.5 rounded-xl bg-black/5 dark:bg-white/5 border border-black/5 dark:border-white/5 text-xs text-gray-800 dark:text-gray-100 outline-none">
+          <button onclick="searchDictionary()" class="px-4 py-2.5 rounded-xl bg-[#B83A2D] text-white text-xs font-semibold shrink-0 cursor-pointer">
+            ရှာဖွေမည်
+          </button>
+        </div>
+        <div id="dict-result-box" class="p-3 rounded-xl bg-black/5 dark:bg-white/5 text-xs text-gray-600 dark:text-gray-300 min-h-[60px] leading-relaxed">
+          အဘိဓာန် ရှာဖွေလိုသော ဝေါဟာရကို ရိုက်ထည့်ပြီး ရှာဖွေပါ (သို့မဟုတ် Keyboard Shortcut: <span class="font-bold text-[#B83A2D]">Cmd + Shift + D</span> ဖြင့် Native HUD ကို ဖွင့်နိုင်ပါသည်)။
+        </div>
+      </div>
     </div>
 
     <!-- Daily Quote Box -->
-    <div id="quote-box" class="glass-card border border-black/5 dark:border-white/5 rounded-2xl p-4 text-xs leading-relaxed text-gray-600 dark:text-gray-300 max-w-xl mx-auto shadow-xs">
-      <i class="ri-double-quotes-l text-lg text-[#B83A2D] mr-1"></i>
-      <span id="quote-text">လူသားတိုင်း လွတ်လပ်စွာ တွေးခေါ်ခွင့်နှင့် ဂုဏ်သိက္ခာရှိစွာ ရှင်သန်ခွင့် ရှိသည်။</span>
-      <span class="block mt-1 font-bold text-right text-gray-400">— ထက် (Htet Official)</span>
+    <div id="quote-box" class="glass-card rounded-2xl p-4 text-xs leading-relaxed text-gray-600 dark:text-gray-300 max-w-xl mx-auto shadow-xs flex items-center justify-between gap-3">
+      <div class="text-left min-w-0">
+        <i class="ri-double-quotes-l text-base text-[#B83A2D] mr-1"></i>
+        <span id="quote-text">လူသားတိုင်း လွတ်လပ်စွာ တွေးခေါ်ခွင့်နှင့် ဂုဏ်သိက္ခာရှိစွာ ရှင်သန်ခွင့် ရှိသည်။</span>
+        <span class="block mt-1 text-[11px] font-bold text-gray-400">— ထက် (Htet Official)</span>
+      </div>
+      <div class="flex items-center space-x-1 shrink-0">
+        <button onclick="rotateQuote()" title="နောက်တစ်ပုဒ်" class="w-7 h-7 rounded-lg hover:bg-black/5 dark:hover:bg-white/5 flex items-center justify-center text-gray-400 hover:text-gray-600 cursor-pointer">
+          <i class="ri-refresh-line"></i>
+        </button>
+        <button onclick="copyQuote()" title="ကိုးကားချက် ကူးယူမည်" class="w-7 h-7 rounded-lg hover:bg-black/5 dark:hover:bg-white/5 flex items-center justify-center text-gray-400 hover:text-gray-600 cursor-pointer">
+          <i class="ri-file-copy-line"></i>
+        </button>
+      </div>
     </div>
 
   </main>
 
   <!-- Footer -->
-  <footer class="w-full max-w-5xl mx-auto px-6 py-6 text-center text-xs text-gray-400 font-mono">
-    <span>Proudly Crafted for Myanmar • Apple Silicon ARM64 Native Architecture</span>
+  <footer class="w-full max-w-5xl mx-auto px-6 py-4 text-center text-[11px] text-gray-400 font-mono flex flex-wrap items-center justify-between gap-2 border-t border-black/5 dark:border-white/5">
+    <span>🇲🇲 Proudly Crafted for Myanmar • Apple Silicon Native ARM64</span>
+    <span>မူပိုင်ခွင့် © ၂၀၂၆ ထက် (Htet Official)</span>
   </footer>
 
   <script>
+    // Live Clock & Myanmar Date
     function updateClock() {
       const now = new Date();
       const timeStr = now.toLocaleTimeString('my-MM', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-      document.getElementById('burmese-clock').textContent = timeStr;
+      document.getElementById('live-time').textContent = timeStr;
+
+      const dateStr = now.toLocaleDateString('my-MM', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'short' });
+      document.getElementById('live-date').textContent = dateStr;
+
+      const hour = now.getHours();
+      let greeting = 'မင်္ဂလာနံနက်ခင်းပါ ✨';
+      if (hour >= 12 && hour < 17) greeting = 'မင်္ဂလာနေ့ခင်းပါ ☀️';
+      else if (hour >= 17 && hour < 21) greeting = 'မင်္ဂလာညနေခင်းပါ 🌇';
+      else if (hour >= 21 || hour < 5) greeting = 'မင်္ဂလာညချမ်းပါ 🌙';
+      document.getElementById('greeting-text').textContent = greeting;
     }
     setInterval(updateClock, 1000);
     updateClock();
 
+    // Search Engine Switcher
+    let currentEngine = 'google';
+    function setEngine(name) {
+      currentEngine = name;
+      document.querySelectorAll('.engine-btn').forEach(btn => {
+        btn.classList.remove('active', 'bg-[#B83A2D]', 'text-white');
+        btn.classList.add('text-gray-600', 'dark:text-gray-300');
+      });
+      const activeBtn = document.getElementById('eng-' + name);
+      if (activeBtn) {
+        activeBtn.classList.add('active', 'bg-[#B83A2D]', 'text-white');
+        activeBtn.classList.remove('text-gray-600', 'dark:text-gray-300');
+      }
+    }
+
     function handleSearch() {
       const q = document.getElementById('start-search-input').value.trim();
       if (!q) return;
-      if (q.includes('.') && !q.includes(' ')) {
+
+      if ((q.includes('.') && !q.includes(' ')) || q.startsWith('http://') || q.startsWith('https://')) {
         const url = q.startsWith('http') ? q : 'https://' + q;
         window.location.href = url;
+        return;
+      }
+
+      if (currentEngine === 'duckduckgo') {
+        window.location.href = 'https://duckduckgo.com/?q=' + encodeURIComponent(q);
+      } else if (currentEngine === 'bing') {
+        window.location.href = 'https://www.bing.com/search?q=' + encodeURIComponent(q);
+      } else if (currentEngine === 'wikipedia') {
+        window.location.href = 'https://my.wikipedia.org/w/index.php?search=' + encodeURIComponent(q);
+      } else if (currentEngine === 'htet') {
+        window.location.href = 'articles.html?q=' + encodeURIComponent(q);
       } else {
         window.location.href = 'https://www.google.com/search?q=' + encodeURIComponent(q);
       }
@@ -296,11 +491,124 @@ def generate_start_page():
     document.getElementById('start-search-input').addEventListener('keydown', (e) => {
       if (e.key === 'Enter') handleSearch();
     });
+
+    document.getElementById('start-search-input').addEventListener('input', (e) => {
+      const clearBtn = document.getElementById('clear-search-btn');
+      if (e.target.value.length > 0) clearBtn.classList.remove('hidden');
+      else clearBtn.classList.add('hidden');
+    });
+
+    function clearSearchInput() {
+      const input = document.getElementById('start-search-input');
+      input.value = '';
+      document.getElementById('clear-search-btn').classList.add('hidden');
+      input.focus();
+    }
+
+    // In-Page Tools: Tab switcher
+    function switchToolTab(tab) {
+      const btnConv = document.getElementById('tool-tab-converter');
+      const btnDict = document.getElementById('tool-tab-dictionary');
+      const paneConv = document.getElementById('pane-converter');
+      const paneDict = document.getElementById('pane-dictionary');
+
+      if (tab === 'converter') {
+        btnConv.classList.add('bg-[#B83A2D]/10', 'text-[#B83A2D]');
+        btnConv.classList.remove('text-gray-500');
+        btnDict.classList.remove('bg-[#B83A2D]/10', 'text-[#B83A2D]');
+        btnDict.classList.add('text-gray-500');
+        paneConv.classList.remove('hidden');
+        paneDict.classList.add('hidden');
+      } else {
+        btnDict.classList.add('bg-[#B83A2D]/10', 'text-[#B83A2D]');
+        btnDict.classList.remove('text-gray-500');
+        btnConv.classList.remove('bg-[#B83A2D]/10', 'text-[#B83A2D]');
+        btnConv.classList.add('text-gray-500');
+        paneDict.classList.remove('hidden');
+        paneConv.classList.add('hidden');
+      }
+    }
+
+    // Fast Regex-Based Zawgyi <-> Unicode Converter
+    const Z2U_RULES = [
+      [/[ၪၫ]/g, (m) => m === 'ၪ' ? 'ဉ' : 'ည'],
+      [/ၿ/g, 'ဣ'],
+      [/ႇ/g, 'ဿ'],
+      [/ႈ/g, 'ှ'],
+      [/ႉ/g, 'ွ'],
+      [/ႊ/g, 'ဿ'],
+      [/ႋ/g, 'ှ်'],
+      [/ႌ/g, 'ွ်'],
+      [/ျ/g, 'ြ'],
+      [/ၽ/g, 'ွ'],
+      [/ၾ/g, 'ှ'],
+      [/ႆ/g, 'ဿ'],
+      [/့်/g, '့်']
+    ];
+
+    function convertText(direction) {
+      const area = document.getElementById('converter-text');
+      let val = area.value;
+      if (!val) return;
+      if (direction === 'z2u') {
+        for (let [pat, rep] of Z2U_RULES) val = val.replace(pat, rep);
+      } else {
+        val = val.replace(/့်/g, '့်').replace(/ြ/g, 'ျ');
+      }
+      area.value = val;
+    }
+
+    function copyConvertedText() {
+      const area = document.getElementById('converter-text');
+      if (!area.value) return;
+      navigator.clipboard.writeText(area.value).then(() => {
+        const label = document.getElementById('copy-label');
+        label.textContent = 'ကူးယူပြီးပါပြီ ✓';
+        setTimeout(() => label.textContent = 'ကူးယူမည်', 2000);
+      });
+    }
+
+    // Quick Dictionary
+    function searchDictionary() {
+      const q = document.getElementById('dict-search-input').value.trim();
+      if (!q) return;
+      if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.nativeApp) {
+        window.webkit.messageHandlers.nativeApp.postMessage({ action: 'lookup', word: q });
+        document.getElementById('dict-result-box').innerHTML = `<b>"${q}"</b> အား Native Dictionary HUD တွင် ဖွင့်လှစ်ရှာဖွေပေးနေပါသည်...`;
+      } else {
+        document.getElementById('dict-result-box').innerHTML = `<b>"${q}"</b> ရှာဖွေမှု: <a href="glossary.html" class="text-[#B83A2D] underline">ဝေါဟာရ အဘိဓာန် အပြည့်အစုံတွင် ကြည့်ရှုပါ &rarr;</a>`;
+      }
+    }
+
+    document.getElementById('dict-search-input').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') searchDictionary();
+    });
+
+    // Daily Quotes
+    const QUOTES = [
+      "လူသားတိုင်း လွတ်လပ်စွာ တွေးခေါ်ခွင့်နှင့် ဂုဏ်သိက္ခာရှိစွာ ရှင်သန်ခွင့် ရှိသည်။",
+      "အမှန်တရားဆိုတာ ဆေးခါးကြီးလိုပဲ။ ရောဂါပျောက်ချင်ရင် သောက်ရမှာပဲ။",
+      "အဆိုးမြင်စိတ်နဲ့ ဘယ်တိုင်းပြည်မှ တည်ဆောက်လို့မရဘူး။ စတင်လုပ်ဆောင်ခြင်းကသာ အပြောင်းအလဲကို ဖန်တီးပေးသည်။",
+      "တကယ် အရည်အချင်းရှိတဲ့လူမျိုးက ပါးစပ်နဲ့မကြွားဘူး၊ အလုပ်နဲ့ သက်သေပြတယ်။",
+      "ပညာဆိုတာ အလွတ်ကျက်ဖို့ မဟုတ်ဘူး၊ အမှားအမှန် ဝေဖန်ပိုင်းခြားနိုင်ဖို့ ဖြစ်သည်။",
+      "သမိုင်းကို လေ့လာခြင်းသည် အတိတ်မှာ ပိတ်မိနေရန် မဟုတ်ဘဲ အနာဂတ်ကို ပိုမိုကောင်းမွန်စွာ တည်ဆောက်ရန်ဖြစ်သည်။"
+    ];
+    let quoteIdx = 0;
+    function rotateQuote() {
+      quoteIdx = (quoteIdx + 1) % QUOTES.length;
+      document.getElementById('quote-text').textContent = QUOTES[quoteIdx];
+    }
+    function copyQuote() {
+      const text = document.getElementById('quote-text').textContent;
+      navigator.clipboard.writeText(text + ' — ထက် (Htet Official)').then(() => {
+        alert('ကိုးကားချက် ကူးယူပြီးပါပြီ ✓');
+      });
+    }
   </script>
 </body>
 </html>
 """
-    with open(os.path.join(WWW_DIR, "startpage.html"), "w") as f:
+    with open(os.path.join(WWW_DIR, "startpage.html"), "w", encoding="utf-8") as f:
         f.write(start_html.strip())
     print("✓ Built-in Myanmar Start Page (startpage.html) generated")
 
@@ -1080,6 +1388,7 @@ class MainWindowController: NSWindowController, WKNavigationDelegate, WKUIDelega
 
     static let LIVE_URL = "https://web.htetofficial.workers.dev/"
     private var isZawgyiFixActive = false
+    private var isZenModeActive = false
 
     var activeTab: TabItem? {
         guard activeTabIndex >= 0 && activeTabIndex < tabs.count else { return nil }
@@ -1087,18 +1396,22 @@ class MainWindowController: NSWindowController, WKNavigationDelegate, WKUIDelega
     }
 
     init() {
+        let screen = NSScreen.main ?? NSScreen.screens.first
+        let vf = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1200, height: 750)
+        let winW = min(1160, max(840, vf.width * 0.90))
+        let winH = min(740, max(540, vf.height * 0.88))
+        let originX = vf.origin.x + (vf.width - winW) / 2
+        let originY = vf.origin.y + (vf.height - winH) / 2
+
         let window = NSWindow(
-            contentRect: NSRect(x: 100, y: 100, width: 1320, height: 860),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+            contentRect: NSRect(x: originX, y: originY, width: winW, height: winH),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
             defer: false
         )
         super.init(window: window)
         window.title = "ထက် ဘရောက်ဇာ (Htet Browser)"
-        window.titlebarAppearsTransparent = false
-        window.titleVisibility = .visible
-        window.minSize = NSSize(width: 880, height: 600)
-        window.center()
+        window.minSize = NSSize(width: 760, height: 480)
         window.isReleasedWhenClosed = false
 
         setupUI(for: window)
@@ -1109,6 +1422,8 @@ class MainWindowController: NSWindowController, WKNavigationDelegate, WKUIDelega
 
     private func setupUI(for window: NSWindow) {
         let content = window.contentView!
+        let totalH = content.bounds.height
+        let totalW = content.bounds.width
 
         // Toolbar
         let toolbar = NSToolbar(identifier: "HtetMasterToolbar")
@@ -1117,29 +1432,32 @@ class MainWindowController: NSWindowController, WKNavigationDelegate, WKUIDelega
         toolbar.allowsUserCustomization = true
         window.toolbar = toolbar
 
-        // 1. Native Tab Bar Strip (Height: 34px)
-        let tabStripHeight: CGFloat = 34
-        tabScrollView = NSScrollView(frame: NSRect(x: 0, y: content.bounds.height - tabStripHeight, width: content.bounds.width, height: tabStripHeight))
+        // 1. Native Tab Bar Strip (Height: 38px, pinned directly below Toolbar)
+        let tabStripHeight: CGFloat = 38
+        tabScrollView = NSScrollView(frame: NSRect(x: 0, y: totalH - tabStripHeight, width: totalW, height: tabStripHeight))
         tabScrollView.hasHorizontalScroller = false
         tabScrollView.hasVerticalScroller = false
         tabScrollView.borderType = .noBorder
         tabScrollView.autoresizingMask = [.width, .minYMargin]
+        tabScrollView.drawsBackground = true
+        tabScrollView.backgroundColor = NSColor.windowBackgroundColor
 
-        tabContainerView = NSView(frame: NSRect(x: 0, y: 0, width: content.bounds.width, height: tabStripHeight))
+        tabContainerView = NSView(frame: NSRect(x: 0, y: 0, width: totalW, height: tabStripHeight))
         tabScrollView.documentView = tabContainerView
         content.addSubview(tabScrollView)
 
-        // 2. Progress Bar
-        progressIndicator = NSProgressIndicator(frame: NSRect(x: 0, y: content.bounds.height - tabStripHeight - 3, width: content.bounds.width, height: 3))
+        // 2. Progress Indicator (Height: 2px)
+        progressIndicator = NSProgressIndicator(frame: NSRect(x: 0, y: totalH - tabStripHeight - 2, width: totalW, height: 2))
         progressIndicator.isIndeterminate = false
         progressIndicator.minValue = 0
         progressIndicator.maxValue = 100
         progressIndicator.autoresizingMask = [.width, .minYMargin]
-        progressIndicator.isDisplayedWhenStopped = false
+        progressIndicator.isDisplayedWhenStopped = true
+        progressIndicator.doubleValue = 0
         content.addSubview(progressIndicator)
 
-        // 3. Main WebView Container
-        webViewContainer = NSView(frame: NSRect(x: 0, y: 0, width: content.bounds.width, height: content.bounds.height - tabStripHeight - 3))
+        // 3. Main WebView Container (Occupies remainder of window)
+        webViewContainer = NSView(frame: NSRect(x: 0, y: 0, width: totalW, height: totalH - tabStripHeight - 2))
         webViewContainer.autoresizingMask = [.width, .height]
         content.addSubview(webViewContainer)
     }
@@ -1194,6 +1512,7 @@ class MainWindowController: NSWindowController, WKNavigationDelegate, WKUIDelega
         for sub in webViewContainer.subviews { sub.removeFromSuperview() }
         let currentWV = tabs[index].webView
         currentWV.frame = webViewContainer.bounds
+        currentWV.autoresizingMask = [.width, .height]
         webViewContainer.addSubview(currentWV)
 
         renderTabs()
@@ -1203,51 +1522,74 @@ class MainWindowController: NSWindowController, WKNavigationDelegate, WKUIDelega
     private func renderTabs() {
         for sub in tabContainerView.subviews { sub.removeFromSuperview() }
 
-        let tabWidth: CGFloat = min(200, max(120, (tabScrollView.bounds.width - 60) / CGFloat(max(1, tabs.count))))
-        var x: CGFloat = 8
+        let availWidth = tabScrollView.bounds.width - 48
+        let tabCount = max(1, tabs.count)
+        let tabWidth: CGFloat = min(220, max(130, availWidth / CGFloat(tabCount)))
+        var x: CGFloat = 6
 
         for (i, tab) in tabs.enumerated() {
             let isActive = (i == activeTabIndex)
-            let tabView = NSView(frame: NSRect(x: x, y: 2, width: tabWidth - 4, height: 30))
+            let tabFrame = NSRect(x: x, y: 3, width: tabWidth - 4, height: 32)
+            let tabCard = NSView(frame: tabFrame)
+            tabCard.wantsLayer = true
+            tabCard.layer?.cornerRadius = 8
+            tabCard.layer?.masksToBounds = true
 
-            // Background pill
-            let bgLayer = CALayer()
-            bgLayer.frame = tabView.bounds
-            bgLayer.cornerRadius = 8
-            bgLayer.backgroundColor = isActive ? NSColor.controlAccentColor.withAlphaComponent(0.15).cgColor : NSColor.black.withAlphaComponent(0.04).cgColor
-            tabView.wantsLayer = true
-            tabView.layer?.addSublayer(bgLayer)
+            if isActive {
+                tabCard.layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
+                tabCard.layer?.borderWidth = 1
+                tabCard.layer?.borderColor = NSColor.separatorColor.cgColor
+            } else {
+                tabCard.layer?.backgroundColor = NSColor.clear.cgColor
+                tabCard.layer?.borderWidth = 0
+            }
 
-            // Clickable tab button
-            let btn = NSButton(frame: NSRect(x: 0, y: 0, width: tabWidth - 28, height: 30))
-            btn.title = tab.title.isEmpty ? "စာမျက်နှာသစ်" : tab.title
-            btn.isBordered = false
-            btn.alignment = .left
-            btn.tag = i
-            btn.font = NSFont.systemFont(ofSize: 11, weight: isActive ? .bold : .regular)
-            btn.target = self
-            btn.action = #selector(tabClicked(_:))
-            tabView.addSubview(btn)
+            // Tab Icon
+            let iconView = NSImageView(frame: NSRect(x: 8, y: 8, width: 16, height: 16))
+            let isStart = tab.url?.absoluteString.contains("startpage.html") ?? (tab.title == "စာမျက်နှာသစ်" || tab.title.isEmpty)
+            let iconName = isStart ? "house.fill" : (tab.url?.host?.contains("htet") ?? false ? "flame.fill" : "globe")
+            let symConfig = NSImage.SymbolConfiguration(pointSize: 11, weight: .medium)
+            iconView.image = NSImage(systemSymbolName: iconName, accessibilityDescription: nil)?.withSymbolConfiguration(symConfig)
+            iconView.contentTintColor = isActive ? NSColor(red: 0.72, green: 0.23, blue: 0.18, alpha: 1.0) : NSColor.secondaryLabelColor
+            tabCard.addSubview(iconView)
 
-            // Close button (x)
-            let closeBtn = NSButton(frame: NSRect(x: tabWidth - 26, y: 7, width: 16, height: 16))
-            closeBtn.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: "Close Tab")
+            // Tab Title Button (Clicking anywhere switches to this tab)
+            let titleBtn = NSButton(frame: NSRect(x: 26, y: 0, width: tabWidth - 54, height: 32))
+            titleBtn.title = tab.title.isEmpty ? "စာမျက်နှာသစ်" : tab.title
+            titleBtn.isBordered = false
+            titleBtn.alignment = .left
+            (titleBtn.cell as? NSButtonCell)?.lineBreakMode = .byTruncatingTail
+            titleBtn.font = NSFont.systemFont(ofSize: 11.5, weight: isActive ? .semibold : .regular)
+            titleBtn.contentTintColor = isActive ? NSColor.labelColor : NSColor.secondaryLabelColor
+            titleBtn.tag = i
+            titleBtn.target = self
+            titleBtn.action = #selector(tabClicked(_:))
+            tabCard.addSubview(titleBtn)
+
+            // Close Button (xmark)
+            let closeBtn = NSButton(frame: NSRect(x: tabWidth - 28, y: 8, width: 16, height: 16))
+            let closeConfig = NSImage.SymbolConfiguration(pointSize: 9, weight: .bold)
+            closeBtn.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: "Close Tab")?.withSymbolConfiguration(closeConfig)
             closeBtn.isBordered = false
+            closeBtn.contentTintColor = NSColor.tertiaryLabelColor
             closeBtn.tag = i
             closeBtn.target = self
             closeBtn.action = #selector(closeTabClicked(_:))
-            tabView.addSubview(closeBtn)
+            tabCard.addSubview(closeBtn)
 
-            tabContainerView.addSubview(tabView)
+            tabContainerView.addSubview(tabCard)
             x += tabWidth
         }
 
         // Add Tab (+) Button
-        let addBtn = NSButton(frame: NSRect(x: x + 4, y: 5, width: 24, height: 24))
-        addBtn.image = NSImage(systemSymbolName: "plus", accessibilityDescription: "New Tab")
+        let addBtn = NSButton(frame: NSRect(x: x + 4, y: 5, width: 26, height: 26))
+        let plusConfig = NSImage.SymbolConfiguration(pointSize: 11, weight: .semibold)
+        addBtn.image = NSImage(systemSymbolName: "plus", accessibilityDescription: "New Tab")?.withSymbolConfiguration(plusConfig)
         addBtn.bezelStyle = .texturedRounded
+        addBtn.isBordered = true
         addBtn.target = self
         addBtn.action = #selector(newTabClicked)
+        addBtn.toolTip = "တက်ဘ်အသစ် ဖွင့်မည် (Cmd+T)"
         tabContainerView.addSubview(addBtn)
 
         tabContainerView.frame.size.width = max(tabScrollView.bounds.width, x + 60)
@@ -1265,30 +1607,58 @@ class MainWindowController: NSWindowController, WKNavigationDelegate, WKUIDelega
         openNewTab(urlStr: nil)
     }
 
+    // Tab Shortcuts
+    @objc func nextTab() {
+        guard tabs.count > 1 else { return }
+        switchTab(to: (activeTabIndex + 1) % tabs.count)
+    }
+
+    @objc func previousTab() {
+        guard tabs.count > 1 else { return }
+        switchTab(to: (activeTabIndex - 1 + tabs.count) % tabs.count)
+    }
+
+    @objc func selectTab1() { switchTab(to: 0) }
+    @objc func selectTab2() { switchTab(to: 1) }
+    @objc func selectTab3() { switchTab(to: 2) }
+    @objc func selectTab4() { switchTab(to: 3) }
+    @objc func selectTab5() { switchTab(to: 4) }
+    @objc func selectTab6() { switchTab(to: 5) }
+    @objc func selectTab7() { switchTab(to: 6) }
+    @objc func selectTab8() { switchTab(to: 7) }
+    @objc func selectTab9() { switchTab(to: tabs.count - 1) }
+
+    @objc func focusAddressBar() {
+        guard let field = addressField, let win = window else { return }
+        win.makeFirstResponder(field)
+        field.selectText(nil)
+    }
+
     // MARK: - Navigation & Loading
     func loadStartPage(in tab: TabItem) {
         guard let bundle = Bundle.main.resourcePath else { return }
         let file = (bundle as NSString).appendingPathComponent("www/startpage.html")
         let fileUrl = URL(fileURLWithPath: file)
         let wwwUrl = URL(fileURLWithPath: (bundle as NSString).appendingPathComponent("www"))
-        tab.webView.loadFileURL(fileUrl, allowingReadAccessTo: wwwUrl)
+        if FileManager.default.fileExists(atPath: file) {
+            tab.webView.loadFileURL(fileUrl, allowingReadAccessTo: wwwUrl)
+        }
     }
 
     func loadURL(_ urlStr: String, in tab: TabItem) {
         var clean = urlStr.trimmingCharacters(in: .whitespacesAndNewlines)
-        if clean == "home" || clean == "start" || clean.isEmpty {
+        if clean == "home" || clean == "start" || clean.isEmpty || clean == "startpage.html" {
             loadStartPage(in: tab); return
         }
 
         // Relative internal files
         if clean.hasSuffix(".html") || !clean.contains(".") {
-            let appDelegate = NSApp.delegate as? AppDelegate
-            if appDelegate?.isOfflineMode == true {
-                guard let bundle = Bundle.main.resourcePath else { return }
-                let path = clean.hasSuffix(".html") ? clean : clean + ".html"
-                let file = (bundle as NSString).appendingPathComponent("www/\\(path)")
-                let fileUrl = URL(fileURLWithPath: file)
-                let wwwUrl = URL(fileURLWithPath: (bundle as NSString).appendingPathComponent("www"))
+            guard let bundle = Bundle.main.resourcePath else { return }
+            let path = clean.hasSuffix(".html") ? clean : clean + ".html"
+            let file = (bundle as NSString).appendingPathComponent("www/\\(path)")
+            let fileUrl = URL(fileURLWithPath: file)
+            let wwwUrl = URL(fileURLWithPath: (bundle as NSString).appendingPathComponent("www"))
+            if FileManager.default.fileExists(atPath: file) {
                 tab.webView.loadFileURL(fileUrl, allowingReadAccessTo: wwwUrl)
                 return
             } else {
@@ -1344,18 +1714,20 @@ class MainWindowController: NSWindowController, WKNavigationDelegate, WKUIDelega
         if urlStr.contains("startpage.html") {
             addressField?.stringValue = ""
             addressField?.placeholderString = "Google သို့မဟုတ် အင်တာနက်တွင် ရှာဖွေပါ (သို့မဟုတ် လိပ်စာ ရိုက်ထည့်ပါ)..."
+            lockButton?.image = NSImage(systemSymbolName: "house.fill", accessibilityDescription: "Home")
+            lockButton?.contentTintColor = NSColor(red: 0.72, green: 0.23, blue: 0.18, alpha: 1.0)
         } else if urlStr.contains("web.htetofficial.workers.dev") || urlStr.contains("htetofficial.github.io") {
             addressField?.stringValue = url.lastPathComponent.isEmpty ? "index.html" : url.lastPathComponent
+            lockButton?.image = NSImage(systemSymbolName: "lock.fill", accessibilityDescription: "Secure")
+            lockButton?.contentTintColor = NSColor.systemGreen
         } else {
             addressField?.stringValue = urlStr
+            lockButton?.image = NSImage(systemSymbolName: url.scheme == "https" ? "lock.fill" : "globe", accessibilityDescription: "URL")
+            lockButton?.contentTintColor = url.scheme == "https" ? NSColor.systemGreen : NSColor.systemGray
         }
 
-        // HTTPS Lock
-        lockButton?.image = (url.scheme == "https") ? NSImage(systemSymbolName: "lock.fill", accessibilityDescription: "Secure") : NSImage(systemSymbolName: "globe", accessibilityDescription: "Insecure")
-
-        // Bookmark Star
-        let isBm = StorageManager.shared.isBookmarked(url: urlStr)
-        bookmarkStarBtn?.image = isBm ? NSImage(systemSymbolName: "star.fill", accessibilityDescription: "Bookmarked") : NSImage(systemSymbolName: "star", accessibilityDescription: "Bookmark")
+        let isBookmarked = StorageManager.shared.isBookmarked(url: urlStr)
+        bookmarkStarBtn?.image = isBookmarked ? NSImage(systemSymbolName: "star.fill", accessibilityDescription: "Bookmarked") : NSImage(systemSymbolName: "star", accessibilityDescription: "Bookmark")
 
         // Record History
         if let t = tab.webView.title, !t.isEmpty, !urlStr.contains("startpage.html") {
@@ -1368,19 +1740,34 @@ class MainWindowController: NSWindowController, WKNavigationDelegate, WKUIDelega
         guard let tab = activeTab,
               let raw = addressField?.stringValue.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return }
 
-        // 1. Direct URL
-        if raw.contains(".") && !raw.contains(" ") {
+        // 1. Keyword shortcuts for internal pages
+        let internalPages = ["home", "start", "articles", "publications", "journal", "glossary", "about", "contact", "technology", "dictionary", "translate"]
+        let lower = raw.lowercased()
+        if internalPages.contains(lower) || internalPages.contains(lower.replacingOccurrences(of: ".html", with: "")) {
+            let target = lower.hasSuffix(".html") ? lower : "\\(lower).html"
+            loadURL(target, in: tab)
+            return
+        }
+
+        // 2. Direct Web URLs
+        if raw.hasPrefix("http://") || raw.hasPrefix("https://") || raw.hasPrefix("file://") {
             loadURL(raw, in: tab)
             return
         }
 
-        // 2. Search Query
+        if (raw.contains(".") && !raw.contains(" ")) || raw.hasPrefix("localhost:") || raw == "localhost" {
+            loadURL("https://" + raw, in: tab)
+            return
+        }
+
+        // 3. Search Query
         let engine = UserDefaults.standard.string(forKey: "HtetSearchEngine") ?? "google"
         let q = raw.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? raw
         var searchUrl = "https://www.google.com/search?q=\\(q)"
         if engine == "duckduckgo" { searchUrl = "https://duckduckgo.com/?q=\\(q)" }
         else if engine == "bing" { searchUrl = "https://www.bing.com/search?q=\\(q)" }
         else if engine == "wikipedia" { searchUrl = "https://my.wikipedia.org/w/index.php?search=\\(q)" }
+        else if engine == "htet" { searchUrl = "https://web.htetofficial.workers.dev/articles.html?q=\\(q)" }
 
         loadURL(searchUrl, in: tab)
     }
@@ -1392,7 +1779,6 @@ class MainWindowController: NSWindowController, WKNavigationDelegate, WKUIDelega
 
         let jsZawgyiConverter = #\"\"\"
         (function() {
-            // High-speed on-the-fly Zawgyi to Unicode Converter
             const Z2U_MAP = [
                 [/\\u106A/g, '\\u1009'], [/\\u106B/g, '\\u100A'], [/\\u107F/g, '\\u1023'],
                 [/\\u1087/g, '\\u103F'], [/\\u1088/g, '\\u103E'], [/\\u1089/g, '\\u103D'],
@@ -1417,9 +1803,7 @@ class MainWindowController: NSWindowController, WKNavigationDelegate, WKUIDelega
         })();
         \"\"\"#
 
-        tab.webView.evaluateJavaScript(jsZawgyiConverter) { _, _ in
-            NSSound(named: "Glass")?.play()
-        }
+        tab.webView.evaluateJavaScript(jsZawgyiConverter, completionHandler: nil)
     }
 
     // MARK: - Privacy Shield
@@ -1449,9 +1833,54 @@ class MainWindowController: NSWindowController, WKNavigationDelegate, WKUIDelega
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         updateToolbarState()
-        if UserDefaults.standard.object(forKey: "HtetAutoZawgyi") as? Bool ?? true {
+        if UserDefaults.standard.object(forKey: "HtetAutoZawgyi") as? Bool ?? false {
             toggleZawgyiFix()
         }
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        let nsError = error as NSError
+        if nsError.code == NSURLErrorCancelled { return }
+        showNavigationError(error: error, in: webView)
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        let nsError = error as NSError
+        if nsError.code == NSURLErrorCancelled { return }
+        showNavigationError(error: error, in: webView)
+    }
+
+    private func showNavigationError(error: Error, in webView: WKWebView) {
+        let failHtml = #\"\"\"
+        <!DOCTYPE html>
+        <html lang="my">
+        <head>
+          <meta charset="UTF-8">
+          <style>
+            body { font-family: -apple-system, 'Pyidaungsu', sans-serif; background: #FAF8F5; color: #1D1D1F; display: flex; align-items: center; justify-content: center; height: 100vh; margin: 0; text-align: center; }
+            @media (prefers-color-scheme: dark) { body { background: #121214; color: #F5F5F7; } }
+            .box { max-width: 520px; padding: 40px; border-radius: 20px; background: rgba(255,255,255,0.7); box-shadow: 0 10px 30px rgba(0,0,0,0.06); }
+            @media (prefers-color-scheme: dark) { .box { background: rgba(30,30,32,0.8); } }
+            h2 { margin: 0 0 12px; font-size: 22px; color: #B83A2D; }
+            p { font-size: 14px; line-height: 1.6; color: #666; margin: 0 0 24px; }
+            .btn { display: inline-block; padding: 10px 22px; background: #B83A2D; color: white; border-radius: 12px; text-decoration: none; font-size: 13px; font-weight: bold; margin: 4px; }
+            .btn-sec { background: rgba(0,0,0,0.08); color: inherit; }
+            @media (prefers-color-scheme: dark) { .btn-sec { background: rgba(255,255,255,0.1); } }
+          </style>
+        </head>
+        <body>
+          <div class="box">
+            <h2>⚠️ စာမျက်နှာ ဖွင့်မရပါ</h2>
+            <p>အင်တာနက် လိုင်း အခက်အခဲ ရှိနေခြင်း သို့မဟုတ် ဝက်ဘ်လိပ်စာ မှားယွင်းနေနိုင်ပါသည်။</p>
+            <div>
+              <a href="javascript:location.reload()" class="btn">ပြန်လည်ကြိုးစားမည် (Reload)</a>
+              <a href="startpage.html" class="btn btn-sec">မူလစာမျက်နှာ (Home)</a>
+            </div>
+          </div>
+        </body>
+        </html>
+        \"\"\"#
+        webView.loadHTMLString(failHtml, baseURL: nil)
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
@@ -1520,7 +1949,6 @@ class MainWindowController: NSWindowController, WKNavigationDelegate, WKUIDelega
     @objc func navReload() { activeTab?.webView.reload() }
     @objc func navHome() { if let tab = activeTab { loadStartPage(in: tab) } }
 
-    private var isZenModeActive = false
     @objc func toggleZenMode() {
         isZenModeActive.toggle()
         guard let tab = activeTab else { return }
@@ -1614,26 +2042,34 @@ class MainWindowController: NSWindowController, WKNavigationDelegate, WKUIDelega
             item.action = #selector(navHome)
         case "OmniboxBar":
             item.label = "Address & Search"
-            let container = NSView(frame: NSRect(x: 0, y: 0, width: 480, height: 30))
+            let container = NSView(frame: NSRect(x: 0, y: 0, width: 540, height: 32))
+            container.wantsLayer = true
+            container.layer?.cornerRadius = 8
+            container.layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
+            container.layer?.borderWidth = 1
+            container.layer?.borderColor = NSColor.separatorColor.cgColor
 
-            lockButton = NSButton(frame: NSRect(x: 4, y: 3, width: 24, height: 24))
+            lockButton = NSButton(frame: NSRect(x: 6, y: 5, width: 22, height: 22))
             lockButton.isBordered = false
-            lockButton.image = NSImage(systemSymbolName: "lock.fill", accessibilityDescription: "Security")
-            lockButton.imagePosition = .imageOnly
+            lockButton.image = NSImage(systemSymbolName: "house.fill", accessibilityDescription: "Security")
+            lockButton.contentTintColor = NSColor(red: 0.72, green: 0.23, blue: 0.18, alpha: 1.0)
             container.addSubview(lockButton)
 
-            addressField = NSTextField(frame: NSRect(x: 30, y: 2, width: 415, height: 26))
-            addressField.placeholderString = "Google သို့မဟုတ် အင်တာနက်တွင် ရှာဖွေပါ (သို့မဟုတ် လိပ်စာ ရိုက်ထည့်ပါ)..."
+            addressField = NSTextField(frame: NSRect(x: 32, y: 3, width: 472, height: 26))
+            addressField.placeholderString = "ရှာဖွေပါ သို့မဟုတ် ဝက်ဘ်လိပ်စာ ရိုက်ထည့်ပါ (ဥပမာ google.com, articles)..."
             addressField.target = self
             addressField.action = #selector(navigateAddress)
             addressField.delegate = self
             addressField.focusRingType = .none
-            addressField.bezelStyle = .roundedBezel
+            addressField.isBordered = false
+            addressField.backgroundColor = .clear
+            addressField.font = NSFont.systemFont(ofSize: 12.5)
             container.addSubview(addressField)
 
-            bookmarkStarBtn = NSButton(frame: NSRect(x: 450, y: 3, width: 24, height: 24))
+            bookmarkStarBtn = NSButton(frame: NSRect(x: 508, y: 5, width: 22, height: 22))
             bookmarkStarBtn.isBordered = false
             bookmarkStarBtn.image = NSImage(systemSymbolName: "star", accessibilityDescription: "Bookmark Page")
+            bookmarkStarBtn.contentTintColor = NSColor.systemOrange
             bookmarkStarBtn.target = self
             bookmarkStarBtn.action = #selector(toggleBookmarkStar)
             container.addSubview(bookmarkStarBtn)
@@ -1659,20 +2095,21 @@ class MainWindowController: NSWindowController, WKNavigationDelegate, WKUIDelega
             item.action = #selector(togglePrivacyShield)
         case "BookmarksMenu":
             item.label = "Bookmarks"
-            item.toolTip = "သိမ်းဆည်းထားသော စာမျက်နှာများ"
-            let btn = NSButton(frame: NSRect(x: 0, y: 0, width: 34, height: 28))
-            btn.image = NSImage(systemSymbolName: "bookmark", accessibilityDescription: "Bookmarks")
-            btn.bezelStyle = .texturedRounded
+            item.toolTip = "မှတ်သားထားသော စာမျက်နှာများ (Bookmarks)"
+            let menuBtn = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 36, height: 28), pullsDown: true)
+            menuBtn.bezelStyle = .texturedRounded
             let menu = NSMenu()
-            let bks = StorageManager.shared.getBookmarks()
-            for b in bks {
-                let mItem = NSMenuItem(title: b.title, action: #selector(bookmarkSelected(_:)), keyEquivalent: "")
-                mItem.representedObject = b.url
-                mItem.target = self
-                menu.addItem(mItem)
+            menu.addItem(NSMenuItem(title: "", action: nil, keyEquivalent: ""))
+            menu.items.first?.image = NSImage(systemSymbolName: "bookmark", accessibilityDescription: "Bookmarks")
+            let marks = StorageManager.shared.getBookmarks()
+            for b in marks {
+                let mi = NSMenuItem(title: b.title, action: #selector(bookmarkSelected(_:)), keyEquivalent: "")
+                mi.representedObject = b.url
+                mi.target = self
+                menu.addItem(mi)
             }
-            btn.menu = menu
-            item.view = btn
+            menuBtn.menu = menu
+            item.view = menuBtn
         case "History":
             item.label = "History"
             item.toolTip = "ကြည့်ရှုမှု မှတ်တမ်း (Cmd+Y)"
@@ -1681,13 +2118,13 @@ class MainWindowController: NSWindowController, WKNavigationDelegate, WKUIDelega
             item.action = #selector(openHistory)
         case "Share":
             item.label = "Share"
-            item.toolTip = "စာမျက်နှာ မျှဝေမည်"
+            item.toolTip = "စာမျက်နှာ မျှဝေမည် (Share Link)"
             item.image = NSImage(systemSymbolName: "square.and.arrow.up", accessibilityDescription: "Share")
             item.target = self
             item.action = #selector(triggerNativeShare)
         case "Settings":
             item.label = "Settings"
-            item.toolTip = "ဆက်တင်များ (Cmd+,)"
+            item.toolTip = "ဆက်တင်များ (Preferences, Cmd+,)"
             item.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: "Settings")
             item.target = self
             item.action = #selector(openSettings)
@@ -1700,6 +2137,7 @@ class MainWindowController: NSWindowController, WKNavigationDelegate, WKUIDelega
 """
     with open(os.path.join(SOURCES_DIR, "MainWindowController.swift"), "w") as f:
         f.write(win_swift.strip())
+
 
     # 8. MenuBarController.swift
     menu_swift = """import Cocoa
@@ -1845,43 +2283,49 @@ class MenuBarController: NSObject {
 
     # 9. AppDelegate.swift
     appdel_swift = """import Cocoa
+import WebKit
 
 class AppDelegate: NSObject, NSApplicationDelegate {
     var mainWindowController: MainWindowController!
-    var settingsWindowController: SettingsWindowController!
-    var historyWindowController: HistoryWindowController!
-    var menuBarController: MenuBarController!
+    var settingsController: SettingsWindowController!
+    var historyController: HistoryWindowController!
     var dictionaryController: DictionaryHUDController!
-    var isOfflineMode = false
+    var menuBarController: MenuBarController!
 
-    func applicationDidFinishLaunching(_ aNotification: Notification) {
-        setupMainMenu()
+    var isOfflineMode: Bool {
+        return UserDefaults.standard.string(forKey: "HtetDefaultStartPage") == "offline"
+    }
 
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        // Enforce active regular app policy
+        NSApp.setActivationPolicy(.regular)
+
+        // Init sub-controllers
+        settingsController = SettingsWindowController()
+        historyController = HistoryWindowController()
         dictionaryController = DictionaryHUDController()
-        settingsWindowController = SettingsWindowController()
-        historyWindowController = HistoryWindowController()
-        mainWindowController = MainWindowController()
-        menuBarController = MenuBarController(appDelegate: self)
 
-        // Make browser window active in foreground
+        // Init Main Browser Window
+        mainWindowController = MainWindowController()
         mainWindowController.window?.makeKeyAndOrderFront(nil)
         mainWindowController.window?.orderFrontRegardless()
+
+        // Menu Bar Companion
+        menuBarController = MenuBarController(appDelegate: self)
+
+        // Setup Main App Menu
+        setupMainMenu()
+
+        // Activate to front
         NSApp.activate(ignoringOtherApps: true)
+        print("✓ Htet Browser v2.0 initialized and launched in foreground")
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        mainWindowController.window?.makeKeyAndOrderFront(nil)
-        mainWindowController.window?.orderFrontRegardless()
-        NSApp.activate(ignoringOtherApps: true)
-        return true
-    }
-
-    func setOfflineMode(_ offline: Bool) {
-        isOfflineMode = offline
-        if let tab = mainWindowController.activeTab {
-            mainWindowController.loadStartPage(in: tab)
+        if !flag {
+            mainWindowController.window?.makeKeyAndOrderFront(nil)
         }
-        menuBarController.rebuildMenu()
+        return true
     }
 
     func applyTheme(_ theme: String) {
@@ -1894,16 +2338,20 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    func setOfflineMode(_ offline: Bool) {
+        UserDefaults.standard.set(offline ? "offline" : "live", forKey: "HtetDefaultStartPage")
+    }
+
     @objc func openPreferences() {
-        settingsWindowController.window?.makeKeyAndOrderFront(nil)
-        settingsWindowController.window?.orderFrontRegardless()
+        settingsController.window?.makeKeyAndOrderFront(nil)
+        settingsController.window?.orderFrontRegardless()
         NSApp.activate(ignoringOtherApps: true)
     }
 
     @objc func openHistory() {
-        historyWindowController.reloadHistory()
-        historyWindowController.window?.makeKeyAndOrderFront(nil)
-        historyWindowController.window?.orderFrontRegardless()
+        historyController.reloadHistory()
+        historyController.window?.makeKeyAndOrderFront(nil)
+        historyController.window?.orderFrontRegardless()
         NSApp.activate(ignoringOtherApps: true)
     }
 
@@ -1937,7 +2385,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // 2. File Menu
         let fileMenuItem = NSMenuItem()
         let fileMenu = NSMenu(title: "File")
-        fileMenu.addItem(NSMenuItem(title: "New Tab (Tab အသစ်)", action: #selector(mainWindowController.newTabClicked), keyEquivalent: "t"))
+        fileMenu.addItem(NSMenuItem(title: "New Tab (Tab အသစ်)", action: #selector(newTab), keyEquivalent: "t"))
+        fileMenu.addItem(NSMenuItem(title: "Open Location... (ဝက်ဘ်လိပ်စာ ရိုက်ထည့်မည်)", action: #selector(openLocation), keyEquivalent: "l"))
         let dictItem = NSMenuItem(title: "ဝေါဟာရ အဘိဓာန် (Quick Dictionary)...", action: #selector(openDict), keyEquivalent: "d")
         dictItem.keyEquivalentModifierMask = [.command, .shift]
         fileMenu.addItem(dictItem)
@@ -1962,9 +2411,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // 4. View Menu
         let viewMenuItem = NSMenuItem()
         let viewMenu = NSMenu(title: "View")
-        viewMenu.addItem(NSMenuItem(title: "Reload (ပြန်ဖွင့်မည်)", action: #selector(mainWindowController.navReload), keyEquivalent: "r"))
-        viewMenu.addItem(NSMenuItem(title: "Zen Reader Mode (အာရုံစူးစိုက် စာဖတ်စနစ်)", action: #selector(mainWindowController.toggleZenMode), keyEquivalent: "z"))
-        viewMenu.addItem(NSMenuItem(title: "Zawgyi Font Fix (ဇော်ဂျီ ဖောင့် ပြင်ဆင်မည်)", action: #selector(mainWindowController.toggleZawgyiFix), keyEquivalent: "f"))
+        viewMenu.addItem(NSMenuItem(title: "Reload (ပြန်ဖွင့်မည်)", action: #selector(navReload), keyEquivalent: "r"))
+        viewMenu.addItem(NSMenuItem(title: "Zen Reader Mode (အာရုံစူးစိုက် စာဖတ်စနစ်)", action: #selector(toggleZenMode), keyEquivalent: "z"))
+        viewMenu.addItem(NSMenuItem(title: "Zawgyi Font Fix (ဇော်ဂျီ ဖောင့် ပြင်ဆင်မည်)", action: #selector(toggleZawgyiFix), keyEquivalent: "f"))
         viewMenuItem.submenu = viewMenu
         mainMenu.addItem(viewMenuItem)
 
@@ -1973,8 +2422,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         let histMenu = NSMenu(title: "History")
         histMenu.addItem(NSMenuItem(title: "Show All History (မှတ်တမ်းများ)", action: #selector(openHistory), keyEquivalent: "y"))
         histMenu.addItem(NSMenuItem.separator())
-        histMenu.addItem(NSMenuItem(title: "Back", action: #selector(mainWindowController.navBack), keyEquivalent: "["))
-        histMenu.addItem(NSMenuItem(title: "Forward", action: #selector(mainWindowController.navForward), keyEquivalent: "]"))
+        histMenu.addItem(NSMenuItem(title: "Back", action: #selector(navBack), keyEquivalent: "["))
+        histMenu.addItem(NSMenuItem(title: "Forward", action: #selector(navForward), keyEquivalent: "]"))
         histMenuItem.submenu = histMenu
         mainMenu.addItem(histMenuItem)
 
@@ -1983,15 +2432,50 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         let windowMenu = NSMenu(title: "Window")
         windowMenu.addItem(NSMenuItem(title: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m"))
         windowMenu.addItem(NSMenuItem(title: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: ""))
+        windowMenu.addItem(NSMenuItem.separator())
+
+        let nextTabItem = NSMenuItem(title: "Select Next Tab", action: #selector(nextTab), keyEquivalent: "]")
+        nextTabItem.keyEquivalentModifierMask = [.command, .shift]
+        windowMenu.addItem(nextTabItem)
+
+        let prevTabItem = NSMenuItem(title: "Select Previous Tab", action: #selector(prevTab), keyEquivalent: "[")
+        prevTabItem.keyEquivalentModifierMask = [.command, .shift]
+        windowMenu.addItem(prevTabItem)
+        windowMenu.addItem(NSMenuItem.separator())
+
+        for i in 1...8 {
+            let item = NSMenuItem(title: "Tab \\(i)", action: Selector("selectTab\\(i)"), keyEquivalent: "\\(i)")
+            windowMenu.addItem(item)
+        }
+        let tab9 = NSMenuItem(title: "Last Tab", action: #selector(selectTab9), keyEquivalent: "9")
+        windowMenu.addItem(tab9)
+
         windowMenuItem.submenu = windowMenu
         mainMenu.addItem(windowMenuItem)
 
         NSApp.mainMenu = mainMenu
     }
 
-    @objc func closeCurrentTab() {
-        mainWindowController.closeTab(at: mainWindowController.activeTabIndex)
-    }
+    @objc func newTab() { mainWindowController.newTabClicked() }
+    @objc func closeCurrentTab() { mainWindowController.closeTab(at: mainWindowController.activeTabIndex) }
+    @objc func openLocation() { mainWindowController.focusAddressBar() }
+    @objc func navReload() { mainWindowController.navReload() }
+    @objc func navBack() { mainWindowController.navBack() }
+    @objc func navForward() { mainWindowController.navForward() }
+    @objc func toggleZenMode() { mainWindowController.toggleZenMode() }
+    @objc func toggleZawgyiFix() { mainWindowController.toggleZawgyiFix() }
+
+    @objc func nextTab() { mainWindowController.nextTab() }
+    @objc func prevTab() { mainWindowController.previousTab() }
+    @objc func selectTab1() { mainWindowController.selectTab1() }
+    @objc func selectTab2() { mainWindowController.selectTab2() }
+    @objc func selectTab3() { mainWindowController.selectTab3() }
+    @objc func selectTab4() { mainWindowController.selectTab4() }
+    @objc func selectTab5() { mainWindowController.selectTab5() }
+    @objc func selectTab6() { mainWindowController.selectTab6() }
+    @objc func selectTab7() { mainWindowController.selectTab7() }
+    @objc func selectTab8() { mainWindowController.selectTab8() }
+    @objc func selectTab9() { mainWindowController.selectTab9() }
 
     @objc func showAbout() {
         let alert = NSAlert()
@@ -2005,7 +2489,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     with open(os.path.join(SOURCES_DIR, "AppDelegate.swift"), "w") as f:
         f.write(appdel_swift.strip())
 
-    print("✓ All 9 Swift source files generated for Htet Browser v2.0")
+
+        print("✓ All 9 Swift source files generated for Htet Browser v2.0")
 
 def compile_swift():
     print("-> Compiling native Swift ARM64 binary...")
