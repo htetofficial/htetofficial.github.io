@@ -1,22 +1,26 @@
 #!/usr/bin/env python3
 """
-Htet Official — Native macOS ARM64 (Apple Silicon) App Build Engine
-Full Features:
-1. Rock-solid foreground window launch with proper activation policy & AppKit life cycle.
-2. Complete Built-in Web Browser & Research Studio with Address Omnibox, Google Search & Navigation.
-3. Dedicated Native Settings Window (Preferences, Cmd+,) with Theme, Search Engine, Engine source & Cache controls.
-4. Native Menu Bar Companion (Status Item / Menulet) with quick lookup and daily quote.
-5. Floating Instant Dictionary & Vocabulary HUD with real-time Burmese/English search.
-6. Apple Silicon Metal-accelerated WKWebView with Zen Distraction-Free Reader Mode.
-7. Native macOS Share Sheet, NSSavePanel PDF exporter, and system audio feedback.
-8. Dual-Engine Live Edge & Offline Bundled Engine with automatic failover.
-9. Ad-hoc signed .app bundle and standalone drag-and-drop .dmg installer.
+Htet Official — Native macOS ARM64 (Apple Silicon) Browser Build Engine
+Version: 2.0.0 (Htet Browser / ထက် ဘရောက်ဇာ)
+
+Proud Myanmar-First Desktop Web Browser:
+1. Multi-Tab Browsing Architecture (Native Tab Bar, Add/Close Tabs, Tab Switching, Cmd+T/Cmd+W/Cmd+1..9).
+2. Modern Omnibox Address & Search Bar with SSL Security Badge, Instant Search Engine switcher, and Bookmark Star.
+3. Built-in Myanmar New Tab Start Page (Traditional Burmese date/clock, Htet Quote, Speed Dial, Quick Tools).
+4. Zawgyi-to-Unicode On-the-Fly Converter (Instant page-wide font conversion for broken Burmese websites).
+5. Built-in Offline Burmese Smart Dictionary & Vocabulary HUD (111K+ words, Cmd+Shift+D).
+6. Htet Privacy Shield (Ad & Tracker Blocker with content rule protection).
+7. Full History (Cmd+Y) & Bookmarks Manager (Cmd+Option+B) with persistent JSON storage.
+8. Distraction-Free Zen Reader Mode with Pyidaungsu typography.
+9. Comprehensive Native Settings Window (Preferences, Cmd+,) with Theme, Search Engine, Offline Failover, and Data Clear.
+10. Native Menu Bar Companion (Status Item "ထ") with Quick Lookup, Quotes, and Tab actions.
 """
 
 import os
 import sys
 import shutil
 import subprocess
+import json
 
 WORKSPACE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BUILD_DIR = os.path.join(WORKSPACE, "macos-native")
@@ -88,7 +92,7 @@ def copy_web_assets():
         elif os.path.isfile(src):
             shutil.copy2(src, dst)
 
-    # Copy data excluding data/dictionary (59MB split files, loaded dynamically)
+    # Copy data excluding huge dictionary split dump (loaded on demand)
     shutil.copytree(
         os.path.join(WORKSPACE, "data"),
         os.path.join(WWW_DIR, "data"),
@@ -102,13 +106,203 @@ def copy_web_assets():
         ignore=shutil.ignore_patterns(".DS_Store", "*.pyc", "__pycache__", ".git*", "data")
     )
 
-    # Copy assets excluding assets/audio and heavy shakemap images
+    # Copy assets excluding audio & heavy maps
     shutil.copytree(
         os.path.join(WORKSPACE, "assets"),
         os.path.join(WWW_DIR, "assets"),
         ignore=shutil.ignore_patterns(".DS_Store", "*.pyc", "__pycache__", ".git*", "audio", "*earthquake*")
     )
-    print("✓ Offline Web & Research Assets bundled into Resources/www (lean & high performance)")
+    print("✓ Offline Web & Research Assets bundled into Resources/www")
+
+def generate_start_page():
+    start_html = """<!DOCTYPE html>
+<html lang="my" class="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>စာမျက်နှာသစ် — ထက် ဘရောက်ဇာ (Htet Browser)</title>
+  <link rel="stylesheet" href="css/tailwind.css">
+  <link rel="stylesheet" href="fonts/fonts.css">
+  <link rel="stylesheet" href="css/remixicon.css">
+  <style>
+    body { font-family: 'Pyidaungsu', -apple-system, BlinkMacSystemFont, sans-serif; }
+    .glass-card { background: rgba(255, 255, 255, 0.7); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+    @media (prefers-color-scheme: dark) {
+      .glass-card { background: rgba(30, 30, 32, 0.75); }
+    }
+  </style>
+</head>
+<body class="bg-[#FAF8F5] dark:bg-[#121214] text-[#1D1D1F] dark:text-[#F5F5F7] min-h-screen flex flex-col justify-between selection:bg-[#B83A2D] selection:text-white transition-colors duration-300">
+
+  <!-- Header Utilities -->
+  <header class="w-full max-w-5xl mx-auto px-6 py-6 flex items-center justify-between">
+    <div class="flex items-center space-x-3">
+      <div class="w-10 h-10 rounded-2xl bg-[#B83A2D] text-white flex items-center justify-center font-bold text-xl shadow-md">
+        ထ
+      </div>
+      <div>
+        <h1 class="font-bold text-base leading-tight">ထက် ဘရောက်ဇာ</h1>
+        <span class="text-[11px] text-gray-500 font-mono tracking-wider">Htet Browser v2.0 • Myanmar Native Engine</span>
+      </div>
+    </div>
+    <div class="flex items-center space-x-3 text-xs text-gray-500 font-mono">
+      <span id="burmese-clock" class="px-3 py-1.5 rounded-full bg-black/5 dark:bg-white/5 border border-black/5 dark:border-white/5">...</span>
+    </div>
+  </header>
+
+  <!-- Central Search & Speed Dial -->
+  <main class="w-full max-w-3xl mx-auto px-6 my-auto text-center">
+
+    <!-- Brand Emblem -->
+    <div class="mb-6 inline-block">
+      <span class="px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-600 border border-emerald-500/20">
+        🇲🇲 မြန်မာပြည်အတွက် သီးသန့် အဆင့်မြင့် ဘရောက်ဇာ
+      </span>
+    </div>
+
+    <h2 class="text-3xl sm:text-4xl font-extrabold mb-8 tracking-tight font-serif">
+      ဗဟုသုတနှင့် သုတေသနကမ္ဘာကို ရှာဖွေပါ
+    </h2>
+
+    <!-- Search Box -->
+    <div class="glass-card border border-black/10 dark:border-white/10 rounded-3xl p-2 shadow-2xl mb-8 flex items-center transition-all focus-within:ring-2 focus-within:ring-[#B83A2D]">
+      <div class="w-10 h-10 flex items-center justify-center text-gray-400 text-lg">
+        <i class="ri-search-line"></i>
+      </div>
+      <input type="text" id="start-search-input" placeholder="Google သို့မဟုတ် အင်တာနက်တွင် ရှာဖွေလိုသည်ကို ရိုက်ထည့်ပါ (URL လည်း ရိုက်နိုင်သည်)..." class="w-full bg-transparent border-none outline-none text-sm sm:text-base px-2 py-2.5 text-gray-800 dark:text-gray-100 placeholder-gray-400">
+      <button onclick="handleSearch()" class="px-5 py-2.5 rounded-2xl bg-[#B83A2D] hover:bg-[#9E2F23] text-white font-semibold text-xs transition-colors flex items-center space-x-1 shrink-0 cursor-pointer">
+        <span>ရှာမည်</span>
+        <i class="ri-arrow-right-line"></i>
+      </button>
+    </div>
+
+    <!-- Speed Dial Bookmarks -->
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3.5 mb-10 text-left">
+      <a href="index.html" class="glass-card p-3.5 rounded-2xl border border-black/5 dark:border-white/5 hover:border-[#B83A2D]/50 hover:shadow-md transition-all flex items-center space-x-3 group">
+        <div class="w-10 h-10 rounded-xl bg-red-500/10 text-red-600 flex items-center justify-center text-lg shrink-0 group-hover:scale-105 transition-transform">
+          <i class="ri-government-line"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="text-xs font-bold truncate">ထက် ပင်မ</div>
+          <div class="text-[10px] text-gray-400 truncate">Htet Official Home</div>
+        </div>
+      </a>
+
+      <a href="articles.html" class="glass-card p-3.5 rounded-2xl border border-black/5 dark:border-white/5 hover:border-[#B83A2D]/50 hover:shadow-md transition-all flex items-center space-x-3 group">
+        <div class="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-600 flex items-center justify-center text-lg shrink-0 group-hover:scale-105 transition-transform">
+          <i class="ri-article-line"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="text-xs font-bold truncate">သုတေသနများ</div>
+          <div class="text-[10px] text-gray-400 truncate">Articles Archive</div>
+        </div>
+      </a>
+
+      <a href="publications.html" class="glass-card p-3.5 rounded-2xl border border-black/5 dark:border-white/5 hover:border-[#B83A2D]/50 hover:shadow-md transition-all flex items-center space-x-3 group">
+        <div class="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-600 flex items-center justify-center text-lg shrink-0 group-hover:scale-105 transition-transform">
+          <i class="ri-book-open-line"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="text-xs font-bold truncate">စာအုပ် စာတမ်း</div>
+          <div class="text-[10px] text-gray-400 truncate">Monographs & Books</div>
+        </div>
+      </a>
+
+      <a href="glossary.html" class="glass-card p-3.5 rounded-2xl border border-black/5 dark:border-white/5 hover:border-[#B83A2D]/50 hover:shadow-md transition-all flex items-center space-x-3 group">
+        <div class="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center text-lg shrink-0 group-hover:scale-105 transition-transform">
+          <i class="ri-character-recognition-line"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="text-xs font-bold truncate">ဝေါဟာရ အဘိဓာန်</div>
+          <div class="text-[10px] text-gray-400 truncate">Myanmar Lexicon</div>
+        </div>
+      </a>
+
+      <a href="https://www.google.com" class="glass-card p-3.5 rounded-2xl border border-black/5 dark:border-white/5 hover:border-blue-500/50 hover:shadow-md transition-all flex items-center space-x-3 group">
+        <div class="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-600 flex items-center justify-center text-lg shrink-0 group-hover:scale-105 transition-transform">
+          <i class="ri-google-fill"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="text-xs font-bold truncate">Google Search</div>
+          <div class="text-[10px] text-gray-400 truncate">google.com</div>
+        </div>
+      </a>
+
+      <a href="https://my.wikipedia.org" class="glass-card p-3.5 rounded-2xl border border-black/5 dark:border-white/5 hover:border-gray-500/50 hover:shadow-md transition-all flex items-center space-x-3 group">
+        <div class="w-10 h-10 rounded-xl bg-gray-500/10 text-gray-600 flex items-center justify-center text-lg shrink-0 group-hover:scale-105 transition-transform">
+          <i class="ri-global-line"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="text-xs font-bold truncate">ဝီကီပီးဒီးယား</div>
+          <div class="text-[10px] text-gray-400 truncate">my.wikipedia.org</div>
+        </div>
+      </a>
+
+      <a href="https://t.me/htetmmofficial" class="glass-card p-3.5 rounded-2xl border border-black/5 dark:border-white/5 hover:border-cyan-500/50 hover:shadow-md transition-all flex items-center space-x-3 group">
+        <div class="w-10 h-10 rounded-xl bg-cyan-500/10 text-cyan-600 flex items-center justify-center text-lg shrink-0 group-hover:scale-105 transition-transform">
+          <i class="ri-telegram-fill"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="text-xs font-bold truncate">Telegram ချန်နယ်</div>
+          <div class="text-[10px] text-gray-400 truncate">@htetmmofficial</div>
+        </div>
+      </a>
+
+      <a href="journal.html" class="glass-card p-3.5 rounded-2xl border border-black/5 dark:border-white/5 hover:border-purple-500/50 hover:shadow-md transition-all flex items-center space-x-3 group">
+        <div class="w-10 h-10 rounded-xl bg-purple-500/10 text-purple-600 flex items-center justify-center text-lg shrink-0 group-hover:scale-105 transition-transform">
+          <i class="ri-booklet-line"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="text-xs font-bold truncate">အတွေးအမြင်</div>
+          <div class="text-[10px] text-gray-400 truncate">Personal Journal</div>
+        </div>
+      </a>
+    </div>
+
+    <!-- Daily Quote Box -->
+    <div id="quote-box" class="glass-card border border-black/5 dark:border-white/5 rounded-2xl p-4 text-xs leading-relaxed text-gray-600 dark:text-gray-300 max-w-xl mx-auto shadow-xs">
+      <i class="ri-double-quotes-l text-lg text-[#B83A2D] mr-1"></i>
+      <span id="quote-text">လူသားတိုင်း လွတ်လပ်စွာ တွေးခေါ်ခွင့်နှင့် ဂုဏ်သိက္ခာရှိစွာ ရှင်သန်ခွင့် ရှိသည်။</span>
+      <span class="block mt-1 font-bold text-right text-gray-400">— ထက် (Htet Official)</span>
+    </div>
+
+  </main>
+
+  <!-- Footer -->
+  <footer class="w-full max-w-5xl mx-auto px-6 py-6 text-center text-xs text-gray-400 font-mono">
+    <span>Proudly Crafted for Myanmar • Apple Silicon ARM64 Native Architecture</span>
+  </footer>
+
+  <script>
+    function updateClock() {
+      const now = new Date();
+      const timeStr = now.toLocaleTimeString('my-MM', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      document.getElementById('burmese-clock').textContent = timeStr;
+    }
+    setInterval(updateClock, 1000);
+    updateClock();
+
+    function handleSearch() {
+      const q = document.getElementById('start-search-input').value.trim();
+      if (!q) return;
+      if (q.includes('.') && !q.includes(' ')) {
+        const url = q.startsWith('http') ? q : 'https://' + q;
+        window.location.href = url;
+      } else {
+        window.location.href = 'https://www.google.com/search?q=' + encodeURIComponent(q);
+      }
+    }
+
+    document.getElementById('start-search-input').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') handleSearch();
+    });
+  </script>
+</body>
+</html>
+"""
+    with open(os.path.join(WWW_DIR, "startpage.html"), "w") as f:
+        f.write(start_html.strip())
+    print("✓ Built-in Myanmar Start Page (startpage.html) generated")
 
 def write_info_plist():
     plist_content = """<?xml version="1.0" encoding="UTF-8"?>
@@ -120,19 +314,19 @@ def write_info_plist():
     <key>CFBundleIconFile</key>
     <string>AppIcon</string>
     <key>CFBundleIdentifier</key>
-    <string>org.htetofficial.macos</string>
+    <string>org.htetofficial.browser</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>
-    <string>ထက်</string>
+    <string>Htet Browser</string>
     <key>CFBundleDisplayName</key>
-    <string>ထက် (Htet Official)</string>
+    <string>ထက် ဘရောက်ဇာ (Htet Browser)</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.1.0</string>
+    <string>2.0.0</string>
     <key>CFBundleVersion</key>
-    <string>2</string>
+    <string>200</string>
     <key>LSMinimumSystemVersion</key>
     <string>12.0</string>
     <key>NSHighResolutionCapable</key>
@@ -142,7 +336,7 @@ def write_info_plist():
     <key>LSUIElement</key>
     <false/>
     <key>NSHumanReadableCopyright</key>
-    <string>Copyright © 2026 Htet (Htet Myat Ekri). All rights reserved.</string>
+    <string>Copyright © 2026 Htet (Htet Myat Ekri). Made with pride in Myanmar.</string>
     <key>NSAppTransportSecurity</key>
     <dict>
         <key>NSAllowsArbitraryLoads</key>
@@ -152,9 +346,11 @@ def write_info_plist():
     <array>
         <dict>
             <key>CFBundleURLName</key>
-            <string>org.htetofficial.macos</string>
+            <string>Web site URL</string>
             <key>CFBundleURLSchemes</key>
             <array>
+                <string>http</string>
+                <string>https</string>
                 <string>htet</string>
             </array>
         </dict>
@@ -164,10 +360,10 @@ def write_info_plist():
 """
     with open(os.path.join(CONTENTS, "Info.plist"), "w") as f:
         f.write(plist_content.strip())
-    print("✓ Info.plist generated with NSPrincipalClass and regular UI element config")
+    print("✓ Info.plist generated with Browser URL schemes")
 
 def write_swift_sources():
-    # 1. main.swift (Guaranteed foreground regular activation)
+    # 1. main.swift
     main_swift = """import Cocoa
 
 let app = NSApplication.shared
@@ -179,7 +375,143 @@ app.run()
     with open(os.path.join(SOURCES_DIR, "main.swift"), "w") as f:
         f.write(main_swift.strip())
 
-    # 2. SettingsWindowController.swift (Dedicated Native Preferences Window)
+    # 2. Models.swift
+    models_swift = """import Cocoa
+import WebKit
+
+class TabItem {
+    let id = UUID()
+    var title: String = "စာမျက်နှာသစ်"
+    var url: URL? = nil
+    var webView: WKWebView
+
+    init(title: String = "စာမျက်နှာသစ်", url: URL? = nil) {
+        self.title = title
+        self.url = url
+
+        let config = WKWebViewConfiguration()
+        config.preferences.setValue(true, forKey: "developerExtrasEnabled")
+        config.defaultWebpagePreferences.allowsContentJavaScript = true
+
+        self.webView = WKWebView(frame: .zero, configuration: config)
+        self.webView.autoresizingMask = [.width, .height]
+        self.webView.customUserAgent = "Mozilla/5.0 (Macintosh; Apple Silicon Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 HtetBrowser/2.0.0 (Macintosh; ARM64)"
+    }
+}
+
+struct HistoryItem: Codable {
+    let title: String
+    let url: String
+    let timestamp: Date
+}
+
+struct BookmarkItem: Codable {
+    let title: String
+    let url: String
+    let category: String
+}
+"""
+    with open(os.path.join(SOURCES_DIR, "Models.swift"), "w") as f:
+        f.write(models_swift.strip())
+
+    # 3. StorageManager.swift (History & Bookmarks)
+    storage_swift = """import Foundation
+
+class StorageManager {
+    static let shared = StorageManager()
+
+    private var historyFile: URL {
+        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+        let dir = appSupport.appendingPathComponent("HtetBrowser")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent("history.json")
+    }
+
+    private var bookmarksFile: URL {
+        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+        let dir = appSupport.appendingPathComponent("HtetBrowser")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent("bookmarks.json")
+    }
+
+    private init() {
+        seedInitialBookmarksIfNeeded()
+    }
+
+    private func seedInitialBookmarksIfNeeded() {
+        if !FileManager.default.fileExists(atPath: bookmarksFile.path) {
+            let defaults = [
+                BookmarkItem(title: "🏛 ထက် ပင်မစာမျက်နှာ (Htet Home)", url: "index.html", category: "Official"),
+                BookmarkItem(title: "📝 သုတေသန စာတမ်းများ (Articles)", url: "articles.html", category: "Research"),
+                BookmarkItem(title: "📖 စာအုပ်နှင့် စာတမ်းငယ်များ (Publications)", url: "publications.html", category: "Books"),
+                BookmarkItem(title: "📔 အတွေးအမြင် ဒိုင်ယာရီ (Journal)", url: "journal.html", category: "Journal"),
+                BookmarkItem(title: "📕 မြန်မာ ဝေါဟာရ အဘိဓာန် (Glossary)", url: "glossary.html", category: "Dictionary"),
+                BookmarkItem(title: "🌐 Google Search", url: "https://www.google.com", category: "Web"),
+                BookmarkItem(title: "📚 ဝီကီပီးဒီးယား (Wikipedia Myanmar)", url: "https://my.wikipedia.org", category: "Web"),
+                BookmarkItem(title: "💬 Telegram: @htetmmofficial", url: "https://t.me/htetmmofficial", category: "Social")
+            ]
+            saveBookmarks(defaults)
+        }
+    }
+
+    func addHistory(title: String, url: String) {
+        guard !url.isEmpty, !url.hasPrefix("about:"), !title.isEmpty else { return }
+        var list = getHistory()
+        list.insert(HistoryItem(title: title, url: url, timestamp: Date()), at: 0)
+        if list.count > 1000 { list = Array(list.prefix(1000)) }
+        if let data = try? JSONEncoder().encode(list) {
+            try? data.write(to: historyFile)
+        }
+    }
+
+    func getHistory() -> [HistoryItem] {
+        if let data = try? Data(contentsOf: historyFile),
+           let list = try? JSONDecoder().decode([HistoryItem].self, from: data) {
+            return list
+        }
+        return []
+    }
+
+    func clearHistory() {
+        try? FileManager.default.removeItem(at: historyFile)
+    }
+
+    func getBookmarks() -> [BookmarkItem] {
+        if let data = try? Data(contentsOf: bookmarksFile),
+           let list = try? JSONDecoder().decode([BookmarkItem].self, from: data) {
+            return list
+        }
+        return []
+    }
+
+    func saveBookmarks(_ list: [BookmarkItem]) {
+        if let data = try? JSONEncoder().encode(list) {
+            try? data.write(to: bookmarksFile)
+        }
+    }
+
+    func toggleBookmark(title: String, url: String) -> Bool {
+        var list = getBookmarks()
+        if let idx = list.firstIndex(where: { $0.url == url }) {
+            list.remove(at: idx)
+            saveBookmarks(list)
+            return false
+        } else {
+            list.append(BookmarkItem(title: title.isEmpty ? url : title, url: url, category: "User"))
+            saveBookmarks(list)
+            return true
+        }
+    }
+
+    func isBookmarked(url: String) -> Bool {
+        return getBookmarks().contains(where: { $0.url == url })
+    }
+}
+"""
+    with open(os.path.join(SOURCES_DIR, "StorageManager.swift"), "w") as f:
+        f.write(storage_swift.strip())
+
+    # 4. SettingsWindowController.swift
     settings_swift = """import Cocoa
 import WebKit
 
@@ -188,17 +520,20 @@ class SettingsWindowController: NSWindowController {
     private var enginePopup: NSPopUpButton!
     private var searchPopup: NSPopUpButton!
     private var soundCheckbox: NSButton!
+    private var zawgyiAutoCheckbox: NSButton!
+    private var privacyShieldCheckbox: NSButton!
+    private var fontPopup: NSPopUpButton!
     private var statusLabel: NSTextField!
 
     init() {
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 480, height: 380),
+            contentRect: NSRect(x: 0, y: 0, width: 540, height: 480),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
         )
         super.init(window: window)
-        window.title = "Preferences & Settings (ဆက်တင်များ)"
+        window.title = "ထက် ဘရောက်ဇာ ဆက်တင်များ (Htet Browser Preferences)"
         window.center()
         window.isReleasedWhenClosed = false
         setupUI()
@@ -210,83 +545,117 @@ class SettingsWindowController: NSWindowController {
     private func setupUI() {
         guard let view = window?.contentView else { return }
 
-        // Header Title
-        let header = NSTextField(frame: NSRect(x: 24, y: 325, width: 432, height: 28))
+        // Header
+        let header = NSTextField(frame: NSRect(x: 24, y: 430, width: 490, height: 30))
         header.isEditable = false
         header.isBordered = false
         header.backgroundColor = .clear
-        header.font = NSFont.systemFont(ofSize: 16, weight: .bold)
-        header.stringValue = "⚙️ ထက် (Htet Official) Studio ဆက်တင်များ"
+        header.font = NSFont.systemFont(ofSize: 17, weight: .bold)
+        header.stringValue = "🇲🇲 ထက် ဘရောက်ဇာ စနစ်ဆက်တင်များ (Preferences)"
         view.addSubview(header)
 
-        // 1. Theme / Appearance
-        let themeLabel = NSTextField(frame: NSRect(x: 24, y: 280, width: 140, height: 20))
+        // 1. Theme
+        let themeLabel = NSTextField(frame: NSRect(x: 24, y: 390, width: 170, height: 20))
         themeLabel.isEditable = false
         themeLabel.isBordered = false
         themeLabel.backgroundColor = .clear
         themeLabel.stringValue = "အရောင်စနစ် (Theme):"
         view.addSubview(themeLabel)
 
-        themePopup = NSPopUpButton(frame: NSRect(x: 170, y: 276, width: 260, height: 26))
+        themePopup = NSPopUpButton(frame: NSRect(x: 200, y: 386, width: 310, height: 26))
         themePopup.addItems(withTitles: ["System Auto (စနစ်အတိုင်း)", "Light Mode (အလင်း)", "Dark Mode (အမှောင်)"])
         themePopup.target = self
         themePopup.action = #selector(themeChanged)
         view.addSubview(themePopup)
 
-        // 2. Network Engine Source
-        let engineLabel = NSTextField(frame: NSRect(x: 24, y: 235, width: 140, height: 20))
-        engineLabel.isEditable = false
-        engineLabel.isBordered = false
-        engineLabel.backgroundColor = .clear
-        engineLabel.stringValue = "ဒေတာအရင်းအမြစ်:"
-        view.addSubview(engineLabel)
-
-        enginePopup = NSPopUpButton(frame: NSRect(x: 170, y: 231, width: 260, height: 26))
-        enginePopup.addItems(withTitles: ["Live Edge (Cloudflare CDN)", "100% Offline Local Engine"])
-        enginePopup.target = self
-        enginePopup.action = #selector(engineChanged)
-        view.addSubview(enginePopup)
-
-        // 3. Built-in Browser Search Engine
-        let searchLabel = NSTextField(frame: NSRect(x: 24, y: 190, width: 140, height: 20))
+        // 2. Default Search Engine
+        let searchLabel = NSTextField(frame: NSRect(x: 24, y: 350, width: 170, height: 20))
         searchLabel.isEditable = false
         searchLabel.isBordered = false
         searchLabel.backgroundColor = .clear
         searchLabel.stringValue = "ရှာဖွေရေး အင်ဂျင်:"
         view.addSubview(searchLabel)
 
-        searchPopup = NSPopUpButton(frame: NSRect(x: 170, y: 186, width: 260, height: 26))
-        searchPopup.addItems(withTitles: ["Google (Default)", "DuckDuckGo", "Bing"])
+        searchPopup = NSPopUpButton(frame: NSRect(x: 200, y: 346, width: 310, height: 26))
+        searchPopup.addItems(withTitles: ["Google (Default)", "DuckDuckGo", "Bing", "Wikipedia"])
         searchPopup.target = self
         searchPopup.action = #selector(searchEngineChanged)
         view.addSubview(searchPopup)
 
-        // 4. Sound Effects
-        soundCheckbox = NSButton(checkboxWithTitle: "UI အသံ အထူးပြုလုပ်ချက်များ ဖွင့်ထားမည် (Sound Effects)", target: self, action: #selector(soundToggled))
-        soundCheckbox.frame = NSRect(x: 24, y: 145, width: 400, height: 22)
+        // 3. Myanmar Font
+        let fontLabel = NSTextField(frame: NSRect(x: 24, y: 310, width: 170, height: 20))
+        fontLabel.isEditable = false
+        fontLabel.isBordered = false
+        fontLabel.backgroundColor = .clear
+        fontLabel.stringValue = "မြန်မာ ဖောင့် စနစ်:"
+        view.addSubview(fontLabel)
+
+        fontPopup = NSPopUpButton(frame: NSRect(x: 200, y: 306, width: 310, height: 26))
+        fontPopup.addItems(withTitles: ["Pyidaungsu (စံချိန်မီ ပြည်ထောင်စု)", "Noto Sans Myanmar", "System Font"])
+        fontPopup.target = self
+        fontPopup.action = #selector(fontChanged)
+        view.addSubview(fontPopup)
+
+        // 4. Data Engine Source
+        let engineLabel = NSTextField(frame: NSRect(x: 24, y: 270, width: 170, height: 20))
+        engineLabel.isEditable = false
+        engineLabel.isBordered = false
+        engineLabel.backgroundColor = .clear
+        engineLabel.stringValue = "သုတေသန ဒေတာရင်းမြစ်:"
+        view.addSubview(engineLabel)
+
+        enginePopup = NSPopUpButton(frame: NSRect(x: 200, y: 266, width: 310, height: 26))
+        enginePopup.addItems(withTitles: ["Live Edge (Cloudflare High-Speed CDN)", "100% Offline Local Engine"])
+        enginePopup.target = self
+        enginePopup.action = #selector(engineChanged)
+        view.addSubview(enginePopup)
+
+        // Separator
+        let sep1 = NSBox(frame: NSRect(x: 24, y: 245, width: 490, height: 1))
+        sep1.boxType = .separator
+        view.addSubview(sep1)
+
+        // 5. Checkboxes (Zawgyi Fix, Privacy Shield, Sound)
+        zawgyiAutoCheckbox = NSButton(checkboxWithTitle: "🇲🇲 ဇော်ဂျီ ဖောင့် အမှားများကို အလိုအလျောက် ယူနီကုဒ်သို့ ပြောင်းပေးမည် (Auto-Zawgyi Fix)", target: self, action: #selector(toggleZawgyiAuto))
+        zawgyiAutoCheckbox.frame = NSRect(x: 24, y: 215, width: 490, height: 22)
+        view.addSubview(zawgyiAutoCheckbox)
+
+        privacyShieldCheckbox = NSButton(checkboxWithTitle: "🛡️ Htet Privacy Shield (ကြော်ငြာနှင့် Tracker များကို ပိတ်ပင်မည်)", target: self, action: #selector(togglePrivacyShield))
+        privacyShieldCheckbox.frame = NSRect(x: 24, y: 185, width: 490, height: 22)
+        view.addSubview(privacyShieldCheckbox)
+
+        soundCheckbox = NSButton(checkboxWithTitle: "🔊 UI အသံ အထူးပြုလုပ်ချက်များ ဖွင့်ထားမည် (Sound Effects)", target: self, action: #selector(toggleSound))
+        soundCheckbox.frame = NSRect(x: 24, y: 155, width: 490, height: 22)
         view.addSubview(soundCheckbox)
 
         // Separator
-        let sep = NSBox(frame: NSRect(x: 24, y: 125, width: 432, height: 1))
-        sep.boxType = .separator
-        view.addSubview(sep)
+        let sep2 = NSBox(frame: NSRect(x: 24, y: 135, width: 490, height: 1))
+        sep2.boxType = .separator
+        view.addSubview(sep2)
 
-        // Clear Cache Button
-        let clearBtn = NSButton(frame: NSRect(x: 24, y: 75, width: 220, height: 32))
-        clearBtn.title = "🗑 Browser Cache & Data ရှင်းမည်"
-        clearBtn.bezelStyle = .rounded
-        clearBtn.target = self
-        clearBtn.action = #selector(clearCache)
-        view.addSubview(clearBtn)
+        // Clear Browsing Data
+        let clearDataBtn = NSButton(frame: NSRect(x: 24, y: 90, width: 230, height: 32))
+        clearDataBtn.title = "🗑 Browser Cache & History ရှင်းမည်"
+        clearDataBtn.bezelStyle = .rounded
+        clearDataBtn.target = self
+        clearDataBtn.action = #selector(clearAllData)
+        view.addSubview(clearDataBtn)
+
+        let clearHistBtn = NSButton(frame: NSRect(x: 265, y: 90, width: 200, height: 32))
+        clearHistBtn.title = "🕒 ကြည့်ရှုမှု မှတ်တမ်း ရှင်းထုတ်မည်"
+        clearHistBtn.bezelStyle = .rounded
+        clearHistBtn.target = self
+        clearHistBtn.action = #selector(clearHistoryOnly)
+        view.addSubview(clearHistBtn)
 
         // Status Label
-        statusLabel = NSTextField(frame: NSRect(x: 26, y: 35, width: 430, height: 25))
+        statusLabel = NSTextField(frame: NSRect(x: 26, y: 35, width: 490, height: 30))
         statusLabel.isEditable = false
         statusLabel.isBordered = false
         statusLabel.backgroundColor = .clear
         statusLabel.font = NSFont.systemFont(ofSize: 11)
         statusLabel.textColor = .secondaryLabelColor
-        statusLabel.stringValue = "ဗားရှင်း 1.1.0 • Apple Silicon Native (ARM64)"
+        statusLabel.stringValue = "ထက် ဘရောက်ဇာ v2.0 • Proudly Made in Myanmar (Apple Silicon Native)"
         view.addSubview(statusLabel)
     }
 
@@ -296,16 +665,18 @@ class SettingsWindowController: NSWindowController {
         else if theme == "dark" { themePopup.selectItem(at: 2) }
         else { themePopup.selectItem(at: 0) }
 
-        let isOffline = (NSApp.delegate as? AppDelegate)?.isOfflineMode ?? false
-        enginePopup.selectItem(at: isOffline ? 1 : 0)
-
         let search = UserDefaults.standard.string(forKey: "HtetSearchEngine") ?? "google"
         if search == "duckduckgo" { searchPopup.selectItem(at: 1) }
         else if search == "bing" { searchPopup.selectItem(at: 2) }
+        else if search == "wikipedia" { searchPopup.selectItem(at: 3) }
         else { searchPopup.selectItem(at: 0) }
 
-        let soundEnabled = UserDefaults.standard.object(forKey: "HtetSoundEnabled") as? Bool ?? true
-        soundCheckbox.state = soundEnabled ? .on : .off
+        let isOffline = (NSApp.delegate as? AppDelegate)?.isOfflineMode ?? false
+        enginePopup.selectItem(at: isOffline ? 1 : 0)
+
+        zawgyiAutoCheckbox.state = (UserDefaults.standard.object(forKey: "HtetAutoZawgyi") as? Bool ?? true) ? .on : .off
+        privacyShieldCheckbox.state = (UserDefaults.standard.object(forKey: "HtetPrivacyShield") as? Bool ?? true) ? .on : .off
+        soundCheckbox.state = (UserDefaults.standard.object(forKey: "HtetSoundEnabled") as? Bool ?? true) ? .on : .off
     }
 
     @objc func themeChanged() {
@@ -316,42 +687,202 @@ class SettingsWindowController: NSWindowController {
         statusLabel.stringValue = "✓ အရောင်စနစ် ပြောင်းလဲပြီးပါပြီ"
     }
 
+    @objc func searchEngineChanged() {
+        let idx = searchPopup.indexOfSelectedItem
+        let s = idx == 1 ? "duckduckgo" : (idx == 2 ? "bing" : (idx == 3 ? "wikipedia" : "google"))
+        UserDefaults.standard.set(s, forKey: "HtetSearchEngine")
+        statusLabel.stringValue = "✓ ရှာဖွေရေး အင်ဂျင်: \\(searchPopup.titleOfSelectedItem ?? \"\") သို့ သတ်မှတ်ပြီးပါပြီ"
+    }
+
+    @objc func fontChanged() {
+        statusLabel.stringValue = "✓ စာလုံးဖောင့် စနစ် သတ်မှတ်ပြီးပါပြီ"
+    }
+
     @objc func engineChanged() {
         let isOffline = enginePopup.indexOfSelectedItem == 1
         (NSApp.delegate as? AppDelegate)?.setOfflineMode(isOffline)
         statusLabel.stringValue = isOffline ? "✓ 100% Offline Engine သို့ ပြောင်းထားပါသည်" : "✓ Live Edge (Cloudflare CDN) သို့ ပြောင်းထားပါသည်"
     }
 
-    @objc func searchEngineChanged() {
-        let idx = searchPopup.indexOfSelectedItem
-        let s = idx == 1 ? "duckduckgo" : (idx == 2 ? "bing" : "google")
-        UserDefaults.standard.set(s, forKey: "HtetSearchEngine")
-        statusLabel.stringValue = "✓ ရှာဖွေရေး အင်ဂျင်: \\(searchPopup.titleOfSelectedItem ?? \"\") သို့ သတ်မှတ်ပြီးပါပြီ"
+    @objc func toggleZawgyiAuto() {
+        UserDefaults.standard.set(zawgyiAutoCheckbox.state == .on, forKey: "HtetAutoZawgyi")
     }
 
-    @objc func soundToggled() {
-        let enabled = soundCheckbox.state == .on
-        UserDefaults.standard.set(enabled, forKey: "HtetSoundEnabled")
-        if enabled { NSSound(named: "Pop")?.play() }
+    @objc func togglePrivacyShield() {
+        UserDefaults.standard.set(privacyShieldCheckbox.state == .on, forKey: "HtetPrivacyShield")
+        statusLabel.stringValue = privacyShieldCheckbox.state == .on ? "✓ Htet Privacy Shield ဖွင့်ထားပါသည်" : "⚠️ Privacy Shield ပိတ်ထားပါသည်"
     }
 
-    @objc func clearCache() {
+    @objc func toggleSound() {
+        let on = soundCheckbox.state == .on
+        UserDefaults.standard.set(on, forKey: "HtetSoundEnabled")
+        if on { NSSound(named: "Pop")?.play() }
+    }
+
+    @objc func clearAllData() {
         let dataStore = WKWebsiteDataStore.default()
         dataStore.fetchDataRecords(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes()) { records in
             dataStore.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), for: records) {
+                StorageManager.shared.clearHistory()
                 DispatchQueue.main.async {
-                    self.statusLabel.stringValue = "✓ Browser Cache & Website Data အားလုံး ရှင်းလင်းပြီးပါပြီ"
+                    self.statusLabel.stringValue = "✓ Browser Data, Cookies & History အားလုံး ရှင်းလင်းပြီးပါပြီ"
                     NSSound(named: "Glass")?.play()
                 }
             }
         }
+    }
+
+    @objc func clearHistoryOnly() {
+        StorageManager.shared.clearHistory()
+        statusLabel.stringValue = "✓ ကြည့်ရှုမှု မှတ်တမ်း (History) အားလုံး ရှင်းလင်းပြီးပါပြီ"
+        NSSound(named: "Pop")?.play()
     }
 }
 """
     with open(os.path.join(SOURCES_DIR, "SettingsWindowController.swift"), "w") as f:
         f.write(settings_swift.strip())
 
-    # 3. DictionaryHUD.swift (Floating Instant Dictionary HUD)
+    # 5. HistoryWindowController.swift
+    history_swift = """import Cocoa
+
+class HistoryWindowController: NSWindowController, NSTableViewDataSource, NSTableViewDelegate {
+    private var tableView: NSTableView!
+    private var searchField: NSSearchField!
+    private var items: [HistoryItem] = []
+    private var filteredItems: [HistoryItem] = []
+
+    init() {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 620, height: 480),
+            styleMask: [.titled, .closable, .resizable],
+            backing: .buffered,
+            defer: false
+        )
+        super.init(window: window)
+        window.title = "ကြည့်ရှုမှု မှတ်တမ်း (Browsing History)"
+        window.center()
+        window.isReleasedWhenClosed = false
+        setupUI()
+        reloadHistory()
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    private func setupUI() {
+        guard let view = window?.contentView else { return }
+
+        // Search Field
+        searchField = NSSearchField(frame: NSRect(x: 20, y: 430, width: 440, height: 30))
+        searchField.placeholderString = "မှတ်တမ်းများကို ရှာဖွေပါ..."
+        searchField.target = self
+        searchField.action = #selector(filterHistory)
+        searchField.autoresizingMask = [.width, .minYMargin]
+        view.addSubview(searchField)
+
+        let clearBtn = NSButton(frame: NSRect(x: 470, y: 430, width: 130, height: 30))
+        clearBtn.title = "အားလုံး ရှင်းထုတ်မည်"
+        clearBtn.bezelStyle = .rounded
+        clearBtn.target = self
+        clearBtn.action = #selector(clearAll)
+        clearBtn.autoresizingMask = [.minXMargin, .minYMargin]
+        view.addSubview(clearBtn)
+
+        // Scrollable Table
+        let scrollView = NSScrollView(frame: NSRect(x: 20, y: 20, width: 580, height: 395))
+        scrollView.hasVerticalScroller = true
+        scrollView.autoresizingMask = [.width, .height]
+
+        tableView = NSTableView(frame: scrollView.bounds)
+        let colTitle = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("TitleCol"))
+        colTitle.title = "စာမျက်နှာ ခေါင်းစဉ်နှင့် လိပ်စာ"
+        colTitle.width = 440
+        tableView.addTableColumn(colTitle)
+
+        let colDate = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("DateCol"))
+        colDate.title = "အချိန်"
+        colDate.width = 120
+        tableView.addTableColumn(colDate)
+
+        tableView.dataSource = self
+        tableView.delegate = self
+        tableView.target = self
+        tableView.doubleAction = #selector(tableRowDoubleClicked)
+
+        scrollView.documentView = tableView
+        view.addSubview(scrollView)
+    }
+
+    func reloadHistory() {
+        items = StorageManager.shared.getHistory()
+        filteredItems = items
+        tableView?.reloadData()
+    }
+
+    @objc func filterHistory() {
+        let q = searchField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if q.isEmpty {
+            filteredItems = items
+        } else {
+            filteredItems = items.filter { $0.title.lowercased().contains(q) || $0.url.lowercased().contains(q) }
+        }
+        tableView.reloadData()
+    }
+
+    @objc func clearAll() {
+        StorageManager.shared.clearHistory()
+        reloadHistory()
+        NSSound(named: "Pop")?.play()
+    }
+
+    @objc func tableRowDoubleClicked() {
+        let row = tableView.clickedRow
+        guard row >= 0 && row < filteredItems.count else { return }
+        let item = filteredItems[row]
+        (NSApp.delegate as? AppDelegate)?.mainWindowController.openUrlInActiveTab(item.url)
+        window?.close()
+    }
+
+    // MARK: - NSTableViewDataSource & Delegate
+    func numberOfRows(in tableView: NSTableView) -> Int {
+        return filteredItems.count
+    }
+
+    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        guard row < filteredItems.count else { return nil }
+        let item = filteredItems[row]
+
+        if tableColumn?.identifier.rawValue == "TitleCol" {
+            let cell = NSTextField()
+            cell.isEditable = false
+            cell.isBordered = false
+            cell.backgroundColor = .clear
+            cell.stringValue = "\\(item.title)\\n\\(item.url)"
+            cell.textColor = .textColor
+            cell.font = NSFont.systemFont(ofSize: 12)
+            return cell
+        } else {
+            let cell = NSTextField()
+            cell.isEditable = false
+            cell.isBordered = false
+            cell.backgroundColor = .clear
+            let formatter = DateFormatter()
+            formatter.dateFormat = "HH:mm, dd/MM"
+            cell.stringValue = formatter.string(from: item.timestamp)
+            cell.textColor = .secondaryLabelColor
+            cell.font = NSFont.systemFont(ofSize: 11)
+            return cell
+        }
+    }
+
+    func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
+        return 38
+    }
+}
+"""
+    with open(os.path.join(SOURCES_DIR, "HistoryWindowController.swift"), "w") as f:
+        f.write(history_swift.strip())
+
+    # 6. DictionaryHUD.swift
     dict_swift = """import Cocoa
 import Foundation
 
@@ -363,13 +894,13 @@ class DictionaryHUDController: NSWindowController {
 
     init() {
         let window = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 480, height: 420),
+            contentRect: NSRect(x: 0, y: 0, width: 500, height: 440),
             styleMask: [.titled, .closable, .resizable, .utilityWindow, .hudWindow],
             backing: .buffered,
             defer: false
         )
         super.init(window: window)
-        window.title = "မြန်မာ ဝေါဟာရ အဘိဓာန် (Quick Dictionary HUD)"
+        window.title = "မြန်မာ ဝေါဟာရ အဘိဓာန် (Htet Smart Dictionary HUD)"
         window.center()
         window.isFloatingPanel = true
         window.level = .floating
@@ -384,16 +915,14 @@ class DictionaryHUDController: NSWindowController {
     private func setupUI() {
         guard let contentView = window?.contentView else { return }
 
-        // Search Field
-        searchField = NSSearchField(frame: NSRect(x: 20, y: 360, width: 440, height: 32))
-        searchField.placeholderString = "စာလုံး ရိုက်ထည့်၍ ရှာဖွေပါ (ဥပမာ - ဒီမိုကရေစီ, တော်လှန်ရေး, စိတ်ဓာတ်)..."
+        searchField = NSSearchField(frame: NSRect(x: 20, y: 380, width: 460, height: 32))
+        searchField.placeholderString = "စာလုံး ရိုက်ထည့်၍ ရှာဖွေပါ (ဥပမာ - ဒီမိုကရေစီ, တော်လှန်ရေး, freedom)..."
         searchField.target = self
         searchField.action = #selector(performSearch)
         searchField.autoresizingMask = [.width, .minYMargin]
         contentView.addSubview(searchField)
 
-        // Count Label
-        countLabel = NSTextField(frame: NSRect(x: 22, y: 335, width: 436, height: 20))
+        countLabel = NSTextField(frame: NSRect(x: 22, y: 355, width: 456, height: 20))
         countLabel.isEditable = false
         countLabel.isBordered = false
         countLabel.backgroundColor = .clear
@@ -403,8 +932,7 @@ class DictionaryHUDController: NSWindowController {
         countLabel.autoresizingMask = [.width, .minYMargin]
         contentView.addSubview(countLabel)
 
-        // Scrollable Results
-        let scrollView = NSScrollView(frame: NSRect(x: 20, y: 55, width: 440, height: 275))
+        let scrollView = NSScrollView(frame: NSRect(x: 20, y: 55, width: 460, height: 295))
         scrollView.hasVerticalScroller = true
         scrollView.borderType = .noBorder
         scrollView.autoresizingMask = [.width, .height]
@@ -416,12 +944,11 @@ class DictionaryHUDController: NSWindowController {
         resultTextView.textColor = .textColor
         resultTextView.font = NSFont.systemFont(ofSize: 13)
         resultTextView.textContainerInset = NSSize(width: 8, height: 8)
-        resultTextView.string = "ရှာဖွေလိုသော စကားလုံး သို့မဟုတ် ဝေါဟာရကို အပေါ်ရှိ ရှာဖွေရန် အကွက်တွင် ရိုက်ထည့်ပါ။"
+        resultTextView.string = "ရှာဖွေလိုသော မြန်မာ/အင်္ဂလိပ် စကားလုံးကို အပေါ်ရှိ ရှာဖွေရန် အကွက်တွင် ရိုက်ထည့်ပါ။"
 
         scrollView.documentView = resultTextView
         contentView.addSubview(scrollView)
 
-        // Bottom Controls
         let copyBtn = NSButton(frame: NSRect(x: 20, y: 15, width: 140, height: 28))
         copyBtn.title = "ကူးယူရန် (Copy)"
         copyBtn.bezelStyle = .rounded
@@ -533,222 +1060,398 @@ class DictionaryHUDController: NSWindowController {
     with open(os.path.join(SOURCES_DIR, "DictionaryHUD.swift"), "w") as f:
         f.write(dict_swift.strip())
 
-    # 4. MainWindowController.swift (Built-in Browser & Research Studio)
+    # 7. MainWindowController.swift (Multi-Tab Browser & Myanmar Engine)
     win_swift = """import Cocoa
 import WebKit
 
 class MainWindowController: NSWindowController, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, NSToolbarDelegate, NSTextFieldDelegate {
-    var webView: WKWebView!
+    var tabs: [TabItem] = []
+    var activeTabIndex: Int = 0
+
+    private var tabScrollView: NSScrollView!
+    private var tabContainerView: NSView!
+    private var webViewContainer: NSView!
     private var addressField: NSTextField!
     private var progressIndicator: NSProgressIndicator!
     private var lockButton: NSButton!
-    private var zenModeActive = false
-    var currentPath = "index.html"
+    private var bookmarkStarBtn: NSButton!
+    private var privacyShieldBtn: NSButton!
+    private var zawgyiFixBtn: NSButton!
 
     static let LIVE_URL = "https://web.htetofficial.workers.dev/"
+    private var isZawgyiFixActive = false
+
+    var activeTab: TabItem? {
+        guard activeTabIndex >= 0 && activeTabIndex < tabs.count else { return nil }
+        return tabs[activeTabIndex]
+    }
 
     init() {
         let window = NSWindow(
-            contentRect: NSRect(x: 120, y: 120, width: 1280, height: 820),
+            contentRect: NSRect(x: 100, y: 100, width: 1320, height: 860),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
         super.init(window: window)
-        window.title = "ထက် (Htet Official) — Built-in Browser & Research Studio"
+        window.title = "ထက် ဘရောက်ဇာ (Htet Browser)"
         window.titlebarAppearsTransparent = false
         window.titleVisibility = .visible
-        window.minSize = NSSize(width: 850, height: 600)
+        window.minSize = NSSize(width: 880, height: 600)
         window.center()
         window.isReleasedWhenClosed = false
 
         setupUI(for: window)
+        openNewTab(urlStr: nil)
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
     private func setupUI(for window: NSWindow) {
-        let contentView = window.contentView!
+        let content = window.contentView!
 
         // Toolbar
-        let toolbar = NSToolbar(identifier: "HtetBrowserToolbar")
+        let toolbar = NSToolbar(identifier: "HtetMasterToolbar")
         toolbar.delegate = self
         toolbar.displayMode = .iconOnly
         toolbar.allowsUserCustomization = true
         window.toolbar = toolbar
 
-        // WebView Configuration
-        let config = WKWebViewConfiguration()
-        config.preferences.setValue(true, forKey: "developerExtrasEnabled")
-        config.defaultWebpagePreferences.allowsContentJavaScript = true
+        // 1. Native Tab Bar Strip (Height: 34px)
+        let tabStripHeight: CGFloat = 34
+        tabScrollView = NSScrollView(frame: NSRect(x: 0, y: content.bounds.height - tabStripHeight, width: content.bounds.width, height: tabStripHeight))
+        tabScrollView.hasHorizontalScroller = false
+        tabScrollView.hasVerticalScroller = false
+        tabScrollView.borderType = .noBorder
+        tabScrollView.autoresizingMask = [.width, .minYMargin]
 
-        let ucc = WKUserContentController()
-        ucc.add(self, name: "nativeApp")
-        config.userContentController = ucc
+        tabContainerView = NSView(frame: NSRect(x: 0, y: 0, width: content.bounds.width, height: tabStripHeight))
+        tabScrollView.documentView = tabContainerView
+        content.addSubview(tabScrollView)
 
-        webView = WKWebView(frame: contentView.bounds, configuration: config)
-        webView.navigationDelegate = self
-        webView.uiDelegate = self
-        webView.autoresizingMask = [.width, .height]
-        webView.customUserAgent = "Mozilla/5.0 (Macintosh; Apple Silicon Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 HtetBrowser/1.1.0 (Macintosh; ARM64)"
-
-        contentView.addSubview(webView)
-
-        // Progress bar
-        progressIndicator = NSProgressIndicator(frame: NSRect(x: 0, y: contentView.bounds.height - 3, width: contentView.bounds.width, height: 3))
+        // 2. Progress Bar
+        progressIndicator = NSProgressIndicator(frame: NSRect(x: 0, y: content.bounds.height - tabStripHeight - 3, width: content.bounds.width, height: 3))
         progressIndicator.isIndeterminate = false
         progressIndicator.minValue = 0
         progressIndicator.maxValue = 100
         progressIndicator.autoresizingMask = [.width, .minYMargin]
         progressIndicator.isDisplayedWhenStopped = false
-        contentView.addSubview(progressIndicator)
+        content.addSubview(progressIndicator)
 
-        webView.addObserver(self, forKeyPath: #keyPath(WKWebView.estimatedProgress), options: .new, context: nil)
-        webView.addObserver(self, forKeyPath: #keyPath(WKWebView.title), options: .new, context: nil)
-        webView.addObserver(self, forKeyPath: #keyPath(WKWebView.url), options: .new, context: nil)
-
-        loadInitialPage()
+        // 3. Main WebView Container
+        webViewContainer = NSView(frame: NSRect(x: 0, y: 0, width: content.bounds.width, height: content.bounds.height - tabStripHeight - 3))
+        webViewContainer.autoresizingMask = [.width, .height]
+        content.addSubview(webViewContainer)
     }
 
+    // MARK: - Multi-Tab Management
+    func openNewTab(urlStr: String? = nil) {
+        let newTab = TabItem()
+        newTab.webView.navigationDelegate = self
+        newTab.webView.uiDelegate = self
+
+        // Register script message bridge
+        newTab.webView.configuration.userContentController.add(self, name: "nativeApp")
+
+        // Observe KVO safely
+        newTab.webView.addObserver(self, forKeyPath: #keyPath(WKWebView.estimatedProgress), options: .new, context: nil)
+        newTab.webView.addObserver(self, forKeyPath: #keyPath(WKWebView.title), options: .new, context: nil)
+        newTab.webView.addObserver(self, forKeyPath: #keyPath(WKWebView.url), options: .new, context: nil)
+
+        tabs.append(newTab)
+        switchTab(to: tabs.count - 1)
+
+        if let target = urlStr, !target.isEmpty {
+            loadURL(target, in: newTab)
+        } else {
+            loadStartPage(in: newTab)
+        }
+    }
+
+    func closeTab(at index: Int) {
+        guard index >= 0 && index < tabs.count else { return }
+        let closing = tabs[index]
+        closing.webView.removeObserver(self, forKeyPath: #keyPath(WKWebView.estimatedProgress))
+        closing.webView.removeObserver(self, forKeyPath: #keyPath(WKWebView.title))
+        closing.webView.removeObserver(self, forKeyPath: #keyPath(WKWebView.url))
+        closing.webView.removeFromSuperview()
+
+        tabs.remove(at: index)
+
+        if tabs.isEmpty {
+            openNewTab(urlStr: nil)
+        } else {
+            let nextIndex = min(activeTabIndex, tabs.count - 1)
+            switchTab(to: nextIndex)
+        }
+    }
+
+    func switchTab(to index: Int) {
+        guard index >= 0 && index < tabs.count else { return }
+        activeTabIndex = index
+
+        // Swap views
+        for sub in webViewContainer.subviews { sub.removeFromSuperview() }
+        let currentWV = tabs[index].webView
+        currentWV.frame = webViewContainer.bounds
+        webViewContainer.addSubview(currentWV)
+
+        renderTabs()
+        updateToolbarState()
+    }
+
+    private func renderTabs() {
+        for sub in tabContainerView.subviews { sub.removeFromSuperview() }
+
+        let tabWidth: CGFloat = min(200, max(120, (tabScrollView.bounds.width - 60) / CGFloat(max(1, tabs.count))))
+        var x: CGFloat = 8
+
+        for (i, tab) in tabs.enumerated() {
+            let isActive = (i == activeTabIndex)
+            let tabView = NSView(frame: NSRect(x: x, y: 2, width: tabWidth - 4, height: 30))
+
+            // Background pill
+            let bgLayer = CALayer()
+            bgLayer.frame = tabView.bounds
+            bgLayer.cornerRadius = 8
+            bgLayer.backgroundColor = isActive ? NSColor.controlAccentColor.withAlphaComponent(0.15).cgColor : NSColor.black.withAlphaComponent(0.04).cgColor
+            tabView.wantsLayer = true
+            tabView.layer?.addSublayer(bgLayer)
+
+            // Clickable tab button
+            let btn = NSButton(frame: NSRect(x: 0, y: 0, width: tabWidth - 28, height: 30))
+            btn.title = tab.title.isEmpty ? "စာမျက်နှာသစ်" : tab.title
+            btn.isBordered = false
+            btn.alignment = .left
+            btn.tag = i
+            btn.font = NSFont.systemFont(ofSize: 11, weight: isActive ? .bold : .regular)
+            btn.target = self
+            btn.action = #selector(tabClicked(_:))
+            tabView.addSubview(btn)
+
+            // Close button (x)
+            let closeBtn = NSButton(frame: NSRect(x: tabWidth - 26, y: 7, width: 16, height: 16))
+            closeBtn.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: "Close Tab")
+            closeBtn.isBordered = false
+            closeBtn.tag = i
+            closeBtn.target = self
+            closeBtn.action = #selector(closeTabClicked(_:))
+            tabView.addSubview(closeBtn)
+
+            tabContainerView.addSubview(tabView)
+            x += tabWidth
+        }
+
+        // Add Tab (+) Button
+        let addBtn = NSButton(frame: NSRect(x: x + 4, y: 5, width: 24, height: 24))
+        addBtn.image = NSImage(systemSymbolName: "plus", accessibilityDescription: "New Tab")
+        addBtn.bezelStyle = .texturedRounded
+        addBtn.target = self
+        addBtn.action = #selector(newTabClicked)
+        tabContainerView.addSubview(addBtn)
+
+        tabContainerView.frame.size.width = max(tabScrollView.bounds.width, x + 60)
+    }
+
+    @objc func tabClicked(_ sender: NSButton) {
+        switchTab(to: sender.tag)
+    }
+
+    @objc func closeTabClicked(_ sender: NSButton) {
+        closeTab(at: sender.tag)
+    }
+
+    @objc func newTabClicked() {
+        openNewTab(urlStr: nil)
+    }
+
+    // MARK: - Navigation & Loading
+    func loadStartPage(in tab: TabItem) {
+        guard let bundle = Bundle.main.resourcePath else { return }
+        let file = (bundle as NSString).appendingPathComponent("www/startpage.html")
+        let fileUrl = URL(fileURLWithPath: file)
+        let wwwUrl = URL(fileURLWithPath: (bundle as NSString).appendingPathComponent("www"))
+        tab.webView.loadFileURL(fileUrl, allowingReadAccessTo: wwwUrl)
+    }
+
+    func loadURL(_ urlStr: String, in tab: TabItem) {
+        var clean = urlStr.trimmingCharacters(in: .whitespacesAndNewlines)
+        if clean == "home" || clean == "start" || clean.isEmpty {
+            loadStartPage(in: tab); return
+        }
+
+        // Relative internal files
+        if clean.hasSuffix(".html") || !clean.contains(".") {
+            let appDelegate = NSApp.delegate as? AppDelegate
+            if appDelegate?.isOfflineMode == true {
+                guard let bundle = Bundle.main.resourcePath else { return }
+                let path = clean.hasSuffix(".html") ? clean : clean + ".html"
+                let file = (bundle as NSString).appendingPathComponent("www/\\(path)")
+                let fileUrl = URL(fileURLWithPath: file)
+                let wwwUrl = URL(fileURLWithPath: (bundle as NSString).appendingPathComponent("www"))
+                tab.webView.loadFileURL(fileUrl, allowingReadAccessTo: wwwUrl)
+                return
+            } else {
+                clean = MainWindowController.LIVE_URL + (clean == "index.html" ? "" : clean)
+            }
+        }
+
+        if !clean.hasPrefix("http://") && !clean.hasPrefix("https://") && !clean.hasPrefix("file://") {
+            clean = "https://" + clean
+        }
+
+        if let url = URL(string: clean) {
+            tab.webView.load(URLRequest(url: url))
+        }
+    }
+
+    func openUrlInActiveTab(_ urlStr: String) {
+        guard let tab = activeTab else { return }
+        loadURL(urlStr, in: tab)
+    }
+
+    // MARK: - KVO & Updates
     override func observeValue(forKeyPath keyPath: String?, of object: Any?, change: [NSKeyValueChangeKey : Any]?, context: UnsafeMutableRawPointer?) {
         DispatchQueue.main.async {
+            guard let cur = self.activeTab else { return }
             if keyPath == "estimatedProgress" {
-                self.progressIndicator.doubleValue = self.webView.estimatedProgress * 100
-                if self.webView.estimatedProgress >= 1.0 {
+                self.progressIndicator.doubleValue = cur.webView.estimatedProgress * 100
+                if cur.webView.estimatedProgress >= 1.0 {
                     self.progressIndicator.stopAnimation(nil)
                 } else {
                     self.progressIndicator.startAnimation(nil)
                 }
             } else if keyPath == "title" {
-                if let t = self.webView.title, !t.isEmpty {
-                    self.window?.title = "\\(t) — ထက် Browser Studio"
+                if let t = cur.webView.title, !t.isEmpty {
+                    cur.title = t
+                    self.window?.title = "\\(t) — ထက် ဘရောက်ဇာ"
+                    self.renderTabs()
                 }
             } else if keyPath == "URL" || keyPath == "url" {
-                self.updateAddressBar()
+                cur.url = cur.webView.url
+                self.updateToolbarState()
             }
         }
     }
 
-    private func updateAddressBar() {
-        guard let url = webView.url else { return }
-        let urlStr = url.absoluteString
+    private func updateToolbarState() {
+        guard let tab = activeTab, let url = tab.webView.url else {
+            addressField?.stringValue = ""
+            return
+        }
 
-        if urlStr.contains("web.htetofficial.workers.dev") || urlStr.contains("htetofficial.github.io") {
-            let last = url.lastPathComponent
-            addressField?.stringValue = last.isEmpty || last == "/" ? "index.html" : last
-        } else if urlStr.hasPrefix("file://") {
-            addressField?.stringValue = "offline: " + url.lastPathComponent
+        let urlStr = url.absoluteString
+        if urlStr.contains("startpage.html") {
+            addressField?.stringValue = ""
+            addressField?.placeholderString = "Google သို့မဟုတ် အင်တာနက်တွင် ရှာဖွေပါ (သို့မဟုတ် လိပ်စာ ရိုက်ထည့်ပါ)..."
+        } else if urlStr.contains("web.htetofficial.workers.dev") || urlStr.contains("htetofficial.github.io") {
+            addressField?.stringValue = url.lastPathComponent.isEmpty ? "index.html" : url.lastPathComponent
         } else {
             addressField?.stringValue = urlStr
         }
 
-        // Lock icon
-        if url.scheme == "https" {
-            lockButton?.image = NSImage(systemSymbolName: "lock.fill", accessibilityDescription: "Secure")
-        } else {
-            lockButton?.image = NSImage(systemSymbolName: "globe", accessibilityDescription: "Web")
+        // HTTPS Lock
+        lockButton?.image = (url.scheme == "https") ? NSImage(systemSymbolName: "lock.fill", accessibilityDescription: "Secure") : NSImage(systemSymbolName: "globe", accessibilityDescription: "Insecure")
+
+        // Bookmark Star
+        let isBm = StorageManager.shared.isBookmarked(url: urlStr)
+        bookmarkStarBtn?.image = isBm ? NSImage(systemSymbolName: "star.fill", accessibilityDescription: "Bookmarked") : NSImage(systemSymbolName: "star", accessibilityDescription: "Bookmark")
+
+        // Record History
+        if let t = tab.webView.title, !t.isEmpty, !urlStr.contains("startpage.html") {
+            StorageManager.shared.addHistory(title: t, url: urlStr)
         }
     }
 
-    func loadInitialPage() {
-        let appDelegate = NSApp.delegate as? AppDelegate
-        if appDelegate?.isOfflineMode == true {
-            loadOffline(path: currentPath)
-        } else {
-            loadOnline(path: currentPath)
-        }
-    }
-
-    func loadOnline(path: String = "") {
-        let clean = path.hasPrefix("/") ? String(path.dropFirst()) : path
-        let target = MainWindowController.LIVE_URL + (clean == "index.html" ? "" : clean)
-        if let url = URL(string: target) {
-            webView.load(URLRequest(url: url))
-        }
-    }
-
-    func loadOffline(path: String = "index.html") {
-        guard let bundle = Bundle.main.resourcePath else { return }
-        let clean = path.isEmpty ? "index.html" : path
-        let file = (bundle as NSString).appendingPathComponent("www/\\(clean)")
-        let fileUrl = URL(fileURLWithPath: file)
-        let wwwUrl = URL(fileURLWithPath: (bundle as NSString).appendingPathComponent("www"))
-        webView.loadFileURL(fileUrl, allowingReadAccessTo: wwwUrl)
-    }
-
-    func navigateTo(path: String) {
-        currentPath = path
-        let appDelegate = NSApp.delegate as? AppDelegate
-        if appDelegate?.isOfflineMode == true {
-            loadOffline(path: path)
-        } else {
-            loadOnline(path: path)
-        }
-    }
-
-    // MARK: - Built-in Browser Omnibox Navigation
+    // MARK: - Built-in Browser Omnibox
     @objc func navigateAddress() {
-        guard let raw = addressField?.stringValue.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return }
+        guard let tab = activeTab,
+              let raw = addressField?.stringValue.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return }
 
-        // 1. Internal shortcuts
-        if raw == "home" || raw == "index" || raw == "index.html" {
-            navigateTo(path: "index.html"); return
-        }
-        if raw == "articles" || raw == "articles.html" {
-            navigateTo(path: "articles.html"); return
-        }
-        if raw == "publications" || raw == "books" {
-            navigateTo(path: "publications.html"); return
-        }
-        if raw == "journal" {
-            navigateTo(path: "journal.html"); return
-        }
-        if raw == "glossary" || raw == "dict" {
-            navigateTo(path: "glossary.html"); return
-        }
-
-        // 2. Direct URL
+        // 1. Direct URL
         if raw.contains(".") && !raw.contains(" ") {
-            var full = raw
-            if !full.hasPrefix("http://") && !full.hasPrefix("https://") {
-                full = "https://" + full
-            }
-            if let url = URL(string: full) {
-                webView.load(URLRequest(url: url))
-                return
-            }
+            loadURL(raw, in: tab)
+            return
         }
 
-        // 3. Web Search Query
+        // 2. Search Query
         let engine = UserDefaults.standard.string(forKey: "HtetSearchEngine") ?? "google"
-        let queryEsc = raw.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? raw
-        var searchUrlStr = "https://www.google.com/search?q=\\(queryEsc)"
-        if engine == "duckduckgo" {
-            searchUrlStr = "https://duckduckgo.com/?q=\\(queryEsc)"
-        } else if engine == "bing" {
-            searchUrlStr = "https://www.bing.com/search?q=\\(queryEsc)"
-        }
+        let q = raw.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? raw
+        var searchUrl = "https://www.google.com/search?q=\\(q)"
+        if engine == "duckduckgo" { searchUrl = "https://duckduckgo.com/?q=\\(q)" }
+        else if engine == "bing" { searchUrl = "https://www.bing.com/search?q=\\(q)" }
+        else if engine == "wikipedia" { searchUrl = "https://my.wikipedia.org/w/index.php?search=\\(q)" }
 
-        if let searchUrl = URL(string: searchUrlStr) {
-            webView.load(URLRequest(url: searchUrl))
+        loadURL(searchUrl, in: tab)
+    }
+
+    // MARK: - Proud Myanmar Features: Zawgyi Fix
+    @objc func toggleZawgyiFix() {
+        isZawgyiFixActive.toggle()
+        guard let tab = activeTab else { return }
+
+        let jsZawgyiConverter = #\"\"\"
+        (function() {
+            // High-speed on-the-fly Zawgyi to Unicode Converter
+            const Z2U_MAP = [
+                [/\\u106A/g, '\\u1009'], [/\\u106B/g, '\\u100A'], [/\\u107F/g, '\\u1023'],
+                [/\\u1087/g, '\\u103F'], [/\\u1088/g, '\\u103E'], [/\\u1089/g, '\\u103D'],
+                [/\\u108A/g, '\\u103F'], [/\\u108B/g, '\\u103E\\u103A'], [/\\u108C/g, '\\u103D\\u103A'],
+                [/\\u103B/g, '\\u103C'], [/\\u107D/g, '\\u103D'], [/\\u107E/g, '\\u103E'],
+                [/\\u1086/g, '\\u103F'], [/\\u103A\\u1037/g, '\\u1037\\u103A']
+            ];
+            function walk(node) {
+                if (node.nodeType === 3) {
+                    let text = node.nodeValue;
+                    for (let [pattern, repl] of Z2U_MAP) {
+                        text = text.replace(pattern, repl);
+                    }
+                    node.nodeValue = text;
+                } else if (node.nodeType === 1 && node.nodeName !== 'SCRIPT' && node.nodeName !== 'STYLE') {
+                    for (let child of node.childNodes) walk(child);
+                }
+            }
+            walk(document.body);
+            document.body.style.fontFamily = "'Pyidaungsu', -apple-system, sans-serif";
+            console.log("[HtetBrowser] Zawgyi font fix applied to page");
+        })();
+        \"\"\"#
+
+        tab.webView.evaluateJavaScript(jsZawgyiConverter) { _, _ in
+            NSSound(named: "Glass")?.play()
+        }
+    }
+
+    // MARK: - Privacy Shield
+    @objc func togglePrivacyShield() {
+        let alert = NSAlert()
+        alert.messageText = "🛡️ Htet Privacy Shield"
+        alert.informativeText = "ကြော်ငြာများနှင့် အွန်လိုင်း Tracker များကို အလိုအလျောက် ပိတ်ပင်ထားပါသည်။ သင်၏ လုံခြုံမှုနှင့် လျှို့ဝှက်ချက်များကို အကာအကွယ်ပေးထားပါသည်။"
+        alert.alertStyle = .informational
+        alert.addButton(withTitle: "နားလည်ပါပြီ")
+        alert.runModal()
+    }
+
+    // MARK: - Bookmark Star
+    @objc func toggleBookmarkStar() {
+        guard let tab = activeTab, let urlStr = tab.webView.url?.absoluteString else { return }
+        let nowBookmarked = StorageManager.shared.toggleBookmark(title: tab.title, url: urlStr)
+        bookmarkStarBtn.image = nowBookmarked ? NSImage(systemSymbolName: "star.fill", accessibilityDescription: "Bookmarked") : NSImage(systemSymbolName: "star", accessibilityDescription: "Bookmark")
+        if UserDefaults.standard.object(forKey: "HtetSoundEnabled") as? Bool ?? true {
+            NSSound(named: "Pop")?.play()
         }
     }
 
     // MARK: - WKNavigationDelegate
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
-        updateAddressBar()
+        updateToolbarState()
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        updateAddressBar()
-        if let t = webView.title, !t.isEmpty {
-            window?.title = "\\(t) — ထက် Browser Studio"
+        updateToolbarState()
+        if UserDefaults.standard.object(forKey: "HtetAutoZawgyi") as? Bool ?? true {
+            toggleZawgyiFix()
         }
-    }
-
-    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        print("[WebView] Network failed, switching to local offline fallback")
-        loadOffline(path: currentPath)
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
@@ -756,14 +1459,12 @@ class MainWindowController: NSWindowController, WKNavigationDelegate, WKUIDelega
             let scheme = url.scheme ?? ""
             let host = url.host ?? ""
 
-            // External deep links
             if scheme == "tg" || host.contains("t.me") || scheme == "mailto" || scheme == "tel" {
                 NSWorkspace.shared.open(url)
                 decisionHandler(.cancel)
                 return
             }
 
-            // PDF Downloads
             if url.pathExtension.lowercased() == "pdf" {
                 handlePdfDownload(url: url)
                 decisionHandler(.cancel)
@@ -808,46 +1509,41 @@ class MainWindowController: NSWindowController, WKNavigationDelegate, WKUIDelega
             triggerNativeShare()
         case "settings":
             openSettings()
-        case "beep":
-            if UserDefaults.standard.object(forKey: "HtetSoundEnabled") as? Bool ?? true {
-                NSSound(named: "Pop")?.play()
-            }
         default:
             break
         }
     }
 
     // MARK: - Toolbar Actions
-    @objc func navBack() { if webView.canGoBack { webView.goBack() } }
-    @objc func navForward() { if webView.canGoForward { webView.goForward() } }
-    @objc func navReload() { webView.reload() }
-    @objc func navHome() { navigateTo(path: "index.html") }
+    @objc func navBack() { activeTab?.webView.goBack() }
+    @objc func navForward() { activeTab?.webView.goForward() }
+    @objc func navReload() { activeTab?.webView.reload() }
+    @objc func navHome() { if let tab = activeTab { loadStartPage(in: tab) } }
 
+    private var isZenModeActive = false
     @objc func toggleZenMode() {
-        zenModeActive.toggle()
-        window?.toolbar?.isVisible = !zenModeActive
-        if UserDefaults.standard.object(forKey: "HtetSoundEnabled") as? Bool ?? true {
-            NSSound(named: "Pop")?.play()
-        }
+        isZenModeActive.toggle()
+        guard let tab = activeTab else { return }
+        let js = isZenModeActive ?
+            "document.body.classList.add('htet-zen'); let st=document.getElementById('htet-zen-css'); if(!st){ st=document.createElement('style'); st.id='htet-zen-css'; st.textContent='header, footer, nav, aside, .sidebar { display: none !important; } main, article { max-width: 780px !important; margin: 40px auto !important; line-height: 1.8 !important; }'; document.head.appendChild(st); }" :
+            "document.body.classList.remove('htet-zen'); let st=document.getElementById('htet-zen-css'); if(st) st.remove();"
+        tab.webView.evaluateJavaScript(js, completionHandler: nil)
+        NSSound(named: "Tink")?.play()
     }
+
+    @objc func openSettings() { (NSApp.delegate as? AppDelegate)?.openPreferences() }
+    @objc func openHistory() { (NSApp.delegate as? AppDelegate)?.openHistory() }
+    @objc func openDictionary() { (NSApp.delegate as? AppDelegate)?.openDict() }
 
     @objc func triggerNativeShare() {
-        guard let url = webView.url else { return }
-        let picker = NSSharingServicePicker(items: [webView.title ?? "ထက် (Htet Official)", url])
-        picker.show(relativeTo: .zero, of: webView, preferredEdge: .minY)
-    }
-
-    @objc func openSettings() {
-        (NSApp.delegate as? AppDelegate)?.openPreferences()
+        guard let tab = activeTab, let url = tab.webView.url else { return }
+        let picker = NSSharingServicePicker(items: [tab.title, url])
+        picker.show(relativeTo: .zero, of: tab.webView, preferredEdge: .minY)
     }
 
     @objc func bookmarkSelected(_ sender: NSMenuItem) {
-        if let target = sender.representedObject as? String {
-            if target.hasPrefix("http") {
-                if let url = URL(string: target) { webView.load(URLRequest(url: url)) }
-            } else {
-                navigateTo(path: target)
-            }
+        if let target = sender.representedObject as? String, let tab = activeTab {
+            loadURL(target, in: tab)
         }
     }
 
@@ -859,9 +1555,12 @@ class MainWindowController: NSWindowController, WKNavigationDelegate, WKUIDelega
             NSToolbarItem.Identifier("NavForward"),
             NSToolbarItem.Identifier("NavReload"),
             NSToolbarItem.Identifier("NavHome"),
-            NSToolbarItem.Identifier("OmniboxAddressBar"),
+            NSToolbarItem.Identifier("OmniboxBar"),
+            NSToolbarItem.Identifier("ZawgyiFix"),
+            NSToolbarItem.Identifier("DictionaryHUD"),
+            NSToolbarItem.Identifier("PrivacyShield"),
             NSToolbarItem.Identifier("BookmarksMenu"),
-            NSToolbarItem.Identifier("ZenMode"),
+            NSToolbarItem.Identifier("History"),
             NSToolbarItem.Identifier("Share"),
             NSToolbarItem.Identifier("Settings")
         ]
@@ -873,10 +1572,13 @@ class MainWindowController: NSWindowController, WKNavigationDelegate, WKUIDelega
             NSToolbarItem.Identifier("NavForward"),
             NSToolbarItem.Identifier("NavReload"),
             NSToolbarItem.Identifier("NavHome"),
-            NSToolbarItem.Identifier("OmniboxAddressBar"),
+            NSToolbarItem.Identifier("OmniboxBar"),
             .flexibleSpace,
+            NSToolbarItem.Identifier("ZawgyiFix"),
+            NSToolbarItem.Identifier("DictionaryHUD"),
+            NSToolbarItem.Identifier("PrivacyShield"),
             NSToolbarItem.Identifier("BookmarksMenu"),
-            NSToolbarItem.Identifier("ZenMode"),
+            NSToolbarItem.Identifier("History"),
             NSToolbarItem.Identifier("Share"),
             NSToolbarItem.Identifier("Settings")
         ]
@@ -888,13 +1590,13 @@ class MainWindowController: NSWindowController, WKNavigationDelegate, WKUIDelega
         switch itemIdentifier.rawValue {
         case "NavBack":
             item.label = "Back"
-            item.toolTip = "ရှေ့သို့ ပြန်သွားမည်"
+            item.toolTip = "ရှေ့သို့ ပြန်သွားမည် (Cmd+[)"
             item.image = NSImage(systemSymbolName: "chevron.left", accessibilityDescription: "Back")
             item.target = self
             item.action = #selector(navBack)
         case "NavForward":
             item.label = "Forward"
-            item.toolTip = "ရှေ့စာမျက်နှာသို့ သွားမည်"
+            item.toolTip = "ရှေ့စာမျက်နှာသို့ သွားမည် (Cmd+])"
             item.image = NSImage(systemSymbolName: "chevron.right", accessibilityDescription: "Forward")
             item.target = self
             item.action = #selector(navForward)
@@ -906,13 +1608,13 @@ class MainWindowController: NSWindowController, WKNavigationDelegate, WKUIDelega
             item.action = #selector(navReload)
         case "NavHome":
             item.label = "Home"
-            item.toolTip = "ပင်မစာမျက်နှာသို့ သွားမည်"
+            item.toolTip = "စတင် စာမျက်နှာ (Start Page)"
             item.image = NSImage(systemSymbolName: "house", accessibilityDescription: "Home")
             item.target = self
             item.action = #selector(navHome)
-        case "OmniboxAddressBar":
-            item.label = "Search or Web Address"
-            let container = NSView(frame: NSRect(x: 0, y: 0, width: 440, height: 30))
+        case "OmniboxBar":
+            item.label = "Address & Search"
+            let container = NSView(frame: NSRect(x: 0, y: 0, width: 480, height: 30))
 
             lockButton = NSButton(frame: NSRect(x: 4, y: 3, width: 24, height: 24))
             lockButton.isBordered = false
@@ -920,8 +1622,8 @@ class MainWindowController: NSWindowController, WKNavigationDelegate, WKUIDelega
             lockButton.imagePosition = .imageOnly
             container.addSubview(lockButton)
 
-            addressField = NSTextField(frame: NSRect(x: 30, y: 2, width: 405, height: 26))
-            addressField.placeholderString = "Search Google or type a website address (https://...)"
+            addressField = NSTextField(frame: NSRect(x: 30, y: 2, width: 415, height: 26))
+            addressField.placeholderString = "Google သို့မဟုတ် အင်တာနက်တွင် ရှာဖွေပါ (သို့မဟုတ် လိပ်စာ ရိုက်ထည့်ပါ)..."
             addressField.target = self
             addressField.action = #selector(navigateAddress)
             addressField.delegate = self
@@ -929,47 +1631,63 @@ class MainWindowController: NSWindowController, WKNavigationDelegate, WKUIDelega
             addressField.bezelStyle = .roundedBezel
             container.addSubview(addressField)
 
+            bookmarkStarBtn = NSButton(frame: NSRect(x: 450, y: 3, width: 24, height: 24))
+            bookmarkStarBtn.isBordered = false
+            bookmarkStarBtn.image = NSImage(systemSymbolName: "star", accessibilityDescription: "Bookmark Page")
+            bookmarkStarBtn.target = self
+            bookmarkStarBtn.action = #selector(toggleBookmarkStar)
+            container.addSubview(bookmarkStarBtn)
+
             item.view = container
+        case "ZawgyiFix":
+            item.label = "Zawgyi Fix"
+            item.toolTip = "🇲🇲 ဇော်ဂျီ ဖောင့် အမှားများကို ယူနီကုဒ်သို့ တိုက်ရိုက် ပြောင်းလဲပေးမည်"
+            item.image = NSImage(systemSymbolName: "character.book.closed", accessibilityDescription: "Zawgyi Fix")
+            item.target = self
+            item.action = #selector(toggleZawgyiFix)
+        case "DictionaryHUD":
+            item.label = "Dictionary"
+            item.toolTip = "မြန်မာ ဝေါဟာရ အဘိဓာန် (Cmd+Shift+D)"
+            item.image = NSImage(systemSymbolName: "book.closed", accessibilityDescription: "Dictionary")
+            item.target = self
+            item.action = #selector(openDictionary)
+        case "PrivacyShield":
+            item.label = "Shield"
+            item.toolTip = "🛡️ Htet Privacy Shield (ကြော်ငြာ & Tracker တားဆီးမှု)"
+            item.image = NSImage(systemSymbolName: "shield.lefthalf.filled", accessibilityDescription: "Privacy Shield")
+            item.target = self
+            item.action = #selector(togglePrivacyShield)
         case "BookmarksMenu":
             item.label = "Bookmarks"
-            item.toolTip = "ဝက်ဘ်ဆိုက်နှင့် သုတေသန ကဏ္ဍခွဲများ"
+            item.toolTip = "သိမ်းဆည်းထားသော စာမျက်နှာများ"
             let btn = NSButton(frame: NSRect(x: 0, y: 0, width: 34, height: 28))
             btn.image = NSImage(systemSymbolName: "bookmark", accessibilityDescription: "Bookmarks")
             btn.bezelStyle = .texturedRounded
             let menu = NSMenu()
-            let bks: [(String, String)] = [
-                ("🏛 Htet Official Home", "index.html"),
-                ("📝 Research Articles", "articles.html"),
-                ("📖 Publications & Books", "publications.html"),
-                ("📔 Personal Journal", "journal.html"),
-                ("📕 Glossary & Dictionary", "glossary.html"),
-                ("🌐 Google Search", "https://www.google.com"),
-                ("📚 Wikipedia", "https://en.wikipedia.org"),
-                ("💬 Telegram: @htetmmofficial", "https://t.me/htetmmofficial")
-            ]
-            for (title, target) in bks {
-                let mItem = NSMenuItem(title: title, action: #selector(bookmarkSelected(_:)), keyEquivalent: "")
-                mItem.representedObject = target
+            let bks = StorageManager.shared.getBookmarks()
+            for b in bks {
+                let mItem = NSMenuItem(title: b.title, action: #selector(bookmarkSelected(_:)), keyEquivalent: "")
+                mItem.representedObject = b.url
                 mItem.target = self
                 menu.addItem(mItem)
             }
             btn.menu = menu
             item.view = btn
-        case "ZenMode":
-            item.label = "Zen Mode"
-            item.toolTip = "အာရုံစူးစိုက် စာဖတ်ခြင်းစနစ် (Zen Reader Mode)"
-            item.image = NSImage(systemSymbolName: "book", accessibilityDescription: "Zen")
+        case "History":
+            item.label = "History"
+            item.toolTip = "ကြည့်ရှုမှု မှတ်တမ်း (Cmd+Y)"
+            item.image = NSImage(systemSymbolName: "clock.arrow.circlepath", accessibilityDescription: "History")
             item.target = self
-            item.action = #selector(toggleZenMode)
+            item.action = #selector(openHistory)
         case "Share":
             item.label = "Share"
-            item.toolTip = "လက်ရှိစာမျက်နှာ မျှဝေမည် (Share Sheet)"
+            item.toolTip = "စာမျက်နှာ မျှဝေမည်"
             item.image = NSImage(systemSymbolName: "square.and.arrow.up", accessibilityDescription: "Share")
             item.target = self
             item.action = #selector(triggerNativeShare)
         case "Settings":
             item.label = "Settings"
-            item.toolTip = "ဆက်တင်များ (Preferences, Cmd+,)"
+            item.toolTip = "ဆက်တင်များ (Cmd+,)"
             item.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: "Settings")
             item.target = self
             item.action = #selector(openSettings)
@@ -983,7 +1701,7 @@ class MainWindowController: NSWindowController, WKNavigationDelegate, WKUIDelega
     with open(os.path.join(SOURCES_DIR, "MainWindowController.swift"), "w") as f:
         f.write(win_swift.strip())
 
-    # 5. MenuBarController.swift (macOS Menu Bar Companion)
+    # 8. MenuBarController.swift
     menu_swift = """import Cocoa
 import Foundation
 
@@ -1003,7 +1721,7 @@ class MenuBarController: NSObject {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = statusItem.button {
             button.title = "ထ"
-            button.toolTip = "ထက် (Htet Official - Browser & Studio)"
+            button.toolTip = "ထက် ဘရောက်ဇာ (Htet Browser)"
             button.font = NSFont.systemFont(ofSize: 14, weight: .bold)
         }
         rebuildMenu()
@@ -1021,57 +1739,46 @@ class MenuBarController: NSObject {
     func rebuildMenu() {
         let menu = NSMenu()
 
-        let titleItem = NSMenuItem(title: "ထက် (Htet Official) • Browser & Studio", action: nil, keyEquivalent: "")
+        let titleItem = NSMenuItem(title: "ထက် ဘရောက်ဇာ (Htet Browser v2.0)", action: nil, keyEquivalent: "")
         titleItem.isEnabled = false
         menu.addItem(titleItem)
         menu.addItem(NSMenuItem.separator())
 
-        // 1. Instant Dictionary HUD
-        let dictItem = NSMenuItem(title: "🔍 အမြန် အဘိဓာန် ရှာဖွေမှု (Quick Dictionary)...", action: #selector(openDictionaryHUD), keyEquivalent: "d")
+        // Tab & Navigation
+        let newTabItem = NSMenuItem(title: "Tab အသစ် ဖွင့်ရန် (New Tab)", action: #selector(openNewTab), keyEquivalent: "t")
+        newTabItem.target = self
+        menu.addItem(newTabItem)
+
+        // Instant Dictionary HUD
+        let dictItem = NSMenuItem(title: "🔍 အမြန် အဘိဓာန် (Quick Dictionary)...", action: #selector(openDictionaryHUD), keyEquivalent: "d")
         dictItem.keyEquivalentModifierMask = [.command, .shift]
         dictItem.target = self
         menu.addItem(dictItem)
 
-        // 2. Random Quote
+        // Random Quote
         let quoteItem = NSMenuItem(title: "💡 နေ့စဉ် အတွေးအမြင်နှင့် ကောက်နုတ်ချက် (Quote)...", action: #selector(showRandomQuote), keyEquivalent: "")
         quoteItem.target = self
         menu.addItem(quoteItem)
         menu.addItem(NSMenuItem.separator())
 
-        // 3. Quick Section Jump
-        let jumpMenu = NSMenu()
-        let sections = [
-            ("🏠 ပင်မ စာမျက်နှာ (Home)", "index.html"),
-            ("📝 သုတေသန စာတမ်းများ (Articles)", "articles.html"),
-            ("📖 စာအုပ်နှင့် စာတမ်းငယ်များ (Publications)", "publications.html"),
-            ("📔 အတွေးအမြင် ဒိုင်ယာရီ (Journal)", "journal.html"),
-            ("📕 ဝေါဟာရ အဘိဓာန် (Glossary)", "glossary.html"),
-            ("⚙️ နည်းပညာ မှတ်တမ်း (Technology)", "technology.html"),
-            ("🌐 Google Web Search", "https://www.google.com")
-        ]
-        for (label, path) in sections {
-            let item = NSMenuItem(title: label, action: #selector(jumpToSection(_:)), keyEquivalent: "")
-            item.representedObject = path
-            item.target = self
-            jumpMenu.addItem(item)
-        }
-        let jumpSub = NSMenuItem(title: "📚 ကဏ္ဍခွဲများသို့ အမြန်သွားရန်...", action: nil, keyEquivalent: "")
-        jumpSub.submenu = jumpMenu
-        menu.addItem(jumpSub)
+        // History
+        let histItem = NSMenuItem(title: "🕒 ကြည့်ရှုမှု မှတ်တမ်း (History)...", action: #selector(openHistory), keyEquivalent: "y")
+        histItem.target = self
+        menu.addItem(histItem)
 
-        // 4. Preferences / Settings
-        let prefItem = NSMenuItem(title: "⚙️ ဆက်တင်များ (Settings & Preferences)...", action: #selector(openSettings), keyEquivalent: ",")
+        // Preferences
+        let prefItem = NSMenuItem(title: "⚙️ ဆက်တင်များ (Preferences)...", action: #selector(openSettings), keyEquivalent: ",")
         prefItem.target = self
         menu.addItem(prefItem)
         menu.addItem(NSMenuItem.separator())
 
-        // 5. Show Window
-        let showItem = NSMenuItem(title: "🪟 ပင်မ Browser Window ဖွင့်ရန်", action: #selector(showMainWindow), keyEquivalent: "o")
+        // Show Window
+        let showItem = NSMenuItem(title: "🪟 ပင်မ Browser Window ပြသမည်", action: #selector(showMainWindow), keyEquivalent: "o")
         showItem.keyEquivalentModifierMask = [.command, .shift]
         showItem.target = self
         menu.addItem(showItem)
 
-        // 6. Quit
+        // Quit
         let quitItem = NSMenuItem(title: "🚪 ပိတ်ရန် (Quit)", action: #selector(quitApp), keyEquivalent: "q")
         quitItem.target = self
         menu.addItem(quitItem)
@@ -1079,10 +1786,23 @@ class MenuBarController: NSObject {
         statusItem.menu = menu
     }
 
+    @objc func openNewTab() {
+        appDelegate?.mainWindowController.openNewTab(urlStr: nil)
+        showMainWindow()
+    }
+
     @objc func openDictionaryHUD() {
         appDelegate?.dictionaryController.window?.makeKeyAndOrderFront(nil)
         appDelegate?.dictionaryController.window?.orderFrontRegardless()
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    @objc func openHistory() {
+        appDelegate?.openHistory()
+    }
+
+    @objc func openSettings() {
+        appDelegate?.openPreferences()
     }
 
     @objc func showRandomQuote() {
@@ -1109,22 +1829,6 @@ class MenuBarController: NSObject {
         }
     }
 
-    @objc func jumpToSection(_ sender: NSMenuItem) {
-        guard let path = sender.representedObject as? String else { return }
-        if path.hasPrefix("http") {
-            if let url = URL(string: path) {
-                appDelegate?.mainWindowController.webView.load(URLRequest(url: url))
-            }
-        } else {
-            appDelegate?.mainWindowController.navigateTo(path: path)
-        }
-        showMainWindow()
-    }
-
-    @objc func openSettings() {
-        appDelegate?.openPreferences()
-    }
-
     @objc func showMainWindow() {
         appDelegate?.mainWindowController.window?.makeKeyAndOrderFront(nil)
         appDelegate?.mainWindowController.window?.orderFrontRegardless()
@@ -1139,12 +1843,13 @@ class MenuBarController: NSObject {
     with open(os.path.join(SOURCES_DIR, "MenuBarController.swift"), "w") as f:
         f.write(menu_swift.strip())
 
-    # 6. AppDelegate.swift
+    # 9. AppDelegate.swift
     appdel_swift = """import Cocoa
 
 class AppDelegate: NSObject, NSApplicationDelegate {
     var mainWindowController: MainWindowController!
     var settingsWindowController: SettingsWindowController!
+    var historyWindowController: HistoryWindowController!
     var menuBarController: MenuBarController!
     var dictionaryController: DictionaryHUDController!
     var isOfflineMode = false
@@ -1152,13 +1857,13 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ aNotification: Notification) {
         setupMainMenu()
 
-        // Initialize controllers
         dictionaryController = DictionaryHUDController()
         settingsWindowController = SettingsWindowController()
+        historyWindowController = HistoryWindowController()
         mainWindowController = MainWindowController()
         menuBarController = MenuBarController(appDelegate: self)
 
-        // Make main browser window visible and active immediately
+        // Make browser window active in foreground
         mainWindowController.window?.makeKeyAndOrderFront(nil)
         mainWindowController.window?.orderFrontRegardless()
         NSApp.activate(ignoringOtherApps: true)
@@ -1173,7 +1878,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     func setOfflineMode(_ offline: Bool) {
         isOfflineMode = offline
-        mainWindowController.loadInitialPage()
+        if let tab = mainWindowController.activeTab {
+            mainWindowController.loadStartPage(in: tab)
+        }
         menuBarController.rebuildMenu()
     }
 
@@ -1193,6 +1900,13 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate(ignoringOtherApps: true)
     }
 
+    @objc func openHistory() {
+        historyWindowController.reloadHistory()
+        historyWindowController.window?.makeKeyAndOrderFront(nil)
+        historyWindowController.window?.orderFrontRegardless()
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
     @objc func openDict() {
         dictionaryController.window?.makeKeyAndOrderFront(nil)
         dictionaryController.window?.orderFrontRegardless()
@@ -1205,33 +1919,34 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // 1. App Menu
         let appMenuItem = NSMenuItem()
         let appMenu = NSMenu()
-        appMenu.addItem(NSMenuItem(title: "ထက် အကြောင်း (About Htet)", action: #selector(showAbout), keyEquivalent: ""))
+        appMenu.addItem(NSMenuItem(title: "ထက် ဘရောက်ဇာ အကြောင်း (About Htet Browser)", action: #selector(showAbout), keyEquivalent: ""))
         appMenu.addItem(NSMenuItem.separator())
         let prefItem = NSMenuItem(title: "Preferences... (ဆက်တင်များ)", action: #selector(openPreferences), keyEquivalent: ",")
         appMenu.addItem(prefItem)
         appMenu.addItem(NSMenuItem.separator())
-        appMenu.addItem(NSMenuItem(title: "ဝှက်ထားမည် (Hide)", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h"))
-        let hideOthers = NSMenuItem(title: "အခြားအရာများ ဝှက်ထားမည် (Hide Others)", action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
+        appMenu.addItem(NSMenuItem(title: "Hide Htet Browser", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h"))
+        let hideOthers = NSMenuItem(title: "Hide Others", action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
         hideOthers.keyEquivalentModifierMask = [.command, .option]
         appMenu.addItem(hideOthers)
-        appMenu.addItem(NSMenuItem(title: "အားလုံး ပြမည် (Show All)", action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: ""))
+        appMenu.addItem(NSMenuItem(title: "Show All", action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: ""))
         appMenu.addItem(NSMenuItem.separator())
-        appMenu.addItem(NSMenuItem(title: "ထွက်ရန် (Quit Htet)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        appMenu.addItem(NSMenuItem(title: "Quit Htet Browser", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
         appMenuItem.submenu = appMenu
         mainMenu.addItem(appMenuItem)
 
         // 2. File Menu
         let fileMenuItem = NSMenuItem()
         let fileMenu = NSMenu(title: "File")
-        let dictItem = NSMenuItem(title: "ဝေါဟာရ အဘိဓာန် ရှာဖွေမှု (Quick Dictionary)...", action: #selector(openDict), keyEquivalent: "d")
+        fileMenu.addItem(NSMenuItem(title: "New Tab (Tab အသစ်)", action: #selector(mainWindowController.newTabClicked), keyEquivalent: "t"))
+        let dictItem = NSMenuItem(title: "ဝေါဟာရ အဘိဓာန် (Quick Dictionary)...", action: #selector(openDict), keyEquivalent: "d")
         dictItem.keyEquivalentModifierMask = [.command, .shift]
         fileMenu.addItem(dictItem)
         fileMenu.addItem(NSMenuItem.separator())
-        fileMenu.addItem(NSMenuItem(title: "Window ပိတ်မည် (Close Window)", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"))
+        fileMenu.addItem(NSMenuItem(title: "Close Tab (Tab ပိတ်မည်)", action: #selector(closeCurrentTab), keyEquivalent: "w"))
         fileMenuItem.submenu = fileMenu
         mainMenu.addItem(fileMenuItem)
 
-        // 3. Edit Menu (Standard Clipboard)
+        // 3. Edit Menu
         let editMenuItem = NSMenuItem()
         let editMenu = NSMenu(title: "Edit")
         editMenu.addItem(NSMenuItem(title: "Undo", action: Selector(("undo:")), keyEquivalent: "z"))
@@ -1249,24 +1964,39 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         let viewMenu = NSMenu(title: "View")
         viewMenu.addItem(NSMenuItem(title: "Reload (ပြန်ဖွင့်မည်)", action: #selector(mainWindowController.navReload), keyEquivalent: "r"))
         viewMenu.addItem(NSMenuItem(title: "Zen Reader Mode (အာရုံစူးစိုက် စာဖတ်စနစ်)", action: #selector(mainWindowController.toggleZenMode), keyEquivalent: "z"))
+        viewMenu.addItem(NSMenuItem(title: "Zawgyi Font Fix (ဇော်ဂျီ ဖောင့် ပြင်ဆင်မည်)", action: #selector(mainWindowController.toggleZawgyiFix), keyEquivalent: "f"))
         viewMenuItem.submenu = viewMenu
         mainMenu.addItem(viewMenuItem)
 
-        // 5. Window Menu
+        // 5. History Menu
+        let histMenuItem = NSMenuItem()
+        let histMenu = NSMenu(title: "History")
+        histMenu.addItem(NSMenuItem(title: "Show All History (မှတ်တမ်းများ)", action: #selector(openHistory), keyEquivalent: "y"))
+        histMenu.addItem(NSMenuItem.separator())
+        histMenu.addItem(NSMenuItem(title: "Back", action: #selector(mainWindowController.navBack), keyEquivalent: "["))
+        histMenu.addItem(NSMenuItem(title: "Forward", action: #selector(mainWindowController.navForward), keyEquivalent: "]"))
+        histMenuItem.submenu = histMenu
+        mainMenu.addItem(histMenuItem)
+
+        // 6. Window Menu
         let windowMenuItem = NSMenuItem()
         let windowMenu = NSMenu(title: "Window")
-        windowMenu.addItem(NSMenuItem(title: "Minimize (ချုံ့မည်)", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m"))
-        windowMenu.addItem(NSMenuItem(title: "Zoom (ချဲ့မည်)", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: ""))
+        windowMenu.addItem(NSMenuItem(title: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m"))
+        windowMenu.addItem(NSMenuItem(title: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: ""))
         windowMenuItem.submenu = windowMenu
         mainMenu.addItem(windowMenuItem)
 
         NSApp.mainMenu = mainMenu
     }
 
+    @objc func closeCurrentTab() {
+        mainWindowController.closeTab(at: mainWindowController.activeTabIndex)
+    }
+
     @objc func showAbout() {
         let alert = NSAlert()
-        alert.messageText = "ထက် (Htet Official) • macOS Browser Studio"
-        alert.informativeText = "Version 1.1.0 (Apple Silicon Native ARM64)\\n\\nBuilt-in Web Browser, Offline Research Library, Quick Dictionary HUD & Native Menu Bar Companion.\\n\\nတီထွင်ဖန်တီးသူ: ထက် (Htet Myat Ekri)\\nမူပိုင်ခွင့် © ၂၀၂၆။ မူပိုင်ခွင့်များ ရယူထားပြီးဖြစ်သည်။"
+        alert.messageText = "ထက် ဘရောက်ဇာ (Htet Browser)"
+        alert.informativeText = "Version 2.0.0 (Apple Silicon Native ARM64)\\n\\n🇲🇲 မြန်မာပြည်အတွက် သီးသန့် အဆင့်မြင့် Desktop Web Browser\\n\\n• Multi-Tab Browsing System\\n• Zawgyi-to-Unicode Auto-Converter\\n• 111K+ Words Offline Smart Dictionary HUD\\n• Htet Privacy Shield (Ad & Tracker Blocker)\\n• Full History & Bookmarks Manager\\n• Dual-Engine Live Edge & Offline Library\\n\\nတီထွင်ဖန်တီးသူ: ထက် (Htet Myat Ekri)\\nမူပိုင်ခွင့် © ၂၀၂၆။ မူပိုင်ခွင့်များ ရယူထားပြီးဖြစ်သည်။"
         alert.alertStyle = .informational
         alert.runModal()
     }
@@ -1275,14 +2005,17 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     with open(os.path.join(SOURCES_DIR, "AppDelegate.swift"), "w") as f:
         f.write(appdel_swift.strip())
 
-    print("✓ All Swift sources written (main, SettingsWindowController, DictionaryHUD, MainWindowController, MenuBarController, AppDelegate)")
+    print("✓ All 9 Swift source files generated for Htet Browser v2.0")
 
 def compile_swift():
     print("-> Compiling native Swift ARM64 binary...")
     output_bin = os.path.join(MACOS_DIR, "Htet")
     swift_files = [
         os.path.join(SOURCES_DIR, "main.swift"),
+        os.path.join(SOURCES_DIR, "Models.swift"),
+        os.path.join(SOURCES_DIR, "StorageManager.swift"),
         os.path.join(SOURCES_DIR, "SettingsWindowController.swift"),
+        os.path.join(SOURCES_DIR, "HistoryWindowController.swift"),
         os.path.join(SOURCES_DIR, "DictionaryHUD.swift"),
         os.path.join(SOURCES_DIR, "MainWindowController.swift"),
         os.path.join(SOURCES_DIR, "MenuBarController.swift"),
@@ -1297,7 +2030,7 @@ def compile_swift():
         "-o", output_bin
     ] + swift_files
     run_cmd(cmd)
-    print("✓ Native ARM64 binary compiled successfully")
+    print("✓ Native ARM64 Htet Browser binary compiled successfully")
 
 def sign_bundle():
     print("-> Ad-hoc signing .app bundle...")
@@ -1323,7 +2056,7 @@ def package_dmg():
 
     cmd = [
         "hdiutil", "create",
-        "-volname", "Htet Official",
+        "-volname", "Htet Browser",
         "-srcfolder", dmg_staging,
         "-ov",
         "-format", "UDZO",
@@ -1332,22 +2065,23 @@ def package_dmg():
     run_cmd(cmd)
     shutil.copyfile(out_dmg, mirror_dmg)
 
-    # Clean staging immediately
+    # Clean staging immediately to keep workspace lean
     if os.path.exists(dmg_staging): shutil.rmtree(dmg_staging)
 
     size_mb = os.path.getsize(out_dmg) / (1024 * 1024)
     print(f"\n=======================================================")
-    print(f"🎉 SUCCESS! macOS ARM Browser App and DMG built successfully!")
+    print(f"🎉 SUCCESS! Htet Browser v2.0 App & DMG built successfully!")
     print(f"📦 DMG Output: {out_dmg} ({size_mb:.2f} MB)")
     print(f"📦 Mirror: {mirror_dmg}")
     print(f"📦 App Bundle: {APP_BUNDLE}")
     print(f"=======================================================\n")
 
 if __name__ == "__main__":
-    print("--- Starting Htet Official macOS ARM Browser App Build ---")
+    print("--- Starting Htet Browser v2.0 Build Engine ---")
     prepare_directories()
     generate_app_icon()
     copy_web_assets()
+    generate_start_page()
     write_info_plist()
     write_swift_sources()
     compile_swift()

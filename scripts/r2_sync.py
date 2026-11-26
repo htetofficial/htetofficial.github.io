@@ -101,31 +101,36 @@ def main():
 
     files_to_upload = []
 
-    # 1. downloads directory (PDFs & Monographs)
-    if os.path.exists('downloads'):
-        for root, _, files in os.walk('downloads'):
-            for f in files:
-                if f.startswith('.'): continue
-                full_path = os.path.join(root, f)
-                rel_path = os.path.relpath(full_path, '.')
-                files_to_upload.append((rel_path, full_path))
+    if len(sys.argv) > 1:
+        for arg in sys.argv[1:]:
+            if os.path.exists(arg):
+                files_to_upload.append((os.path.relpath(arg, '.'), arg))
+    else:
+        # 1. downloads directory (PDFs & Monographs)
+        if os.path.exists('downloads'):
+            for root, _, files in os.walk('downloads'):
+                for f in files:
+                    if f.startswith('.'): continue
+                    full_path = os.path.join(root, f)
+                    rel_path = os.path.relpath(full_path, '.')
+                    files_to_upload.append((rel_path, full_path))
 
-    # 2. Large bundles
-    if os.path.exists('Htet_Official_Research_Bundle.zip'):
-        files_to_upload.append(('Htet_Official_Research_Bundle.zip', 'Htet_Official_Research_Bundle.zip'))
+        # 2. Large bundles
+        if os.path.exists('Htet_Official_Research_Bundle.zip'):
+            files_to_upload.append(('Htet_Official_Research_Bundle.zip', 'Htet_Official_Research_Bundle.zip'))
 
-    # 3. Assets directory (images)
-    if os.path.exists('assets/images'):
-        for root, _, files in os.walk('assets/images'):
-            for f in files:
-                if f.startswith('.'): continue
-                full_path = os.path.join(root, f)
-                rel_path = os.path.relpath(full_path, '.')
-                files_to_upload.append((rel_path, full_path))
+        # 3. Assets directory (images)
+        if os.path.exists('assets/images'):
+            for root, _, files in os.walk('assets/images'):
+                for f in files:
+                    if f.startswith('.'): continue
+                    full_path = os.path.join(root, f)
+                    rel_path = os.path.relpath(full_path, '.')
+                    files_to_upload.append((rel_path, full_path))
 
-    # 4. Data files
-    if os.path.exists('data/articles.json'):
-        files_to_upload.append(('data/articles.json', 'data/articles.json'))
+        # 4. Data files
+        if os.path.exists('data/articles.json'):
+            files_to_upload.append(('data/articles.json', 'data/articles.json'))
 
     print(f"Total files identified for sync: {len(files_to_upload)}")
     uploaded = 0
