@@ -16,6 +16,8 @@ __pycache__/
 *.zip
 downloads/*.zip
 downloads/*.apk
+downloads/*.dmg
 android-native/
+macos-native/
 .wrangler/
 .DS_Store

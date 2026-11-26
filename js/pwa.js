@@ -511,28 +511,47 @@
           </button>
 
           <div class="flex items-center space-x-3 mb-4">
-            <div class="nav-brand-glass-icon w-10 h-10 rounded-xl flex items-center justify-center shrink-0">
-              <img src="assets/favicon.svg" alt="ထက်" class="w-full h-full object-contain">
+            <div class="w-10 h-10 rounded-2xl bg-slate-900/10 text-slate-900 dark:text-slate-100 flex items-center justify-center text-2xl shrink-0">
+              <i class="ri-apple-fill"></i>
             </div>
             <div>
-              <h3 class="font-serif text-lg font-bold text-charcoal">macOS တွင် App အဖြစ် သိမ်းဆည်းနည်း</h3>
-              <span class="text-[10px] text-muted font-mono">DOCK WEB APP</span>
+              <h3 class="font-serif text-lg font-bold text-charcoal">macOS App ရွေးချယ်မှု</h3>
+              <span class="text-[10px] text-muted font-mono uppercase tracking-wider">Apple Silicon Native & Web App</span>
             </div>
           </div>
 
-          <div class="space-y-3 text-xs text-charcoal/90 mb-5">
-            <div class="p-3 rounded-2xl bg-cream/70 flex items-start space-x-3">
-              <span class="w-5 h-5 rounded-full bg-vermilion text-white flex items-center justify-center text-[10px] font-bold shrink-0 mt-0.5">၁</span>
-              <span>Safari တွင် <strong>File Menu -> "Add to Dock..."</strong> ကို ရွေးပါ။</span>
-            </div>
-            <div class="p-3 rounded-2xl bg-cream/70 flex items-start space-x-3">
-              <span class="w-5 h-5 rounded-full bg-vermilion text-white flex items-center justify-center text-[10px] font-bold shrink-0 mt-0.5">၂</span>
-              <span>Chrome/Edge တွင် ညာဘက်အပေါ်ရှိ <strong>Install Icon <i class="ri-download-2-line text-vermilion"></i></strong> ကို နှိပ်၍ Desktop App အဖြစ် ထည့်သွင်းနိုင်ပါသည်။</span>
+          <p class="text-xs text-muted mb-4 leading-relaxed">
+            Mac အသုံးပြုသူများအတွက် သီးသန့်ထုတ်လုပ်ထားသော Menu Bar Companion နှင့် Offline Dictionary ပါဝင်သည့် တရားဝင် Native App (.dmg) သို့မဟုတ် Browser Web App အဖြစ် ရွေးချယ်နိုင်ပါသည်။
+          </p>
+
+          <div class="space-y-2.5 mb-5">
+            <a href="downloads/Htet-Official-macOS-arm64.dmg" download="Htet-Official-macOS-arm64.dmg" class="p-3.5 rounded-2xl border border-slate-500/30 bg-slate-50/70 dark:bg-slate-900/40 hover:border-slate-500/60 transition-all flex items-center justify-between group">
+              <div class="flex items-center space-x-3">
+                <div class="w-8 h-8 rounded-xl bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900 flex items-center justify-center text-base shrink-0 group-hover:scale-105 transition-transform">
+                  <i class="ri-download-2-line"></i>
+                </div>
+                <div>
+                  <div class="text-xs font-bold text-charcoal flex items-center gap-1.5">
+                    <span>macOS ARM64 App (.dmg)</span>
+                    <span class="text-[9px] px-1.5 py-0.2 rounded-md bg-slate-800 text-white font-mono font-bold">Native ARM</span>
+                  </div>
+                  <div class="text-[10px] text-muted">Apple Silicon (M1/M2/M3/M4) သီးသန့် ထုတ်လုပ်မှု</div>
+                </div>
+              </div>
+              <i class="ri-arrow-down-line text-muted group-hover:text-slate-800 dark:group-hover:text-slate-200 transition-colors"></i>
+            </a>
+
+            <div class="p-3 rounded-2xl bg-cream/70 dark:bg-stone-900/40 border border-hairline space-y-2 text-[11px] text-charcoal/90">
+              <div class="font-bold flex items-center space-x-1.5 text-muted">
+                <i class="ri-safari-line text-amber-600"></i>
+                <span>Safari တွင် Dock App အဖြစ် ထားလိုပါက:</span>
+              </div>
+              <p class="text-muted leading-relaxed pl-5">Safari ရှိ <strong>File Menu -> "Add to Dock..."</strong> ကို ရွေးချယ်နိုင်ပါသည်။</p>
             </div>
           </div>
 
-          <button class="w-full py-2.5 rounded-full bg-vermilion text-white font-medium text-xs hover:bg-vermilion-hover transition-all cursor-pointer" onclick="document.getElementById('pwa-guide-modal').remove()">
-            နားလည်ပါပြီ
+          <button class="w-full py-2.5 rounded-full border border-hairline text-charcoal font-medium text-xs hover:bg-cream/60 transition-all cursor-pointer" onclick="document.getElementById('pwa-guide-modal').remove()">
+            ပိတ်ရန်
           </button>
         </div>
       `;
