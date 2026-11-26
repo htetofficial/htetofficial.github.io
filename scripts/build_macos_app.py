@@ -78,7 +78,7 @@ def copy_web_assets():
         "glossary.html", "about.html", "contact.html", "technology.html",
         "dictionary.html", "translate.html", "article.html", "offline.html", "404.html",
         "manifest.json", "manifest.webmanifest", "sw.js",
-        "css", "fonts", "data"
+        "css", "fonts"
     ]
     for item in items:
         src = os.path.join(WORKSPACE, item)
@@ -88,6 +88,13 @@ def copy_web_assets():
         elif os.path.isfile(src):
             shutil.copy2(src, dst)
 
+    # Copy data excluding data/dictionary (59MB split files, loaded dynamically)
+    shutil.copytree(
+        os.path.join(WORKSPACE, "data"),
+        os.path.join(WWW_DIR, "data"),
+        ignore=shutil.ignore_patterns(".DS_Store", "*.pyc", "__pycache__", ".git*", "dictionary")
+    )
+
     # Copy js excluding js/data
     shutil.copytree(
         os.path.join(WORKSPACE, "js"),
@@ -95,13 +102,13 @@ def copy_web_assets():
         ignore=shutil.ignore_patterns(".DS_Store", "*.pyc", "__pycache__", ".git*", "data")
     )
 
-    # Copy assets excluding assets/audio
+    # Copy assets excluding assets/audio and heavy shakemap images
     shutil.copytree(
         os.path.join(WORKSPACE, "assets"),
         os.path.join(WWW_DIR, "assets"),
-        ignore=shutil.ignore_patterns(".DS_Store", "*.pyc", "__pycache__", ".git*", "audio")
+        ignore=shutil.ignore_patterns(".DS_Store", "*.pyc", "__pycache__", ".git*", "audio", "*earthquake*")
     )
-    print("✓ Offline Web & Research Assets bundled into Resources/www")
+    print("✓ Offline Web & Research Assets bundled into Resources/www (lean & high performance)")
 
 def write_info_plist():
     plist_content = """<?xml version="1.0" encoding="UTF-8"?>
@@ -604,21 +611,21 @@ class MainWindowController: NSWindowController, WKNavigationDelegate, WKUIDelega
     }
 
     override func observeValue(forKeyPath keyPath: String?, of object: Any?, change: [NSKeyValueChangeKey : Any]?, context: UnsafeMutableRawPointer?) {
-        if keyPath == "estimatedProgress" {
-            progressIndicator.doubleValue = webView.estimatedProgress * 100
-            if webView.estimatedProgress >= 1.0 {
-                progressIndicator.stopAnimation(nil)
-            } else {
-                progressIndicator.startAnimation(nil)
+        DispatchQueue.main.async {
+            if keyPath == "estimatedProgress" {
+                self.progressIndicator.doubleValue = self.webView.estimatedProgress * 100
+                if self.webView.estimatedProgress >= 1.0 {
+                    self.progressIndicator.stopAnimation(nil)
+                } else {
+                    self.progressIndicator.startAnimation(nil)
+                }
+            } else if keyPath == "title" {
+                if let t = self.webView.title, !t.isEmpty {
+                    self.window?.title = "\\(t) — ထက် Browser Studio"
+                }
+            } else if keyPath == "URL" || keyPath == "url" {
+                self.updateAddressBar()
             }
-        } else if keyPath == "title" {
-            if let t = webView.title, !t.isEmpty {
-                window?.title = "\\(t) — ထက် Browser Studio"
-            }
-        } else if keyPath == "url" {
-            updateAddressBar()
-        } else {
-            super.observeValue(forKeyPath: keyPath, of: object, change: change, context: context)
         }
     }
 
@@ -728,6 +735,17 @@ class MainWindowController: NSWindowController, WKNavigationDelegate, WKUIDelega
     }
 
     // MARK: - WKNavigationDelegate
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        updateAddressBar()
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        updateAddressBar()
+        if let t = webView.title, !t.isEmpty {
+            window?.title = "\\(t) — ထက် Browser Studio"
+        }
+    }
+
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         print("[WebView] Network failed, switching to local offline fallback")
         loadOffline(path: currentPath)
