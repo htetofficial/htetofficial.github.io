@@ -4,7 +4,7 @@
  * Supports Android, iOS, iPadOS, macOS, and Windows
  */
 
-const CACHE_NAME = 'htet-pwa-v7.2';
+const CACHE_NAME = 'htet-pwa-v7.3';
 const CORE_SHELL_ASSETS = [
   './',
   './index.html',
@@ -46,6 +46,7 @@ const CORE_SHELL_ASSETS = [
   './js/translator-engine.js',
   './js/dictionary.js',
   './js/vocab-lookup.js',
+  './js/recommendation-engine.js',
   './js/pdf/pdf.min.js',
   './js/pdf/pdf.worker.min.js',
   './js/pdf-viewer.js',

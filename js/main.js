@@ -1394,7 +1394,7 @@
     // State Initialization (with URL + localStorage persistence)
     const urlParams = new URLSearchParams(window.location.search);
     const validViews = ["editorial", "grid", "magazine", "compact"];
-    const validSorts = ["newest", "oldest", "popular", "longest", "title_az"];
+    const validSorts = ["recommended", "newest", "oldest", "popular", "longest", "title_az"];
 
     let selectedPrimaryCategories = new Set();
     let selectedCategories = new Set();
@@ -1666,25 +1666,29 @@
         return matchesPrimary && matchesSub && matchesSearch;
       });
 
-      // 2. Sort articles across all 5 Sort Orders
-      filtered.sort((a, b) => {
-        if (currentSort === "oldest") {
-          return (a.date || "").localeCompare(b.date || "");
-        } else if (currentSort === "popular") {
-          const diff = getPopularityScore(b) - getPopularityScore(a);
-          return diff !== 0 ? diff : (b.date || "").localeCompare(a.date || "");
-        } else if (currentSort === "longest") {
-          const minDiff = parseReadMinutes(b) - parseReadMinutes(a);
-          if (minDiff !== 0) return minDiff;
-          return (b.content_mm || "").length - (a.content_mm || "").length;
-        } else if (currentSort === "title_az") {
-          const tA = (lang === "mm" ? (a.title_mm || a.title_en) : (a.title_en || a.title_mm)) || "";
-          const tB = (lang === "mm" ? (b.title_mm || b.title_en) : (b.title_en || b.title_mm)) || "";
-          return tA.localeCompare(tB, lang === "mm" ? "my" : "en", { sensitivity: "base" });
-        }
-        // Default: newest
-        return (b.date || "").localeCompare(a.date || "");
-      });
+      // 2. Sort articles across all Sort Orders (including AI Recommendation Engine)
+      if (currentSort === "recommended" && window.HtetRecommend && typeof window.HtetRecommend.rankArticles === "function") {
+        filtered = window.HtetRecommend.rankArticles(filtered);
+      } else {
+        filtered.sort((a, b) => {
+          if (currentSort === "oldest") {
+            return (a.date || "").localeCompare(b.date || "");
+          } else if (currentSort === "popular") {
+            const diff = getPopularityScore(b) - getPopularityScore(a);
+            return diff !== 0 ? diff : (b.date || "").localeCompare(a.date || "");
+          } else if (currentSort === "longest") {
+            const minDiff = parseReadMinutes(b) - parseReadMinutes(a);
+            if (minDiff !== 0) return minDiff;
+            return (b.content_mm || "").length - (a.content_mm || "").length;
+          } else if (currentSort === "title_az") {
+            const tA = (lang === "mm" ? (a.title_mm || a.title_en) : (a.title_en || a.title_mm)) || "";
+            const tB = (lang === "mm" ? (b.title_mm || b.title_en) : (b.title_en || b.title_mm)) || "";
+            return tA.localeCompare(tB, lang === "mm" ? "my" : "en", { sensitivity: "base" });
+          }
+          // Default: newest
+          return (b.date || "").localeCompare(a.date || "");
+        });
+      }
 
       if (countBadge) countBadge.textContent = filtered.length;
       if (totalBadge) totalBadge.textContent = articles.length;
@@ -5806,6 +5810,9 @@
       };
 
       function getFilteredFeatured() {
+        if (activeTopic === 'for-you' && window.HtetRecommend && typeof window.HtetRecommend.getPersonalizedFeed === 'function') {
+          return window.HtetRecommend.getPersonalizedFeed(articles, 6);
+        }
         if (activeTopic === 'latest' || !topicMatchers[activeTopic]) {
           return articles.slice(0, 6);
         }

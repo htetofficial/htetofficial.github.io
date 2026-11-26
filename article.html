@@ -1094,13 +1094,19 @@
       <!-- Adjacent Articles Navigation (Previous & Next Articles) -->
       <nav id="article-prev-next-nav" class="mt-12 pt-8 border-t border-hairline grid grid-cols-1 sm:grid-cols-2 gap-4 hidden no-print" aria-label="Adjacent Articles Navigation"></nav>
 
-      <!-- Related Articles -->
+      <!-- Related Articles (AI & Multi-Vector Discovery Engine) -->
       <section class="mt-16 pt-8 border-t border-hairline">
-        <h3 class="font-serif-editorial text-2xl text-charcoal font-medium mb-6 flex items-center space-x-2" data-mm="ဆက်စပ် သုတေသန ဆောင်းပါးများ" data-en="Related Essays">
-          <i class="ri-git-branch-line text-vermilion text-xl"></i>
-          <span>ဆက်စပ် သုတေသန ဆောင်းပါးများ</span>
-        </h3>
-        <div id="related-articles-list" class="grid grid-cols-1 sm:grid-cols-2 gap-6"></div>
+        <div class="flex items-center justify-between mb-6">
+          <h3 class="font-serif-editorial text-2xl text-charcoal font-medium flex items-center space-x-2" data-mm="ဆက်စပ် သုတေသန စာမူများနှင့် အကြံပြုချက်များ" data-en="Related Essays & Algorithmic Recommendations">
+            <i class="ri-sparkling-2-line text-vermilion text-xl animate-pulse"></i>
+            <span data-mm="ဆက်စပ် သုတေသန စာမူများနှင့် အကြံပြုချက်များ" data-en="Related Essays & Algorithmic Recommendations">ဆက်စပ် သုတေသန စာမူများနှင့် အကြံပြုချက်များ</span>
+          </h3>
+          <span class="text-[11px] font-sans-ui text-muted px-2.5 py-1 rounded-full bg-cream border border-hairline flex items-center space-x-1" title="Multi-Vector Semantic Recommendation Engine">
+            <i class="ri-cpu-line text-vermilion"></i>
+            <span data-mm="Algorithm စနစ်ဖြင့် ရွေးချယ်မှု" data-en="Algorithm-Powered">Algorithm စနစ်ဖြင့် ရွေးချယ်မှု</span>
+          </span>
+        </div>
+        <div id="related-articles-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"></div>
       </section>
 
     </article>
@@ -1492,6 +1498,7 @@
   <!-- Local Scientific Visualization Engines (Chart.js & Leaflet.js) -->
   <script src="js/chart.min.js"></script>
   <script src="js/leaflet.js"></script>
+  <script src="js/recommendation-engine.js"></script>
   <script src="js/reader.js"></script>
   <script src="js/vocab-lookup.js"></script>
   <script src="js/burmesenlp.js"></script>

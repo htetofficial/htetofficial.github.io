@@ -1282,6 +1282,10 @@
 
       <!-- Homepage Instant Topic Filter Strip -->
       <div id="index-featured-filter" class="flex flex-wrap items-center gap-2 mb-8 font-sans-ui text-xs" role="group" aria-label="Filter featured essays" data-aos="fade-up">
+        <button type="button" data-index-topic="for-you" aria-pressed="false" class="index-filter-tab px-3.5 py-2 rounded-xl font-semibold transition-all cursor-pointer inline-flex items-center space-x-1.5 border border-vermilion/30 text-vermilion hover:bg-vermilion/10 shadow-2xs" title="On-Device Recommendation Engine">
+          <i class="ri-sparkling-fill text-vermilion animate-pulse" aria-hidden="true"></i>
+          <span data-mm="သင့်အတွက် အကြံပြုချက် (For You)" data-en="Recommended For You" data-zh="为您特别推荐" data-th="แนะนำสำหรับคุณ" data-ja="あなたへの特別推薦">သင့်အတွက် အကြံပြုချက် (For You)</span>
+        </button>
         <button type="button" data-index-topic="latest" aria-pressed="true" class="index-filter-tab active px-3.5 py-2 rounded-xl font-semibold transition-all cursor-pointer inline-flex items-center space-x-1.5">
           <i class="ri-sparkling-2-line" aria-hidden="true"></i>
           <span data-mm="နောက်ဆုံးထွက် (Latest 6)" data-en="Latest 6" data-zh="最新精选" data-th="ล่าสุด 6 เรื่อง" data-ja="最新6本">နောက်ဆုံးထွက် (Latest 6)</span>
@@ -2143,6 +2147,7 @@
   <!-- Core Data Loader & Main Application Engine -->
   <script defer src="js/data-loader.js"></script>
   <script defer fetchpriority="low" src="js/burmesenlp.js"></script>
+  <script defer src="js/recommendation-engine.js"></script>
   <script defer fetchpriority="high" src="js/main.js"></script>
   <script defer fetchpriority="low" src="js/vocab-lookup.js"></script>
 </body>

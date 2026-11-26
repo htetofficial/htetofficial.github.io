@@ -523,7 +523,10 @@
         `).join('');
       }
 
-      // Related Articles & Adjacent Navigation
+      // Related Articles & Multi-Vector Recommendation Engine
+      if (window.HtetRecommend && window.HtetRecommend.AffinityTracker) {
+        try { window.HtetRecommend.AffinityTracker.recordView(article); } catch (e) {}
+      }
       this.renderRelatedArticles(article.id);
       this.renderAdjacentArticles(article.id);
       this.initHeaderBookmarkButton();
@@ -1334,8 +1337,20 @@
         all = window.HTET_ARTICLES_BACKUP || window.articlesData || [];
       }
 
-      const lang = window.I18n ? window.I18n.getLang() : 'mm';
       const current = all.find(a => a.id === currentId);
+      if (!current) return;
+
+      // Use High-Precision Multi-Vector Recommendation Engine if available
+      if (window.HtetRecommend && typeof window.HtetRecommend.renderRelatedCards === 'function') {
+        window.HtetRecommend.renderRelatedCards('related-articles-list', current, all);
+        window.HtetRecommend.setupUpNextDrawer(current, all);
+        if (window.HtetUI && typeof window.HtetUI.init3DTiltAndFloatingEffects === 'function') {
+          window.HtetUI.init3DTiltAndFloatingEffects();
+        }
+        return;
+      }
+
+      const lang = window.I18n ? window.I18n.getLang() : 'mm';
       const currentCats = current ? (current.categories_en || (current.category_en ? [current.category_en] : [])) : [];
       const currentTags = current ? (current.tags || []) : [];
 
