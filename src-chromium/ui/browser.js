@@ -475,56 +475,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
-  // Passkey Modal Elements & Handlers
-  const modalPasskeyPrompt = document.getElementById('modal-passkey-prompt');
-  const passkeyUserEmail = document.getElementById('passkey-user-email');
-  const btnPasskeyTouchID = document.getElementById('btn-passkey-touchid');
-  const btnPasskeyPassword = document.getElementById('btn-passkey-password');
-  const btnPasskeyPhone = document.getElementById('btn-passkey-phone');
-  const btnPasskeyTryAnother = document.getElementById('btn-passkey-try-another');
-
-  if (btnPasskeyTouchID) {
-    btnPasskeyTouchID.addEventListener('click', async () => {
-      showToast('Touch ID စစ်ဆေးနေပါသည်...');
-      const res = await window.htetAPI.triggerTouchID();
-      if (res && res.success) {
-        showToast('Touch ID အတည်ပြုမှု အောင်မြင်ပါသည်! 🌸');
-        closeAllModals(true);
-      } else {
-        showToast(res?.error || 'Touch ID အတည်ပြုမှု မအောင်မြင်ပါ');
-      }
-    });
-  }
-
-  if (btnPasskeyPassword) {
-    btnPasskeyPassword.addEventListener('click', async () => {
-      showToast('Password ဖြင့် ဝင်ရန် ပြောင်းလဲနေပါသည်...');
-      const ok = await window.htetAPI.switchAuthMethod('password');
-      if (ok) {
-        showToast('Password စာမျက်နှာသို့ ပြောင်းလဲပြီးပါပြီ 🔑');
-      }
-      closeAllModals(true);
-    });
-  }
-
-  if (btnPasskeyPhone) {
-    btnPasskeyPhone.addEventListener('click', async () => {
-      showToast('ဖုန်းသို့ အတည်ပြုချက် ပို့ဆောင်နေပါသည်...');
-      const ok = await window.htetAPI.switchAuthMethod('phone');
-      if (ok) {
-        showToast('ဖုန်းသို့ Google Prompt ပေးပို့ပြီးပါပြီ 📱');
-      }
-      closeAllModals(true);
-    });
-  }
-
-  if (btnPasskeyTryAnother) {
-    btnPasskeyTryAnother.addEventListener('click', async () => {
-      await window.htetAPI.switchAuthMethod('try_another');
-      closeAllModals(true);
-    });
-  }
-
   // 4. Bookmarks Modal
   async function renderBookmarksModal() {
     const container = document.getElementById('bookmarks-list-container');
@@ -644,16 +594,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   window.htetAPI.onTriggerAction((action) => {
     const actType = typeof action === 'string' ? action : action?.action;
-    const actPayload = typeof action === 'object' ? action : {};
-
-    if (actType === 'showPasskeyPrompt') {
-      if (passkeyUserEmail && actPayload.email) {
-        passkeyUserEmail.textContent = actPayload.email;
-      }
-      openModal(modalPasskeyPrompt, 'passkey');
-      showToast('Passkey & Biometric အတည်ပြုချက် ရောက်ရှိပါသည် 🌸');
-      return;
-    }
 
     switch (actType) {
       case 'openTabOverview':

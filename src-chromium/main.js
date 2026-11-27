@@ -18,7 +18,6 @@ let activeTabId = null;
 const closedTabs = [];
 let layoutMode = 'horizontal'; // 'horizontal' | 'vertical'
 let modalOpen = false;
-let currentModalName = '';
 
 // Storage paths
 const userDataPath = app.getPath('userData');
@@ -94,15 +93,7 @@ function updateBounds() {
   if (modalOpen) {
     chromeView.setBounds({ x: 0, y: 0, width: w, height: h });
     if (activeTab && activeTab.view) {
-      if (currentModalName === 'passkey') {
-        if (layoutMode === 'horizontal') {
-          activeTab.view.setBounds({ x: 0, y: 76, width: w, height: Math.max(0, h - 76) });
-        } else {
-          activeTab.view.setBounds({ x: 240, y: 0, width: Math.max(0, w - 240), height: h });
-        }
-      } else {
-        activeTab.view.setBounds({ x: 0, y: 0, width: 0, height: 0 });
-      }
+      activeTab.view.setBounds({ x: 0, y: 0, width: 0, height: 0 });
     }
     return;
   }
@@ -194,36 +185,12 @@ function createTab(initialUrl, activate = true) {
     }
   });
 
-  function checkPasskeyScreen(url) {
-    if (!url) return;
-    if (url.includes('/signin/challenge') || url.includes('/challenge/pk') || url.includes('challengeType=') || url.includes('accounts.google.com')) {
-      view.webContents.executeJavaScript(`
-        (() => {
-          const body = document.body ? document.body.innerText : '';
-          const isPasskeyScreen = body.includes('passkey') || body.includes('Verifying it’s you') || body.includes('Complete sign-in using your passkey') || body.includes('Try another way');
-          const el = document.querySelector('div[data-email], #profileIdentifier, div[aria-label*="@"]');
-          let email = el ? (el.innerText || el.getAttribute('data-email')) : '';
-          if (!email) {
-            const m = body.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}/);
-            email = m ? m[0] : '';
-          }
-          return { isPasskeyScreen, email };
-        })()
-      `).then(info => {
-        if (info && info.isPasskeyScreen) {
-          notifyUI('action:trigger', { action: 'showPasskeyPrompt', url, email: info.email });
-        }
-      }).catch(() => {});
-    }
-  }
-
   view.webContents.on('page-title-updated', (_, title) => {
     tabObj.title = title || 'စာမျက်နှာသစ်';
     notifyUI('tab:updated', serializeTab(tabObj));
     if (tabObj.id === activeTabId) {
       notifyUI('nav:stateChanged', getNavState(tabObj));
     }
-    checkPasskeyScreen(view.webContents.getURL());
   });
 
   view.webContents.on('page-favicon-updated', (_, favicons) => {
@@ -246,8 +213,6 @@ function createTab(initialUrl, activate = true) {
       }).catch(() => {});
     }
 
-    checkPasskeyScreen(url);
-
     addHistoryItem(tabObj.title, url);
     notifyUI('tab:updated', serializeTab(tabObj));
     if (tabObj.id === activeTabId) {
@@ -259,38 +224,47 @@ function createTab(initialUrl, activate = true) {
     tabObj.url = url;
     tabObj.canGoBack = view.webContents.canGoBack();
     tabObj.canGoForward = view.webContents.canGoForward();
-    checkPasskeyScreen(url);
     notifyUI('tab:updated', serializeTab(tabObj));
     if (tabObj.id === activeTabId) {
       notifyUI('nav:stateChanged', getNavState(tabObj));
     }
   });
 
-  // Handle new windows & Popups (OAuth, Google Login dialogs, Passkey popups)
+  // Handle new windows & Popups (OAuth, Google Login dialogs, window.open)
   view.webContents.setWindowOpenHandler(({ url, frameName, features }) => {
     if (appSettings.allowPopups === false) {
       createTab(url, true);
       return { action: 'deny' };
     }
 
-    const isPopup = features && (features.includes('width=') || features.includes('height=') || features.includes('popup=yes'));
+    const hasSize = features && (features.includes('width=') || features.includes('height='));
+    const isExplicitPopup = features && features.includes('popup=');
     const isAuth = url.includes('accounts.google.com') || url.includes('appleid.apple.com') ||
                    url.includes('oauth') || url.includes('auth') || url.includes('signin') || url.includes('login') ||
                    url.includes('passkey') || url.includes('challenge');
 
-    if (isPopup || isAuth) {
+    if (hasSize || isExplicitPopup || isAuth) {
+      let width = 540;
+      let height = 700;
+      if (features) {
+        const wm = features.match(/width=(\d+)/);
+        const hm = features.match(/height=(\d+)/);
+        if (wm) width = parseInt(wm[1], 10);
+        if (hm) height = parseInt(hm[1], 10);
+      }
+
       return {
         action: 'allow',
         overrideBrowserWindowOptions: {
-          width: 540,
-          height: 700,
+          width: Math.max(420, Math.min(width, 1100)),
+          height: Math.max(500, Math.min(height, 900)),
           center: true,
           title: 'Sign In — Htet Browser',
           autoHideMenuBar: true,
           webPreferences: {
             contextIsolation: true,
             nodeIntegration: false,
-            sandbox: true,
+            sandbox: false,
             userAgent: DEFAULT_UA
           }
         }
@@ -624,15 +598,8 @@ function setupIPC() {
     return layoutMode;
   });
 
-  ipcMain.handle('ui:setModalState', (_, { isOpen, modalName }) => {
+  ipcMain.handle('ui:setModalState', (_, { isOpen }) => {
     modalOpen = isOpen;
-    currentModalName = modalName || '';
-    if (isOpen) {
-      try {
-        mainWindow.contentView.removeChildView(chromeView);
-        mainWindow.contentView.addChildView(chromeView);
-      } catch (e) {}
-    }
     updateBounds();
   });
 
@@ -837,6 +804,19 @@ function createMainWindow() {
   // Set verified macOS Safari User-Agent across all sessions
   session.defaultSession.setUserAgent(DEFAULT_UA);
 
+  // Strip Chromium Client Hints that conflict with Safari User-Agent
+  // This completely eliminates "This browser or app may not be secure" (Google BotGuard)
+  session.defaultSession.webRequest.onBeforeSendHeaders((details, callback) => {
+    const headers = { ...details.requestHeaders };
+    for (const k of Object.keys(headers)) {
+      if (k.toLowerCase().startsWith('sec-ch-ua')) {
+        delete headers[k];
+      }
+    }
+    headers['User-Agent'] = DEFAULT_UA;
+    callback({ requestHeaders: headers });
+  });
+
   // Clear any existing rejected cookies from accounts.google.com to prevent sticky rejection loop
   session.defaultSession.clearStorageData({
     storages: ['cookies', 'localstorage', 'cache'],
@@ -900,7 +880,19 @@ app.whenReady().then(() => {
 
   app.on('browser-window-created', (_, win) => {
     if (win !== mainWindow) {
+      // Real popup window (e.g. Google Sign-In, OAuth dialogs)
       win.webContents.setUserAgent(DEFAULT_UA);
+      win.webContents.setWindowOpenHandler(() => ({ action: 'allow' }));
+
+      // Clear rejected storage if rejection URL is ever reached
+      win.webContents.on('did-navigate', (_, url) => {
+        if (url.includes('/v3/signin/rejected')) {
+          session.defaultSession.clearStorageData({
+            storages: ['cookies', 'localstorage', 'cache'],
+            origin: 'https://accounts.google.com'
+          }).catch(() => {});
+        }
+      });
     }
   });
 });
