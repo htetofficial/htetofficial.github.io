@@ -677,11 +677,18 @@ def write_swift_sources():
     # 1. main.swift
     main_swift = """import Cocoa
 
+final class AppDelegateHolder {
+    static let shared = AppDelegate()
+}
+
 let app = NSApplication.shared
 app.setActivationPolicy(.regular)
-let delegate = AppDelegate()
+let delegate = AppDelegateHolder.shared
 app.delegate = delegate
-app.run()
+app.finishLaunching()
+withExtendedLifetime(delegate) {
+    app.run()
+}
 """
     with open(os.path.join(SOURCES_DIR, "main.swift"), "w") as f:
         f.write(main_swift.strip())
@@ -703,9 +710,6 @@ class TabItem {
         let config = WKWebViewConfiguration()
         config.preferences.setValue(true, forKey: "developerExtrasEnabled")
         config.defaultWebpagePreferences.allowsContentJavaScript = true
-        // Enable Passkeys, WebAuthn & Apple/Google Single Sign-On
-        config.preferences.setValue(true, forKey: "webAuthenticationEnabled")
-        config.preferences.setValue(true, forKey: "isWebAuthenticationEnabled")
         config.preferences.isFraudulentWebsiteWarningEnabled = true
 
         self.webView = WKWebView(frame: .zero, configuration: config)
