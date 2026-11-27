@@ -977,6 +977,7 @@ class SettingsWindowController: NSWindowController {
         window.title = "ထက် ဘရောက်ဇာ ဆက်တင်များ (Htet Browser Preferences)"
         window.center()
         window.isReleasedWhenClosed = false
+        window.orderOut(nil)
         setupUI()
         loadPreferences()
     }
@@ -1553,7 +1554,7 @@ class SettingsWindowController: NSWindowController {
     @objc func tabLayoutChanged() {
         let val = tabLayoutPopup.indexOfSelectedItem == 1 ? "horizontal" : "vertical"
         UserDefaults.standard.set(val, forKey: "HtetTabLayout")
-        (NSApp.delegate as? AppDelegate)?.mainWindowController.setTabLayout(isVertical: val == "vertical")
+        (NSApp.delegate as? AppDelegate)?.mainWindowController?.setTabLayout(isVertical: val == "vertical")
         statusLabel.stringValue = "✓ တက်ဘ်ပြသမှု: \\(tabLayoutPopup.titleOfSelectedItem ?? \"\") သို့ ပြောင်းလဲပြီးပါပြီ"
     }
 
@@ -1754,7 +1755,7 @@ class HistoryWindowController: NSWindowController, NSTableViewDataSource, NSTabl
         let row = tableView.clickedRow
         guard row >= 0 && row < filteredItems.count else { return }
         let item = filteredItems[row]
-        (NSApp.delegate as? AppDelegate)?.mainWindowController.openUrlInActiveTab(item.url)
+        (NSApp.delegate as? AppDelegate)?.mainWindowController?.openUrlInActiveTab(item.url)
         window?.close()
     }
 
@@ -2262,6 +2263,8 @@ class MainWindowController: NSWindowController, WKNavigationDelegate, WKUIDelega
 
         setupUI(for: window)
         openNewTab(urlStr: nil)
+        window.center()
+        window.makeKeyAndOrderFront(nil)
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -2986,7 +2989,7 @@ class MainWindowController: NSWindowController, WKNavigationDelegate, WKUIDelega
         switch action {
         case "lookup":
             if let word = body["word"] as? String {
-                (NSApp.delegate as? AppDelegate)?.dictionaryController.lookup(word: word)
+                (NSApp.delegate as? AppDelegate)?.lookupDictionary(word: word)
             }
         case "share":
             triggerNativeShare()
@@ -3045,7 +3048,7 @@ class MainWindowController: NSWindowController, WKNavigationDelegate, WKUIDelega
 
     // MARK: - WKUIDelegate Permissions & OAuth Popups
     @available(macOS 12.0, *)
-    func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin, initiatedBy frame: WKFrameInfo, type: WKMediaCaptureType, decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+    func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType, decisionHandler: @escaping (WKPermissionDecision) -> Void) {
         let domain = origin.host
         let perm = StorageManager.shared.getSitePermission(domain: domain)
         let isCam = (type == .camera || type == .cameraAndMicrophone)
@@ -3407,14 +3410,16 @@ class MenuBarController: NSObject {
     }
 
     @objc func openNewTab() {
-        appDelegate?.mainWindowController.openNewTab(urlStr: nil)
+        if appDelegate?.mainWindowController == nil {
+            appDelegate?.mainWindowController = MainWindowController()
+        }
+        appDelegate?.mainWindowController?.showWindow(nil)
+        appDelegate?.mainWindowController?.openNewTab(urlStr: nil)
         showMainWindow()
     }
 
     @objc func openDictionaryHUD() {
-        appDelegate?.dictionaryController.window?.makeKeyAndOrderFront(nil)
-        appDelegate?.dictionaryController.window?.orderFrontRegardless()
-        NSApp.activate(ignoringOtherApps: true)
+        appDelegate?.openDict()
     }
 
     @objc func openHistory() {
@@ -3450,8 +3455,12 @@ class MenuBarController: NSObject {
     }
 
     @objc func showMainWindow() {
-        appDelegate?.mainWindowController.window?.makeKeyAndOrderFront(nil)
-        appDelegate?.mainWindowController.window?.orderFrontRegardless()
+        if appDelegate?.mainWindowController == nil {
+            appDelegate?.mainWindowController = MainWindowController()
+        }
+        appDelegate?.mainWindowController?.showWindow(nil)
+        appDelegate?.mainWindowController?.window?.makeKeyAndOrderFront(nil)
+        appDelegate?.mainWindowController?.window?.orderFrontRegardless()
         NSApp.activate(ignoringOtherApps: true)
     }
 
@@ -3463,16 +3472,15 @@ class MenuBarController: NSObject {
     with open(os.path.join(SOURCES_DIR, "MenuBarController.swift"), "w") as f:
         f.write(menu_swift.strip())
 
-    # 9. AppDelegate.swift
     appdel_swift = """import Cocoa
 import WebKit
 
 class AppDelegate: NSObject, NSApplicationDelegate {
-    var mainWindowController: MainWindowController!
-    var settingsController: SettingsWindowController!
-    var historyController: HistoryWindowController!
-    var dictionaryController: DictionaryHUDController!
-    var menuBarController: MenuBarController!
+    var mainWindowController: MainWindowController?
+    var settingsController: SettingsWindowController?
+    var historyController: HistoryWindowController?
+    var dictionaryController: DictionaryHUDController?
+    var menuBarController: MenuBarController?
 
     var isOfflineMode: Bool {
         return UserDefaults.standard.string(forKey: "HtetDefaultStartPage") == "offline"
@@ -3481,13 +3489,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
 
-        settingsController = SettingsWindowController()
-        historyController = HistoryWindowController()
-        dictionaryController = DictionaryHUDController()
-
-        mainWindowController = MainWindowController()
-        mainWindowController.window?.makeKeyAndOrderFront(nil)
-        mainWindowController.window?.orderFrontRegardless()
+        let mc = MainWindowController()
+        mainWindowController = mc
+        mc.showWindow(nil)
+        mc.window?.makeKeyAndOrderFront(nil)
+        mc.window?.orderFrontRegardless()
 
         menuBarController = MenuBarController(appDelegate: self)
         setupMainMenu()
@@ -3496,13 +3502,17 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         applyTheme(savedTheme)
 
         NSApp.activate(ignoringOtherApps: true)
-        print("✓ Htet Browser v2.2 Luxury Edition initialized")
+        print("✓ Htet Browser v2.3 Luxury Edition initialized")
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if !flag {
-            mainWindowController.window?.makeKeyAndOrderFront(nil)
+        if mainWindowController == nil {
+            mainWindowController = MainWindowController()
         }
+        mainWindowController?.showWindow(nil)
+        mainWindowController?.window?.makeKeyAndOrderFront(nil)
+        mainWindowController?.window?.orderFrontRegardless()
+        NSApp.activate(ignoringOtherApps: true)
         return true
     }
 
@@ -3521,21 +3531,44 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc func openPreferences() {
-        settingsController.window?.makeKeyAndOrderFront(nil)
-        settingsController.window?.orderFrontRegardless()
+        if settingsController == nil {
+            settingsController = SettingsWindowController()
+        }
+        settingsController?.showWindow(nil)
+        settingsController?.window?.makeKeyAndOrderFront(nil)
+        settingsController?.window?.orderFrontRegardless()
         NSApp.activate(ignoringOtherApps: true)
     }
 
     @objc func openHistory() {
-        historyController.reloadHistory()
-        historyController.window?.makeKeyAndOrderFront(nil)
-        historyController.window?.orderFrontRegardless()
+        if historyController == nil {
+            historyController = HistoryWindowController()
+        }
+        historyController?.reloadHistory()
+        historyController?.showWindow(nil)
+        historyController?.window?.makeKeyAndOrderFront(nil)
+        historyController?.window?.orderFrontRegardless()
         NSApp.activate(ignoringOtherApps: true)
     }
 
     @objc func openDict() {
-        dictionaryController.window?.makeKeyAndOrderFront(nil)
-        dictionaryController.window?.orderFrontRegardless()
+        if dictionaryController == nil {
+            dictionaryController = DictionaryHUDController()
+        }
+        dictionaryController?.showWindow(nil)
+        dictionaryController?.window?.makeKeyAndOrderFront(nil)
+        dictionaryController?.window?.orderFrontRegardless()
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func lookupDictionary(word: String) {
+        if dictionaryController == nil {
+            dictionaryController = DictionaryHUDController()
+        }
+        dictionaryController?.showWindow(nil)
+        dictionaryController?.lookup(word: word)
+        dictionaryController?.window?.makeKeyAndOrderFront(nil)
+        dictionaryController?.window?.orderFrontRegardless()
         NSApp.activate(ignoringOtherApps: true)
     }
 
@@ -3564,7 +3597,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         let fileMenuItem = NSMenuItem()
         let fileMenu = NSMenu(title: "File")
         fileMenu.addItem(NSMenuItem(title: "New Tab (Tab အသစ်)", action: #selector(newTab), keyEquivalent: "t"))
-        fileMenu.addItem(NSMenuItem(title: "Open Location... (ဝက်ဘ်လိပ်စာ ရိုက်ထည့်မည်)", action: #selector(openLocation), keyEquivalent: "l"))
+        fileMenu.addItem(NSMenuItem(title: "Open Location... (ဝက်ဘ်လိပ်စာ ရိုက်ထည့်မည်)", action: #selector(focusAddress), keyEquivalent: "l"))
         let dictItem = NSMenuItem(title: "ဝေါဟာရ အဘိဓာန် (Quick Dictionary)...", action: #selector(openDict), keyEquivalent: "d")
         dictItem.keyEquivalentModifierMask = [.command, .shift]
         fileMenu.addItem(dictItem)
@@ -3590,9 +3623,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         let viewMenuItem = NSMenuItem()
         let viewMenu = NSMenu(title: "View")
         viewMenu.addItem(NSMenuItem(title: "Reload (ပြန်ဖွင့်မည်)", action: #selector(navReload), keyEquivalent: "r"))
-        viewMenu.addItem(NSMenuItem(title: "Toggle Vertical Tabs (ဒေါင်လိုက်/အလျားလိုက် တက်ဘ်)", action: #selector(toggleTabLayout), keyEquivalent: "V"))
-        viewMenu.addItem(NSMenuItem(title: "Zen Reader Mode (အာရုံစူးစိုက် စာဖတ်စနစ်)", action: #selector(toggleZenMode), keyEquivalent: "z"))
-        viewMenu.addItem(NSMenuItem(title: "Zawgyi Font Fix (ဇော်ဂျီ ဖောင့် ပြင်ဆင်မည်)", action: #selector(toggleZawgyiFix), keyEquivalent: "f"))
+        let toggleLayoutItem = NSMenuItem(title: "Toggle Vertical Tabs (ဒေါင်လိုက်/အလျားလိုက် တက်ဘ် စနစ်)", action: #selector(toggleTabLayout), keyEquivalent: "V")
+        toggleLayoutItem.keyEquivalentModifierMask = [.command, .shift]
+        viewMenu.addItem(toggleLayoutItem)
+        viewMenu.addItem(NSMenuItem(title: "Zen Reader Mode (အာရုံစူးစိုက် စာဖတ်စနစ်)", action: #selector(toggleZenMode), keyEquivalent: "e"))
+        viewMenu.addItem(NSMenuItem(title: "Zawgyi Font Fix (ဇော်ဂျီ ဖောင့် ပြင်ဆင်မည်)", action: #selector(toggleZawgyiFix), keyEquivalent: "j"))
         viewMenuItem.submenu = viewMenu
         mainMenu.addItem(viewMenuItem)
 
@@ -3609,18 +3644,16 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // 6. Window Menu
         let windowMenuItem = NSMenuItem()
         let windowMenu = NSMenu(title: "Window")
-        windowMenu.addItem(NSMenuItem(title: "All Tabs Overview (တက်ဘ်များ စုစည်းကြည့်မည်)", action: #selector(showTabOverview), keyEquivalent: "A"))
+        let overviewItem = NSMenuItem(title: "All Tabs Overview (တက်ဘ်များ စုစည်းမှု HUD)...", action: #selector(showTabOverview), keyEquivalent: "A")
+        overviewItem.keyEquivalentModifierMask = [.command, .shift]
+        windowMenu.addItem(overviewItem)
         windowMenu.addItem(NSMenuItem.separator())
         windowMenu.addItem(NSMenuItem(title: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m"))
         windowMenu.addItem(NSMenuItem(title: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: ""))
         windowMenu.addItem(NSMenuItem.separator())
-
-        let nextTabItem = NSMenuItem(title: "Select Next Tab", action: #selector(nextTab), keyEquivalent: "]")
-        nextTabItem.keyEquivalentModifierMask = [.command, .shift]
+        let nextTabItem = NSMenuItem(title: "Select Next Tab", action: #selector(nextTab), keyEquivalent: "}")
         windowMenu.addItem(nextTabItem)
-
-        let prevTabItem = NSMenuItem(title: "Select Previous Tab", action: #selector(prevTab), keyEquivalent: "[")
-        prevTabItem.keyEquivalentModifierMask = [.command, .shift]
+        let prevTabItem = NSMenuItem(title: "Select Previous Tab", action: #selector(prevTab), keyEquivalent: "{")
         windowMenu.addItem(prevTabItem)
         windowMenu.addItem(NSMenuItem.separator())
 
@@ -3630,51 +3663,55 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
         let tab9 = NSMenuItem(title: "Last Tab", action: #selector(selectTab9), keyEquivalent: "9")
         windowMenu.addItem(tab9)
-
         windowMenuItem.submenu = windowMenu
         mainMenu.addItem(windowMenuItem)
 
         NSApp.mainMenu = mainMenu
     }
 
-    @objc func newTab() { mainWindowController.newTabClicked() }
-    @objc func closeCurrentTab() { mainWindowController.closeTab(at: mainWindowController.activeTabIndex) }
-    @objc func openLocation() { mainWindowController.focusAddressBar() }
-    @objc func navReload() { mainWindowController.navReload() }
-    @objc func navBack() { mainWindowController.navBack() }
-    @objc func navForward() { mainWindowController.navForward() }
-    @objc func toggleZenMode() { mainWindowController.toggleZenMode() }
-    @objc func toggleZawgyiFix() { mainWindowController.toggleZawgyiFix() }
-    @objc func toggleTabLayout() { mainWindowController.toggleTabLayout() }
-    @objc func showTabOverview() { mainWindowController.showTabOverview() }
+    @objc func newTab() { mainWindowController?.newTabClicked() }
+    @objc func closeCurrentTab() {
+        if let mc = mainWindowController {
+            mc.closeTab(at: mc.activeTabIndex)
+        }
+    }
+    @objc func focusAddress() { mainWindowController?.focusAddressBar() }
+    @objc func navReload() { mainWindowController?.navReload() }
+    @objc func navBack() { mainWindowController?.navBack() }
+    @objc func navForward() { mainWindowController?.navForward() }
+    @objc func toggleZenMode() { mainWindowController?.toggleZenMode() }
+    @objc func toggleZawgyiFix() { mainWindowController?.toggleZawgyiFix() }
+    @objc func toggleTabLayout() { mainWindowController?.toggleTabLayout() }
+    @objc func showTabOverview() { mainWindowController?.showTabOverview() }
 
-    @objc func nextTab() { mainWindowController.nextTab() }
-    @objc func prevTab() { mainWindowController.previousTab() }
-    @objc func selectTab1() { mainWindowController.selectTab1() }
-    @objc func selectTab2() { mainWindowController.selectTab2() }
-    @objc func selectTab3() { mainWindowController.selectTab3() }
-    @objc func selectTab4() { mainWindowController.selectTab4() }
-    @objc func selectTab5() { mainWindowController.selectTab5() }
-    @objc func selectTab6() { mainWindowController.selectTab6() }
-    @objc func selectTab7() { mainWindowController.selectTab7() }
-    @objc func selectTab8() { mainWindowController.selectTab8() }
-    @objc func selectTab9() { mainWindowController.selectTab9() }
+    @objc func nextTab() { mainWindowController?.nextTab() }
+    @objc func prevTab() { mainWindowController?.previousTab() }
+    @objc func selectTab1() { mainWindowController?.selectTab1() }
+    @objc func selectTab2() { mainWindowController?.selectTab2() }
+    @objc func selectTab3() { mainWindowController?.selectTab3() }
+    @objc func selectTab4() { mainWindowController?.selectTab4() }
+    @objc func selectTab5() { mainWindowController?.selectTab5() }
+    @objc func selectTab6() { mainWindowController?.selectTab6() }
+    @objc func selectTab7() { mainWindowController?.selectTab7() }
+    @objc func selectTab8() { mainWindowController?.selectTab8() }
+    @objc func selectTab9() { mainWindowController?.selectTab9() }
 
     @objc func showAbout() {
         let alert = NSAlert()
         alert.messageText = "ထက် ဘရောက်ဇာ (Htet Browser)"
         alert.informativeText = [
-            "Version 2.2.0 (Apple Silicon Native ARM64 Luxury Edition)",
+            "Version 2.3.0 (Apple Silicon Native ARM64 Luxury Edition)",
             "",
             "🇲🇲 မြန်မာပြည်အတွက် သီးသန့် အဆင့်မြင့် Desktop Web Browser",
             "",
             "🌸 Feminine Soft Aesthetic (Sakura Pink & Lavender Mist)",
             "📱 Vertical Sidebar Tabs + Compact Mode (Cmd+Shift+V)",
             "📑 All Tabs Overview Grid (Cmd+Shift+A)",
-            "• Zawgyi-to-Unicode Auto-Converter",
-            "• 111K+ Words Offline Smart Dictionary HUD",
-            "• Htet Privacy Shield (Ad & Tracker Blocker)",
-            "• Full Multi-Category Preferences System",
+            "🔑 Apple & Google Passkey Support (Touch ID / WebAuthn)",
+            "🔐 Password Manager Vault & Auto-fill Support",
+            "🛡️ Camera, Microphone & Location Permissions Management",
+            "🛡️ Htet Privacy Shield (Ad & Tracker Blocker)",
+            "⚙️ 6-Category Comprehensive Preferences Suite",
             "",
             "တီထွင်ဖန်တီးသူ: ထက် (Htet Myat Ekri)",
             "မူပိုင်ခွင့် © ၂၀၂၆။ မူပိုင်ခွင့်များ ရယူထားပြီးဖြစ်သည်။"
@@ -3686,7 +3723,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 """
     with open(os.path.join(SOURCES_DIR, "AppDelegate.swift"), "w") as f:
         f.write(appdel_swift.strip())
-
 
     print("✓ All 10 Swift source files generated for Htet Browser v2.2")
 
