@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ပင်မစာမျက်နှာ — ထက် ဘရောက်ဇာ (Htet Browser)</title>
+  <style>
+    @font-face {
+      font-family: 'Pyidaungsu';
+      src: url('fonts/Pyidaungsu-Regular.ttf') format('truetype');
+      font-weight: 400;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: 'Pyidaungsu';
+      src: url('fonts/Pyidaungsu-Bold.ttf') format('truetype');
+      font-weight: 700;
+      font-display: swap;
+    }
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    body {
+      font-family: 'Pyidaungsu', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at 10% 15%, rgba(255, 182, 193, 0.35), transparent 45%),
+                  radial-gradient(circle at 90% 85%, rgba(230, 215, 255, 0.4), transparent 45%),
+                  radial-gradient(circle at 50% 50%, rgba(255, 240, 245, 0.8), transparent 60%),
+                  #FFF8FA;
+      color: #2D2226;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      padding: 32px 20px 48px;
+      overflow-x: hidden;
+    }
+
+    .start-container {
+      width: 100%;
+      max-width: 860px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 28px;
+    }
+
+    /* Header Logo */
+    .brand-header {
+      text-align: center;
+      margin-top: 10px;
+    }
+    .brand-logo-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      background: rgba(255, 255, 255, 0.85);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(244, 63, 94, 0.2);
+      padding: 8px 22px;
+      border-radius: 9999px;
+      box-shadow: 0 4px 20px rgba(244, 63, 94, 0.12);
+    }
+    .logo-bloom {
+      font-size: 24px;
+      animation: gentleFloat 3s ease-in-out infinite;
+    }
+    @keyframes gentleFloat {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-4px); }
+    }
+    .brand-title {
+      font-size: 20px;
+      font-weight: 700;
+      background: linear-gradient(135deg, #E11D48 0%, #DB2777 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .brand-engine-tag {
+      font-size: 11px;
+      background: rgba(16, 185, 129, 0.12);
+      color: #059669;
+      padding: 2px 8px;
+      border-radius: 12px;
+      font-weight: 600;
+    }
+
+    /* Daily Quote Card */
+    .quote-card {
+      width: 100%;
+      background: rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(16px);
+      border: 1px solid rgba(244, 63, 94, 0.18);
+      border-radius: 20px;
+      padding: 24px 28px;
+      box-shadow: 0 8px 30px rgba(244, 63, 94, 0.08);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      position: relative;
+    }
+    .quote-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .quote-badge {
+      font-size: 12px;
+      font-weight: 600;
+      color: #E11D48;
+      background: rgba(244, 63, 94, 0.1);
+      padding: 4px 12px;
+      border-radius: 9999px;
+    }
+    .quote-btn-refresh {
+      background: transparent;
+      border: none;
+      font-size: 13px;
+      color: #8F5E72;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 8px;
+      border-radius: 8px;
+      transition: all 0.2s;
+    }
+    .quote-btn-refresh:hover {
+      background: rgba(244, 63, 94, 0.1);
+      color: #E11D48;
+    }
+    .quote-text-mm {
+      font-size: 15px;
+      line-height: 1.8;
+      color: #2D2226;
+      font-weight: 500;
+    }
+    .quote-text-en {
+      font-size: 13px;
+      line-height: 1.6;
+      color: #715865;
+      font-style: italic;
+    }
+    .quote-source {
+      font-size: 12px;
+      color: #9D7B8C;
+      text-align: right;
+      font-weight: 600;
+    }
+
+    /* Search Box */
+    .search-section {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+    .search-engines-tabs {
+      display: flex;
+      gap: 6px;
+      background: rgba(255, 255, 255, 0.7);
+      padding: 4px;
+      border-radius: 9999px;
+      border: 1px solid rgba(244, 63, 94, 0.15);
+    }
+    .se-tab {
+      background: transparent;
+      border: none;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 16px;
+      border-radius: 9999px;
+      cursor: pointer;
+      color: #715865;
+      transition: all 0.2s;
+    }
+    .se-tab.active {
+      background: #E11D48;
+      color: #FFFFFF;
+      box-shadow: 0 2px 8px rgba(225, 29, 72, 0.3);
+    }
+    .search-bar-wrap {
+      width: 100%;
+      position: relative;
+    }
+    .search-input {
+      width: 100%;
+      height: 52px;
+      background: #FFFFFF;
+      border: 2px solid rgba(244, 63, 94, 0.25);
+      border-radius: 9999px;
+      padding: 0 60px 0 24px;
+      font-size: 15px;
+      font-family: inherit;
+      color: #2D2226;
+      outline: none;
+      box-shadow: 0 6px 24px rgba(244, 63, 94, 0.08);
+      transition: all 0.25s;
+    }
+    .search-input:focus {
+      border-color: #E11D48;
+      box-shadow: 0 0 20px rgba(244, 63, 94, 0.22);
+    }
+    .search-submit-btn {
+      position: absolute;
+      right: 8px;
+      top: 6px;
+      bottom: 6px;
+      width: 40px;
+      background: linear-gradient(135deg, #F43F5E 0%, #E11D48 100%);
+      border: none;
+      border-radius: 50%;
+      color: #fff;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.2s;
+    }
+    .search-submit-btn:hover {
+      transform: scale(1.06);
+    }
+
+    /* Quick Launch Grid */
+    .quick-tiles-grid {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+      gap: 14px;
+    }
+    .quick-tile {
+      background: rgba(255, 255, 255, 0.85);
+      border: 1px solid rgba(244, 63, 94, 0.15);
+      border-radius: 16px;
+      padding: 14px 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      text-decoration: none;
+      color: #2D2226;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.03);
+      transition: all 0.2s;
+      cursor: pointer;
+    }
+    .quick-tile:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 8px 20px rgba(244, 63, 94, 0.15);
+      border-color: #F43F5E;
+    }
+    .tile-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+      background: rgba(255, 240, 245, 0.8);
+    }
+    .tile-title {
+      font-size: 12px;
+      font-weight: 600;
+      text-align: center;
+    }
+    .tile-tag {
+      font-size: 10px;
+      color: #8F5E72;
+    }
+
+    /* Embedded Dictionary Widget */
+    .dict-section {
+      width: 100%;
+      background: rgba(255, 255, 255, 0.85);
+      border: 1px solid rgba(244, 63, 94, 0.18);
+      border-radius: 18px;
+      padding: 20px 24px;
+      box-shadow: 0 6px 20px rgba(244, 63, 94, 0.06);
+    }
+    .dict-sec-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: #E11D48;
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .dict-input-row {
+      display: flex;
+      gap: 8px;
+    }
+    .dict-page-input {
+      flex: 1;
+      height: 40px;
+      border: 1px solid rgba(244, 63, 94, 0.2);
+      border-radius: 10px;
+      padding: 0 14px;
+      font-size: 13px;
+      outline: none;
+      font-family: inherit;
+    }
+    .dict-page-btn {
+      background: #E11D48;
+      border: none;
+      color: #fff;
+      font-weight: 600;
+      font-size: 12px;
+      padding: 0 18px;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+    .dict-page-result {
+      margin-top: 12px;
+      font-size: 13px;
+      color: #4A3540;
+      line-height: 1.6;
+    }
+
+    /* Footer Info */
+    .start-footer {
+      font-size: 11px;
+      color: #8F5E72;
+      text-align: center;
+      margin-top: 10px;
+    }
+  </style>
+</head>
+<body>
+  <div class="start-container">
+    
+    <!-- Brand Header -->
+    <header class="brand-header">
+      <div class="brand-logo-badge">
+        <span class="logo-bloom">🌸</span>
+        <h1 class="brand-title">ထက် ဘရောက်ဇာ (Htet Browser)</h1>
+        <span class="brand-engine-tag">Chromium 130</span>
+      </div>
+    </header>
+
+    <!-- Daily Bilingual Quote -->
+    <section class="quote-card">
+      <div class="quote-header">
+        <span class="quote-badge">🌸 နေ့စဉ် တွေးခေါ်မှု ဒဿန</span>
+        <button id="btn-quote-reload" class="quote-btn-refresh">🔄 အသစ်ရယူရန်</button>
+      </div>
+      <p id="quote-display-mm" class="quote-text-mm">စစ်မှန်သော တစ်ခုတည်းသော ထောင်တိုက်သည်ကား ကြောက်ရွံ့ခြင်းဖြစ်၍၊ စစ်မှန်သော တစ်ခုတည်းသော လွတ်မြောက်ခြင်းသည်ကား ကြောက်ရွံ့မှုမှ လွတ်မြောက်ခြင်းပင် ဖြစ်သည်။</p>
+      <p id="quote-display-en" class="quote-text-en">The only real prison is fear, and the only real freedom is Freedom from Fear.</p>
+      <div id="quote-display-source" class="quote-source">ဒေါ်အောင်ဆန်းစုကြည် — ဒဿနမှတ်တမ်း</div>
+    </section>
+
+    <!-- Search Section -->
+    <section class="search-section">
+      <div class="search-engines-tabs">
+        <button class="se-tab active" data-engine="google">Google</button>
+        <button class="se-tab" data-engine="duckduckgo">DuckDuckGo</button>
+        <button class="se-tab" data-engine="bing">Bing</button>
+        <button class="se-tab" data-engine="youtube">YouTube</button>
+      </div>
+      <div class="search-bar-wrap">
+        <input type="text" id="start-search-input" class="search-input" placeholder="Google တွင် ရှာဖွေပါ သို့မဟုတ် ဝဘ်လိပ်စာ ရိုက်ထည့်ပါ..." autofocus>
+        <button id="start-search-btn" class="search-submit-btn" title="Search">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="#fff"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+        </button>
+      </div>
+    </section>
+
+    <!-- Quick Launch Tiles -->
+    <section class="quick-tiles-grid">
+      <!-- Google Accounts Sign-In -->
+      <a href="https://accounts.google.com/" class="quick-tile" title="Sign into Google Account">
+        <div class="tile-icon" style="background: rgba(66, 133, 244, 0.15); color: #4285F4;">🔐</div>
+        <span class="tile-title">Google Sign-in</span>
+        <span class="tile-tag">Accounts</span>
+      </a>
+
+      <!-- Google Search -->
+      <a href="https://www.google.com" class="quick-tile">
+        <div class="tile-icon" style="background: rgba(234, 67, 53, 0.15); color: #EA4335;">🔍</div>
+        <span class="tile-title">Google</span>
+        <span class="tile-tag">ရှာဖွေရေး</span>
+      </a>
+
+      <!-- YouTube -->
+      <a href="https://www.youtube.com" class="quick-tile">
+        <div class="tile-icon" style="background: rgba(255, 0, 0, 0.15); color: #FF0000;">▶️</div>
+        <span class="tile-title">YouTube</span>
+        <span class="tile-tag">ဗီဒီယိုများ</span>
+      </a>
+
+      <!-- Wikipedia -->
+      <a href="https://www.wikipedia.org" class="quick-tile">
+        <div class="tile-icon" style="background: rgba(0, 0, 0, 0.08); color: #333;">🌐</div>
+        <span class="tile-title">Wikipedia</span>
+        <span class="tile-tag">စွယ်စုံကျမ်း</span>
+      </a>
+
+      <!-- Facebook -->
+      <a href="https://www.facebook.com" class="quick-tile">
+        <div class="tile-icon" style="background: rgba(24, 119, 242, 0.15); color: #1877F2;">📘</div>
+        <span class="tile-title">Facebook</span>
+        <span class="tile-tag">လူမှုကွန်ရက်</span>
+      </a>
+
+      <!-- Telegram -->
+      <a href="https://web.telegram.org" class="quick-tile">
+        <div class="tile-icon" style="background: rgba(36, 161, 222, 0.15); color: #24A1DE;">✈️</div>
+        <span class="tile-title">Telegram</span>
+        <span class="tile-tag">သတင်းစကား</span>
+      </a>
+
+      <!-- Htet Official -->
+      <a href="https://htetofficial.org" class="quick-tile">
+        <div class="tile-icon" style="background: rgba(244, 63, 94, 0.15); color: #E11D48;">🌸</div>
+        <span class="tile-title">ထက် တရားဝင်</span>
+        <span class="tile-tag">သုတေသန</span>
+      </a>
+
+      <!-- Myanmar Articles -->
+      <a href="articles.html" class="quick-tile">
+        <div class="tile-icon" style="background: rgba(147, 51, 234, 0.15); color: #9333EA;">📚</div>
+        <span class="tile-title">ဆောင်းပါးများ</span>
+        <span class="tile-tag">ဒစ်ဂျစ်တယ်စာကြည့်တိုက်</span>
+      </a>
+    </section>
+
+    <!-- Instant Dictionary Card -->
+    <section class="dict-section">
+      <div class="dict-sec-title">📖 မြန်မာ-အင်္ဂလိပ် အမြန်ရှာ အဘိဓာန်</div>
+      <div class="dict-input-row">
+        <input type="text" id="dict-input" class="dict-page-input" placeholder="အင်္ဂလိပ် သို့မဟုတ် မြန်မာစကားလုံး ရှာဖွေပါ...">
+        <button id="dict-btn" class="dict-page-btn">ရှာရန်</button>
+      </div>
+      <div id="dict-result" class="dict-page-result"></div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="start-footer">
+      <p>Htet Browser v3.0 • Genuine Chromium Engine • Apple Silicon ARM64 Native</p>
+    </footer>
+
+  </div>
+
+  <script>
+    // Quotes Loader
+    let quotesList = [];
+    async function loadQuotes() {
+      try {
+        const res = await fetch('data/quotes.json');
+        if (res.ok) {
+          quotesList = await res.json();
+          displayRandomQuote();
+        }
+      } catch (e) {
+        console.warn('Could not load quotes via fetch:', e);
+      }
+    }
+
+    function displayRandomQuote() {
+      if (!quotesList || quotesList.length === 0) return;
+      const q = quotesList[Math.floor(Math.random() * quotesList.length)];
+      document.getElementById('quote-display-mm').textContent = q.quote_mm || '';
+      document.getElementById('quote-display-en').textContent = q.quote_en || '';
+      document.getElementById('quote-display-source').textContent = (q.source_mm || q.source || '');
+    }
+
+    document.getElementById('btn-quote-reload').addEventListener('click', displayRandomQuote);
+    loadQuotes();
+
+    // Search Engine Tabs
+    let currentEngine = 'google';
+    document.querySelectorAll('.se-tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        document.querySelectorAll('.se-tab').forEach(t => t.classList.remove('active'));
+        tab.classList.add('active');
+        currentEngine = tab.dataset.engine;
+        document.getElementById('start-search-input').placeholder = `${tab.textContent} တွင် ရှာဖွေပါ သို့မဟုတ် ဝဘ်လိပ်စာ ရိုက်ထည့်ပါ...`;
+      });
+    });
+
+    // Perform Search or URL Jump
+    function doSearch() {
+      const val = document.getElementById('start-search-input').value.trim();
+      if (!val) return;
+
+      if (/^https?:\/\//i.test(val)) {
+        window.location.href = val;
+        return;
+      }
+      if (/^([a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}(\/.*)?$/i.test(val)) {
+        window.location.href = 'https://' + val;
+        return;
+      }
+
+      const q = encodeURIComponent(val);
+      switch (currentEngine) {
+        case 'duckduckgo':
+          window.location.href = `https://duckduckgo.com/?q=${q}`;
+          break;
+        case 'bing':
+          window.location.href = `https://www.bing.com/search?q=${q}`;
+          break;
+        case 'youtube':
+          window.location.href = `https://www.youtube.com/results?search_query=${q}`;
+          break;
+        case 'google':
+        default:
+          window.location.href = `https://www.google.com/search?q=${q}`;
+          break;
+      }
+    }
+
+    document.getElementById('start-search-btn').addEventListener('click', doSearch);
+    document.getElementById('start-search-input').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') doSearch();
+    });
+
+    // Quick Dictionary
+    async function doDict() {
+      const q = document.getElementById('dict-input').value.trim().toLowerCase();
+      const resEl = document.getElementById('dict-result');
+      if (!q) return;
+      resEl.textContent = 'ရှာဖွေနေပါသည်...';
+
+      const first = q[0];
+      const isAscii = /^[a-z]$/.test(first);
+      const file = isAscii ? `data/dictionary/${first}.json` : 'data/dictionary/common.json';
+
+      try {
+        const res = await fetch(file);
+        if (res.ok) {
+          const list = await res.json();
+          const match = list.find(item => item.word && item.word.toLowerCase() === q) ||
+                        list.find(item => item.word && item.word.toLowerCase().startsWith(q));
+          if (match) {
+            resEl.innerHTML = `<strong>${match.word}</strong> ${match.pos ? '<em>(' + match.pos + ')</em>' : ''}: ${match.definition || match.meaning || match.trans || ''}`;
+          } else {
+            resEl.textContent = `"${q}" အတွက် အဓိပ္ပာယ်ရှာမတွေ့ပါ`;
+          }
+        }
+      } catch (e) {
+        resEl.textContent = 'အဘိဓာန်ဒေတာ ရယူရာတွင် အခက်အခဲရှိပါသည်';
+      }
+    }
+
+    document.getElementById('dict-btn').addEventListener('click', doDict);
+    document.getElementById('dict-input').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') doDict();
+    });
+  </script>
+</body>
+</html>

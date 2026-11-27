@@ -1,0 +1,1246 @@
+<!DOCTYPE html>
+<html lang="my" data-lang="mm">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+
+  <!-- Critical Anti-FOUC & Anti-Flash Engine & Trusted Types Policy -->
+  <script src="js/theme-init.js?v=2.1"></script>
+  <style>
+    /* Critical zero-latency base paint to completely eliminate theme and language flash */
+    html { color-scheme: light dark; }
+    html[data-theme="amoled"], html[data-theme="amoled"].dark { background-color: #000000 !important; }
+    html[data-theme="amoled"] body, html[data-theme="amoled"].dark body { background-color: #000000 !important; color: #FFFFFF !important; }
+    html[data-theme="amoled"] header.sticky { background-color: rgba(0, 0, 0, 0.95) !important; }
+    html[data-theme="dark"], html.dark { background-color: #121110 !important; }
+    html[data-theme="dark"] body, html.dark body { background-color: #121110 !important; color: #F5EFE6 !important; }
+    html[data-theme="dark"] .bg-cream, html.dark .bg-cream { background-color: #221F1C !important; }
+    html[data-theme="dark"] header.sticky, html.dark header.sticky { background-color: rgba(18, 17, 16, 0.85) !important; }
+    html[data-theme="sepia"] { background-color: #F5EEDB !important; }
+    html[data-theme="sepia"] body, html.sepia body { background-color: #F5EEDB !important; color: #342A1E !important; }
+    html[data-theme="light"] { background-color: #FAF8F5; }
+    html[data-theme="light"] body { background-color: #FAF8F5; color: #252321; }
+
+    /* Red Themes (3) */
+    html[data-theme="red"] { background-color: #FAF5F5 !important; }
+    html[data-theme="red"] body { background-color: #FAF5F5 !important; color: #2A1717 !important; }
+    html[data-theme="red-crimson"] { background-color: #FAF4F5 !important; }
+    html[data-theme="red-crimson"] body { background-color: #FAF4F5 !important; color: #2E1218 !important; }
+    html[data-theme="red-rosewood"] { background-color: #FAF6F3 !important; }
+    html[data-theme="red-rosewood"] body { background-color: #FAF6F3 !important; color: #2C1A14 !important; }
+
+    /* Purple Themes (4) */
+    html[data-theme="purple"] { background-color: #F8F6FD !important; }
+    html[data-theme="purple"] body { background-color: #F8F6FD !important; color: #211B33 !important; }
+    html[data-theme="purple-lavender"] { background-color: #F8F7FD !important; }
+    html[data-theme="purple-lavender"] body { background-color: #F8F7FD !important; color: #1E1830 !important; }
+    html[data-theme="purple-plum"] { background-color: #F9F5FA !important; }
+    html[data-theme="purple-plum"] body { background-color: #F9F5FA !important; color: #28112C !important; }
+    html[data-theme="purple-indigo"] { background-color: #F5F6FC !important; }
+    html[data-theme="purple-indigo"] body { background-color: #F5F6FC !important; color: #131B36 !important; }
+
+    /* Pink Themes (3) */
+    html[data-theme="pink"] { background-color: #FDF6F8 !important; }
+    html[data-theme="pink"] body { background-color: #FDF6F8 !important; color: #2D1A24 !important; }
+    html[data-theme="pink-peach"] { background-color: #FDF7F4 !important; }
+    html[data-theme="pink-peach"] body { background-color: #FDF7F4 !important; color: #2E1C15 !important; }
+    html[data-theme="pink-rose"] { background-color: #FDF5F7 !important; }
+    html[data-theme="pink-rose"] body { background-color: #FDF5F7 !important; color: #2E151E !important; }
+
+    /* Green Themes (2) */
+    html[data-theme="green"] { background-color: #F5FAF6 !important; }
+    html[data-theme="green"] body { background-color: #F5FAF6 !important; color: #12281D !important; }
+    html[data-theme="green-forest"] { background-color: #F4F8F5 !important; }
+    html[data-theme="green-forest"] body { background-color: #F4F8F5 !important; color: #0F241A !important; }
+
+    /* Blue Themes (2) */
+    html[data-theme="blue"] { background-color: #F4F8FD !important; }
+    html[data-theme="blue"] body { background-color: #F4F8FD !important; color: #102138 !important; }
+    html[data-theme="blue-sapphire"] { background-color: #F3F7FC !important; }
+    html[data-theme="blue-sapphire"] body { background-color: #F3F7FC !important; color: #0B1E36 !important; }
+
+    /* Zero-Latency Sidebar & Element Cloaking: Prevent drawer, overlays, modals and menus from flashing during navigation */
+    #mobile-menu-drawer {
+      visibility: hidden !important;
+      transform: translateX(-100%) !important;
+      -webkit-transform: translateX(-100%) !important;
+      pointer-events: none !important;
+    }
+    #mobile-menu-drawer.is-open {
+      visibility: visible !important;
+      transform: translateX(0) !important;
+      -webkit-transform: translateX(0) !important;
+      pointer-events: auto !important;
+      transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.28s !important;
+      -webkit-transition: -webkit-transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.28s !important;
+    }
+    #mobile-menu-overlay {
+      display: none !important;
+      opacity: 0 !important;
+      pointer-events: none !important;
+    }
+    #mobile-menu-overlay.is-open {
+      display: block !important;
+      opacity: 1 !important;
+      pointer-events: auto !important;
+      transition: opacity 0.25s ease !important;
+    }
+    [hidden],
+    #lang-dropdown-menu:not(.is-open),
+    #journal-reader-modal:not(.is-open),
+    #reading-list-badge.hidden,
+    #article-download-dropdown.hidden,
+    #article-scroll-flyout.hidden,
+    .category-drawer:not(.open) {
+      display: none !important;
+    }
+    #lang-dropdown-menu.is-open {
+      display: block !important;
+      opacity: 1 !important;
+      visibility: visible !important;
+      pointer-events: auto !important;
+      z-index: 9999 !important;
+    }
+
+    /* Instant language transition cloaking */
+    html.i18n-cloaked { }</style>
+
+  <title data-mm="ဆက်သွယ်ရန် — ထက် (Htet Official)" data-en="Contact & Connect — Htet Official">ဆက်သွယ်ရန် — ထက် (Htet Official)</title>
+  <!-- SEO, Open Graph (Facebook/Telegram) & Structured Data -->
+  <meta name="description" content="သုတေသန ပူးပေါင်းဆောင်ရွက်မှု၊ မီဒီယာအင်တာဗျူးနှင့် လူမှုရေးလှုပ်ရှားမှုများအတွက် ထက်မြတ်ဧကရီထံ Telegram (@htetmmofficial), Facebook နှင့် Email တို့မှ တိုက်ရိုက်ဆက်သွယ်ရန်။">
+  <meta name="keywords" content="Contact Htet, htetmmofficial, Women Nation Contact, IdeaHub Myanmar Contact">
+  <meta name="author" content="Htet Myat Ekri (ထက်မြတ်ဧကရီ)">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://htetofficial.github.io/contact.html">
+
+  <!-- Open Graph (Facebook, Telegram, LinkedIn) -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Htet Official (ထက်)">
+  <meta property="og:title" content="ဆက်သွယ်ရန် | Htet Official — Contact &amp; Solidarity Channels">
+  <meta property="og:description" content="သုတေသန ပူးပေါင်းဆောင်ရွက်မှု၊ မီဒီယာအင်တာဗျူးနှင့် လူမှုရေးလှုပ်ရှားမှုများအတွက် ထက်မြတ်ဧကရီထံ Telegram (@htetmmofficial), Facebook နှင့် Email တို့မှ တိုက်ရိုက်ဆက်သွယ်ရန်။">
+  <meta property="og:url" content="https://htetofficial.github.io/contact.html">
+  <meta property="og:image" content="https://htetofficial.github.io/assets/images/phoenix-from-ashes-cover.jpg">
+  <meta property="og:image:secure_url" content="https://htetofficial.github.io/assets/images/phoenix-from-ashes-cover.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="675">
+  <meta property="og:image:alt" content="Contact Htet Official">
+  <meta property="telegram:channel" content="@htetmmofficial">
+  <meta property="og:locale" content="my_MM">
+  <meta property="og:locale:alternate" content="en_US">
+  <meta property="og:locale:alternate" content="zh_CN">
+  <meta property="og:locale:alternate" content="th_TH">
+  <meta property="og:locale:alternate" content="ja_JP">
+
+  <!-- Twitter / X Card -->
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="ဆက်သွယ်ရန် | Htet Official — Contact &amp; Solidarity Channels">
+  <meta name="twitter:description" content="သုတေသန ပူးပေါင်းဆောင်ရွက်မှု၊ မီဒီယာအင်တာဗျူးနှင့် လူမှုရေးလှုပ်ရှားမှုများအတွက် ထက်မြတ်ဧကရီထံ Telegram (@htetmmofficial), Facebook နှင့် Email တို့မှ တိုက်ရိုက်ဆက်သွယ်ရန်။">
+  <meta name="twitter:image" content="https://htetofficial.github.io/assets/images/phoenix-from-ashes-cover.jpg">
+  <meta name="twitter:image:alt" content="Contact Htet Official">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "ContactPage",
+      "@id": "https://htetofficial.github.io/contact.html#contactpage",
+      "url": "https://htetofficial.github.io/contact.html",
+      "name": "Contact Htet Official",
+      "description": "Direct channels for research collaborations, media inquiries, and solidarity initiatives.",
+      "mainEntity": {
+        "@type": "Person",
+        "name": "Htet Myat Ekri",
+        "email": ["mailto:htethtet2025ideahub@gmail.com", "mailto:htetmyatekri@icloud.com"],
+        "sameAs": [
+          "https://orcid.org/0009-0004-7908-2949",
+          "https://t.me/htetmmofficial",
+          "https://t.me/womennationwomenkingdom",
+          "https://t.me/ideahubmyanmar",
+          "https://t.me/ideahublibrary",
+          "https://facebook.com/htetmyatekri",
+          "https://htetofficial.wordpress.com",
+          "https://htetofficialmm.blogspot.com"
+        ]
+      }
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Home",
+          "item": "https://htetofficial.github.io/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Contact",
+          "item": "https://htetofficial.github.io/contact.html"
+        }
+      ]
+    }
+  ]
+}
+  </script>
+  <!-- /SEO -->
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="assets/favicon-16x16.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
+  <link rel="mask-icon" href="assets/seal-stamp.svg" color="#B83A2D">
+  <script>
+    if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+      var _ml = document.createElement('link');
+      _ml.rel = 'manifest';
+      _ml.href = 'manifest.webmanifest';
+      document.head.appendChild(_ml);
+    }
+  </script>
+  <noscript><link rel="manifest" href="manifest.webmanifest"></noscript>
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="ထက် (Htet)">
+  <meta name="application-name" content="ထက် (Htet)">
+  <meta name="msapplication-TileColor" content="#B83A2D">
+  <meta name="msapplication-TileImage" content="assets/mstile-150x150.png">
+  <meta name="msapplication-config" content="browserconfig.xml">
+  <meta name="theme-color" content="#FAF8F5">
+  <meta name="google-site-verification" content="googleb4199b7805a59fbf" />
+
+  <!-- Google Fonts Preconnect & High-Performance Asynchronous Loading -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400;1,600&family=Plus+Jakarta+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&display=swap"">
+  <noscript>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400;1,600&family=Plus+Jakarta+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&display=swap">
+  </noscript>
+
+  <!-- Local Downloaded Bootstrap 5.3 & Bootstrap Icons (Non-blocking) -->
+  <link rel="stylesheet" href="css/bootstrap.min.css">
+  <link rel="stylesheet" href="css/bootstrap-icons\.min\.css">
+
+  <!-- Local Downloaded Remix Icon v4.5.0 -->
+  <link rel="stylesheet" href="css/remixicon.css">
+  <!-- Local Downloaded AOS CSS (Non-blocking) -->
+  <link rel="stylesheet" href="css/aos\.css">
+
+  <!-- Tailwind CSS Configuration Defined Before Deferred Script -->
+  <script>
+    window.tailwind = {
+      config: {
+        darkMode: ['class', '[data-theme="dark"]'],
+        theme: {
+          extend: {
+            screens: {
+              'xs': '400px'
+            },
+            colors: {
+              ivory: 'var(--bg-ivory)',
+              cream: 'var(--bg-cream)',
+              card: 'var(--bg-card)',
+              taupe: 'var(--border-taupe)',
+              charcoal: 'var(--text-charcoal)',
+              muted: 'var(--text-muted)',
+              faint: 'var(--text-faint)',
+              vermilion: {
+                DEFAULT: 'var(--accent-vermilion)',
+                light: '#E25B52',
+                dark: '#8A2B1D',
+                soft: 'var(--accent-vermilion-soft)'
+              }
+            },
+            fontFamily: {
+              serif: ['Cormorant Garamond', 'Pyidaungsu', 'Georgia', 'serif'],
+              sans: ['Pyidaungsu', 'Plus Jakarta Sans', 'system-ui', 'sans-serif'],
+              burmese: ['Pyidaungsu', 'sans-serif']
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <script src="js/tailwind.min.js"></script>
+  <link rel="stylesheet" href="css/custom.css">
+  <script src="js/theme.js"></script>
+  <!-- Telegram WebApp SDK & Mini App Controller -->
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="js/telegram-webapp.js"></script>
+</head>
+<body class="bg-ivory text-charcoal min-h-screen flex flex-col font-sans">
+
+
+
+  <!-- Top Announcement Bar / Solidarity Note -->
+  <div class="bg-cream border-b border-hairline py-2 px-4 text-center text-xs text-muted flex items-center justify-center space-x-2 font-sans-ui">
+    <span class="inline-block w-2 h-2 rounded-full bg-vermilion animate-pulse"></span>
+    <i class="ri-shield-star-line text-vermilion text-sm"></i>
+    <span data-mm="ကျား၊ မ တရားမျှတမှု၊ လူမှုတန်းတူညီမျှရေးနှင့် လွတ်လပ်မှုအတွက် ရပ်တည်ချက်" data-en="Standing for gender justice, social equality, and collective liberation." data-zh="坚守性别正义、社会平等与集体解放的学术与实践立场。" data-th="ยืนหยัดเพื่อความยุติธรรมทางเพศ ความเท่าเทียมทางสังคม และการปลดปล่อยร่วมกัน" data-ja="ジェンダー正義、社会の平等、そして連帯による解放を希求する学術的実践。">ကျား၊ မ တရားမျှတမှု၊ လူမှုတန်းတူညီမျှရေးနှင့် လွတ်လပ်မှုအတွက် ရပ်တည်ချက်</span>
+  </div>
+
+  <!-- Main Navigation Header -->
+    <!-- Master Minimalist Header -->
+  <header class="sticky top-0 z-40 bg-ivory/85 dark:bg-[#121110]/85 backdrop-blur-md border-b border-hairline transition-colors duration-300 w-full max-w-full overflow-x-clip left-0 right-0">
+    <div class="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-4 xl:px-6 2xl:px-8 h-16 flex items-center justify-between gap-1.5 sm:gap-3 w-full">
+      
+      <!-- Minimalist Brand Identity (Calibrated for 360px - 1920px+) -->
+      <a href="index.html" class="flex items-center space-x-2 sm:space-x-2.5 group shrink-0" aria-label="Htet — Home">
+        <div class="nav-brand-glass-icon w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center shrink-0" title="ထက် (Htet)">
+          <img src="assets/favicon.svg" alt="ထက်" class="w-full h-full object-contain">
+        </div>
+        <div class="flex flex-col">
+          <span class="font-serif-editorial text-lg sm:text-xl font-bold tracking-tight text-charcoal group-hover:text-vermilion transition-colors leading-none">HTET</span>
+          <span class="nav-brand-subtitle text-[9px] tracking-wider text-muted uppercase font-sans-ui mt-0.5 leading-none hidden xs:inline sm:inline truncate max-w-[130px]" data-mm="စာရေးဆရာမ • သုတေသီ" data-en="WRITER • RESEARCHER" data-zh="作家 • 政治哲学研究者" data-th="นักเขียน • นักวิจัยปรัชญา" data-ja="作家・政治哲学研究者">စာရေးဆရာမ • သုတေသီ</span>
+        </div>
+      </a>
+
+      <!-- Floating Minimalist Navigation Capsule (Desktop & Laptop Viewports) -->
+      <div class="hidden lg:flex flex-1 justify-center items-center min-w-0 px-1 sm:px-2">
+        <nav class="flex items-center p-1 rounded-full border border-hairline/80 bg-cream/70 dark:bg-stone-900/60 nav-capsule font-sans-ui text-xs 2xl:text-[13px] shadow-xs shrink-0">
+          <a href="index.html" class="nav-link-pill px-2.5 2xl:px-3 py-1 2xl:py-1.5 rounded-full text-charcoal/80 dark:text-[#D1C9BE] hover:text-vermilion hover:bg-cream/80 dark:hover:bg-stone-800/80 font-medium transition-all" data-mm="ပင်မ" data-en="Home" data-zh="首页" data-th="หน้าแรก" data-ja="ホーム">ပင်မ</a>
+          <a href="articles.html" class="nav-link-pill px-2.5 2xl:px-3 py-1 2xl:py-1.5 rounded-full text-charcoal/80 dark:text-[#D1C9BE] hover:text-vermilion hover:bg-cream/80 dark:hover:bg-stone-800/80 font-medium transition-all" data-mm="ဆောင်းပါးများ" data-en="Articles" data-zh="学术文章" data-th="บทความ" data-ja="論考・論文">ဆောင်းပါးများ</a>
+          <a href="publications.html" class="nav-link-pill px-2.5 2xl:px-3 py-1 2xl:py-1.5 rounded-full text-charcoal/80 dark:text-[#D1C9BE] hover:text-vermilion hover:bg-cream/80 dark:hover:bg-stone-800/80 font-medium transition-all" data-mm="ထုတ်ဝေမှုများ" data-en="Publications" data-zh="出版专著" data-th="ผลงานตีพิมพ์" data-ja="出版物・著作">ထုတ်ဝေမှုများ</a>
+          <a href="journal.html" class="nav-link-pill px-2.5 2xl:px-3 py-1 2xl:py-1.5 rounded-full text-charcoal/80 dark:text-[#D1C9BE] hover:text-vermilion hover:bg-cream/80 dark:hover:bg-stone-800/80 font-medium transition-all" data-mm="မှတ်စုနှင့် ပို့စ်များ" data-en="Posts" data-zh="随笔日志" data-th="บันทึกและข้อคิด" data-ja="ジャーナル・日誌">မှတ်စုနှင့် ပို့စ်များ</a>
+          <a href="glossary.html" class="nav-link-pill px-2.5 2xl:px-3 py-1 2xl:py-1.5 rounded-full text-charcoal/80 dark:text-[#D1C9BE] hover:text-vermilion hover:bg-cream/80 dark:hover:bg-stone-800/80 font-medium transition-all" data-mm="ဝေါဟာရအဘိဓာန်" data-en="Glossary" data-zh="术语辞典" data-th="พจนานุกรมศัพท์" data-ja="用語辞典">ဝေါဟာရအဘိဓာန်</a>
+          <a href="about.html" class="nav-link-pill px-2.5 2xl:px-3 py-1 2xl:py-1.5 rounded-full text-charcoal/80 dark:text-[#D1C9BE] hover:text-vermilion hover:bg-cream/80 dark:hover:bg-stone-800/80 font-medium transition-all" data-mm="စာရေးသူအကြောင်း" data-en="About" data-zh="关于作者" data-th="เกี่ยวกับผู้เขียน" data-ja="著者について">စာရေးသူအကြောင်း</a>
+          <a href="contact.html" class="nav-link-pill px-2.5 2xl:px-3.5 py-1 2xl:py-1.5 rounded-full active bg-vermilion text-white font-medium shadow-xs" data-mm="ဆက်သွယ်ရန်" data-en="Contact" data-zh="联系交流" data-th="ติดต่อเรา" data-ja="お問い合わせ">ဆက်သွယ်ရန်</a>
+        </nav>
+      </div>
+
+      <!-- Action Utilities Capsule (Adaptive for Phone, Tablet & Desktop) -->
+      <div class="flex items-center space-x-1.5 sm:space-x-2 shrink-0">
+        <!-- Spotlight Search Trigger (Cmd+K) -->
+        <button id="spotlight-search-trigger" class="nav-util-btn w-8 h-8 rounded-full border border-hairline/80 bg-cream/60 dark:bg-stone-900/50 text-charcoal hover:text-vermilion hover:border-vermilion/50 transition-all flex items-center justify-center shadow-xs" title="Global Search (⌘K)" aria-label="Search">
+          <i class="ri-search-2-line text-sm"></i>
+        </button>
+
+        <!-- Bookmarks Reading List Trigger with Live Badge -->
+        <button id="reading-list-trigger" class="nav-util-btn w-8 h-8 rounded-full border border-hairline/80 bg-cream/60 dark:bg-stone-900/50 text-charcoal hover:text-vermilion hover:border-vermilion/50 transition-all flex items-center justify-center shadow-xs relative" title="Saved Reading List" aria-label="Reading List">
+          <i class="ri-bookmark-3-line text-sm"></i>
+          <span id="reading-list-badge" class="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-vermilion text-white text-[9px] font-bold flex items-center justify-center hidden">0</span>
+        </button>
+
+        <!-- Reading Theme Segmented Controller (Tablet & Desktop Visible) -->
+        <div class="hidden lg:flex items-center p-0.5 rounded-full border border-hairline/80 bg-cream/60 dark:bg-stone-900/50 shadow-xs theme-segmented-glass">
+          <div class="theme-quick-buttons hidden 2xl:flex items-center">
+            <button data-set-theme="light" data-theme-btn="light" title="Light / စာရွက်ဖြူ" class="w-7 h-7 rounded-full flex items-center justify-center text-xs transition-all cursor-pointer active:scale-90">
+              <i class="ri-sun-cloudy-line text-xs"></i>
+            </button>
+            <button data-set-theme="sepia" data-theme-btn="sepia" title="Sepia / စာအုပ်ညို" class="w-7 h-7 rounded-full flex items-center justify-center text-xs transition-all cursor-pointer active:scale-90">
+              <i class="ri-book-open-line text-xs"></i>
+            </button>
+            <button data-set-theme="dark" data-theme-btn="dark" title="Dark / မှောင်ရိပ်" class="w-7 h-7 rounded-full flex items-center justify-center text-xs transition-all cursor-pointer active:scale-90">
+              <i class="ri-moon-clear-line text-xs"></i>
+            </button>
+            <button data-set-theme="amoled" data-theme-btn="amoled" title="AMOLED / အနက်စစ်" class="w-7 h-7 rounded-full flex items-center justify-center text-xs transition-all cursor-pointer active:scale-90">
+              <i class="ri-contrast-drop-2-line text-xs"></i>
+            </button>
+            <span class="w-px h-3.5 bg-hairline/60 mx-0.5"></span>
+          </div>
+          <button data-set-theme="palette" title="စာဖတ်ရောင်စဉ် စတူဒီယို (18 Themes Studio)" class="w-7 h-7 rounded-full flex items-center justify-center text-xs text-charcoal hover:text-vermilion hover:bg-vermilion/10 transition-all cursor-pointer btn-palette-glow active:scale-90 relative" aria-label="Open Theme Palette Studio">
+            <i class="ri-palette-line text-xs"></i>
+            <span class="absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full theme-active-dot ring-1 ring-white/60"></span>
+          </button>
+        </div>
+
+        <!-- International Multi-Language Selector (5 Languages: MM, EN, ZH, TH, JA) -->
+        <div class="relative lang-switcher-container">
+          <button id="lang-dropdown-btn" class="nav-lang-btn flex items-center space-x-1 sm:space-x-1.5 px-2 sm:px-2.5 py-1 rounded-full border border-hairline/80 bg-cream/60 dark:bg-stone-900/50 hover:border-vermilion/50 text-charcoal text-xs font-semibold shadow-xs transition-all cursor-pointer active:scale-95" aria-label="Select Language" aria-haspopup="true" aria-expanded="false" title="ဘာသာစကား ရွေးချယ်ရန် (Choose Language)">
+            <span id="current-lang-flag" class="text-sm">🇲🇲</span>
+            <span id="current-lang-label" class="font-mono text-xs font-bold">MM</span>
+            <i class="ri-arrow-down-s-line text-[11px] opacity-60 lang-chevron transition-transform duration-200"></i>
+          </button>
+          <div id="lang-dropdown-menu" class="absolute right-0 mt-2 w-52 py-2 rounded-2xl shadow-2xl z-50 hidden transition-all font-sans-ui text-xs border border-hairline lang-dropdown-glass" role="menu" aria-orientation="vertical">
+            <div class="px-3 py-1 mb-1 border-b border-hairline/60 flex items-center justify-between text-[10px] text-muted font-mono uppercase tracking-wider">
+              <span data-mm="ဘာသာစကား ရွေးရန်" data-en="Select Language" data-zh="选择语言" data-th="เลือกภาษา" data-ja="言語を選択">ဘာသာစကား ရွေးရန်</span>
+              <span class="text-vermilion font-bold">5 LANGS</span>
+            </div>
+            <button data-switch-lang="mm" class="w-full text-left px-3 py-2 hover:bg-vermilion/10 dark:hover:bg-white/10 flex items-center justify-between transition-all rounded-xl mx-auto my-0.5 group/item cursor-pointer" role="menuitem">
+              <span class="flex items-center space-x-2.5">
+                <span class="w-6 h-6 rounded-full flex items-center justify-center text-sm shadow-2xs border border-hairline/60 bg-card">🇲🇲</span>
+                <span class="font-semibold text-charcoal">မြန်မာ</span>
+              </span>
+              <div class="flex items-center space-x-1.5">
+                <span class="text-[10px] font-mono opacity-50">MM</span>
+                <i class="ri-check-line text-xs text-vermilion opacity-0 lang-check-mm"></i>
+              </div>
+            </button>
+            <button data-switch-lang="en" class="w-full text-left px-3 py-2 hover:bg-vermilion/10 dark:hover:bg-white/10 flex items-center justify-between transition-all rounded-xl mx-auto my-0.5 group/item cursor-pointer" role="menuitem">
+              <span class="flex items-center space-x-2.5">
+                <span class="w-6 h-6 rounded-full flex items-center justify-center text-sm shadow-2xs border border-hairline/60 bg-card">🇬🇧</span>
+                <span class="font-semibold text-charcoal">English</span>
+              </span>
+              <div class="flex items-center space-x-1.5">
+                <span class="text-[10px] font-mono opacity-50">EN</span>
+                <i class="ri-check-line text-xs text-vermilion opacity-0 lang-check-en"></i>
+              </div>
+            </button>
+            <button data-switch-lang="zh" class="w-full text-left px-3 py-2 hover:bg-vermilion/10 dark:hover:bg-white/10 flex items-center justify-between transition-all rounded-xl mx-auto my-0.5 group/item cursor-pointer" role="menuitem">
+              <span class="flex items-center space-x-2.5">
+                <span class="w-6 h-6 rounded-full flex items-center justify-center text-sm shadow-2xs border border-hairline/60 bg-card">🇨🇳</span>
+                <span class="font-semibold text-charcoal">中文</span>
+              </span>
+              <div class="flex items-center space-x-1.5">
+                <span class="text-[10px] font-mono opacity-50">ZH</span>
+                <i class="ri-check-line text-xs text-vermilion opacity-0 lang-check-zh"></i>
+              </div>
+            </button>
+            <button data-switch-lang="th" class="w-full text-left px-3 py-2 hover:bg-vermilion/10 dark:hover:bg-white/10 flex items-center justify-between transition-all rounded-xl mx-auto my-0.5 group/item cursor-pointer" role="menuitem">
+              <span class="flex items-center space-x-2.5">
+                <span class="w-6 h-6 rounded-full flex items-center justify-center text-sm shadow-2xs border border-hairline/60 bg-card">🇹🇭</span>
+                <span class="font-semibold text-charcoal">ภาษาไทย</span>
+              </span>
+              <div class="flex items-center space-x-1.5">
+                <span class="text-[10px] font-mono opacity-50">TH</span>
+                <i class="ri-check-line text-xs text-vermilion opacity-0 lang-check-th"></i>
+              </div>
+            </button>
+            <button data-switch-lang="ja" class="w-full text-left px-3 py-2 hover:bg-vermilion/10 dark:hover:bg-white/10 flex items-center justify-between transition-all rounded-xl mx-auto my-0.5 group/item cursor-pointer" role="menuitem">
+              <span class="flex items-center space-x-2.5">
+                <span class="w-6 h-6 rounded-full flex items-center justify-center text-sm shadow-2xs border border-hairline/60 bg-card">🇯🇵</span>
+                <span class="font-semibold text-charcoal">日本語</span>
+              </span>
+              <div class="flex items-center space-x-1.5">
+                <span class="text-[10px] font-mono opacity-50">JA</span>
+                <i class="ri-check-line text-xs text-vermilion opacity-0 lang-check-ja"></i>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        <!-- Direct Telegram Channel Quick Link (Large Desktop Viewports) -->
+        <a href="https://t.me/htetmmofficial" target="_blank" rel="noopener noreferrer" class="hidden 2xl:flex nav-util-btn w-8 h-8 rounded-full border border-hairline/80 bg-cream/60 dark:bg-stone-900/50 text-[#2AABEE] hover:bg-[#2AABEE] hover:text-white hover:border-[#2AABEE] transition-all items-center justify-center shadow-xs" title="Official Telegram Channel (@htetmmofficial)" aria-label="Telegram Channel">
+          <i class="ri-telegram-fill text-sm"></i>
+        </a>
+
+        <!-- Mobile & Tablet Hamburger Toggle -->
+        <button id="mobile-menu-toggle" class="lg:hidden nav-util-btn w-8 h-8 rounded-full border border-hairline/80 bg-cream/60 dark:bg-stone-900/50 flex items-center justify-center text-charcoal hover:text-vermilion focus:outline-none transition-colors" aria-label="Open Navigation">
+          <i class="ri-menu-3-line text-base"></i>
+        </button>
+
+      </div>
+    </div>
+  </header>
+
+  <!-- Mobile Menu Overlay Backdrop -->
+  <div id="mobile-menu-overlay" style="display: none;" class="fixed inset-0 bg-charcoal/40 dark:bg-black/60 backdrop-blur-sm z-40 hidden opacity-0 transition-opacity duration-300"></div>
+
+  <!-- Mobile Drawer Sidebar (Calibrated for 360px - 820px) -->
+  <div id="mobile-menu-drawer" style="visibility: hidden; transform: translateX(-100%); -webkit-transform: translateX(-100%); pointer-events: none;" class="fixed top-0 left-0 bottom-0 w-80 sm:w-88 max-w-[88vw] bg-ivory dark:bg-[#141312] z-50 border-r border-hairline p-4 sm:p-5 flex flex-col justify-between shadow-2xl overflow-y-auto overscroll-contain">
+    <div>
+      <!-- Drawer Header: Deluxe Scholar Profile -->
+      <div class="flex items-center justify-between pb-4 border-b border-hairline">
+        <a href="index.html" class="flex items-center space-x-3 group">
+          <div class="relative shrink-0">
+            <div class="nav-brand-glass-icon w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 shadow-sm border border-hairline/80 group-hover:scale-105 transition-transform" title="ထက် (Htet)">
+              <img src="assets/favicon.svg" alt="ထက်" class="w-6 h-6 object-contain">
+            </div>
+            <!-- Live Scholar Status Dot -->
+            <span class="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-500 ring-2 ring-card shadow-xs" title="Open Scholar Hub • အွန်လိုင်း"></span>
+          </div>
+          <div class="flex flex-col">
+            <div class="flex items-center space-x-1.5">
+              <span class="font-serif-editorial text-xl font-bold tracking-tight text-charcoal leading-none">HTET</span>
+              <span class="text-[9px] px-1.5 py-0.5 rounded-full bg-vermilion/10 text-vermilion font-mono font-bold tracking-wide">HUB</span>
+            </div>
+            <span class="text-[10px] tracking-wider text-muted uppercase font-sans-ui mt-1" data-mm="စာရေးဆရာမ • သုတေသီ" data-en="WRITER • RESEARCHER" data-zh="作家 • 政治哲学研究者" data-th="นักเขียน • นักวิจัยปรัชญา" data-ja="作家・政治哲学研究者">စာရေးဆရာမ • သုတေသီ</span>
+          </div>
+        </a>
+        <button id="mobile-menu-close" class="w-8 h-8 rounded-full border border-hairline/80 bg-cream/50 dark:bg-stone-900/50 flex items-center justify-center text-muted hover:text-charcoal hover:border-charcoal/30 active:scale-90 transition-all cursor-pointer" aria-label="Close Navigation">
+          <i class="ri-close-line text-lg"></i>
+        </button>
+      </div>
+
+      <!-- Mobile Navigation Links: Deluxe Glass Items -->
+      <nav class="flex flex-col space-y-1 py-3 font-sans-ui text-sm">
+        <a href="index.html" class="drawer-nav-item flex items-center justify-between px-3 py-2 rounded-2xl font-medium transition-all text-charcoal/80 dark:text-[#D1C9BE] hover:text-vermilion hover:bg-cream/70 dark:hover:bg-stone-800/60 group">
+          <span class="flex items-center space-x-2.5 min-w-0">
+            <span class="w-7 h-7 rounded-lg bg-cream dark:bg-stone-800/80 border border-hairline/70 flex items-center justify-center text-muted group-hover:text-vermilion group-hover:bg-vermilion/10 transition-colors shrink-0">
+              <i class="ri-home-5-line text-sm"></i>
+            </span>
+            <span class="whitespace-nowrap text-[13px]" data-mm="ပင်မ" data-en="Home" data-zh="首页" data-th="หน้าแรก" data-ja="ホーム">ပင်မ</span>
+          </span>
+          <i class="ri-arrow-right-s-line text-sm text-muted/50 group-hover:text-vermilion group-hover:translate-x-0.5 transition-all"></i>
+        </a>
+
+        <a href="articles.html" class="drawer-nav-item flex items-center justify-between px-3 py-2 rounded-2xl font-medium transition-all text-charcoal/80 dark:text-[#D1C9BE] hover:text-vermilion hover:bg-cream/70 dark:hover:bg-stone-800/60 group">
+          <span class="flex items-center space-x-2.5 min-w-0">
+            <span class="w-7 h-7 rounded-lg bg-cream dark:bg-stone-800/80 border border-hairline/70 flex items-center justify-center text-muted group-hover:text-vermilion group-hover:bg-vermilion/10 transition-colors shrink-0">
+              <i class="ri-article-line text-sm"></i>
+            </span>
+            <span class="whitespace-nowrap text-[13px]" data-mm="ဆောင်းပါးများ" data-en="Articles" data-zh="学术文章" data-th="บทความ" data-ja="论考・论文">ဆောင်းပါးများ</span>
+          </span>
+          <span class="text-[10px] px-2 py-0.5 rounded-full bg-cream dark:bg-stone-800 text-muted font-mono font-bold shrink-0">25</span>
+        </a>
+
+        <a href="publications.html" class="drawer-nav-item flex items-center justify-between px-3 py-2 rounded-2xl font-medium transition-all text-charcoal/80 dark:text-[#D1C9BE] hover:text-vermilion hover:bg-cream/70 dark:hover:bg-stone-800/60 group">
+          <span class="flex items-center space-x-2.5 min-w-0">
+            <span class="w-7 h-7 rounded-lg bg-cream dark:bg-stone-800/80 border border-hairline/70 flex items-center justify-center text-muted group-hover:text-vermilion group-hover:bg-vermilion/10 transition-colors shrink-0">
+              <i class="ri-book-2-line text-sm"></i>
+            </span>
+            <span class="whitespace-nowrap text-[13px]" data-mm="ထုတ်ဝေမှုများ" data-en="Publications" data-zh="出版专著" data-th="ผลงานตีพิมพ์" data-ja="出版物・著作">ထုတ်ဝေမှုများ</span>
+          </span>
+          <span class="text-[10px] px-2 py-0.5 rounded-full bg-cream dark:bg-stone-800 text-muted font-mono font-bold shrink-0">4</span>
+        </a>
+
+        <a href="journal.html" class="drawer-nav-item flex items-center justify-between px-3 py-2 rounded-2xl font-medium transition-all text-charcoal/80 dark:text-[#D1C9BE] hover:text-vermilion hover:bg-cream/70 dark:hover:bg-stone-800/60 group">
+          <span class="flex items-center space-x-2.5 min-w-0">
+            <span class="w-7 h-7 rounded-lg bg-cream dark:bg-stone-800/80 border border-hairline/70 flex items-center justify-center text-muted group-hover:text-vermilion group-hover:bg-vermilion/10 transition-colors shrink-0">
+              <i class="ri-booklet-line text-sm"></i>
+            </span>
+            <span class="whitespace-nowrap text-[13px]" data-mm="မှတ်စုနှင့် ပို့စ်များ" data-en="Journal & Posts" data-zh="随笔日志" data-th="บันทึกและข้อคิด" data-ja="ジャーナル・日誌">မှတ်စုနှင့် ပို့စ်များ</span>
+          </span>
+          <span class="text-[10px] px-2 py-0.5 rounded-full bg-cream dark:bg-stone-800 text-muted font-mono font-bold shrink-0">71</span>
+        </a>
+
+        <a href="glossary.html" class="drawer-nav-item flex items-center justify-between px-3 py-2 rounded-2xl font-medium transition-all text-charcoal/80 dark:text-[#D1C9BE] hover:text-vermilion hover:bg-cream/70 dark:hover:bg-stone-800/60 group">
+          <span class="flex items-center space-x-2.5 min-w-0">
+            <span class="w-7 h-7 rounded-lg bg-cream dark:bg-stone-800/80 border border-hairline/70 flex items-center justify-center text-muted group-hover:text-vermilion group-hover:bg-vermilion/10 transition-colors shrink-0">
+              <i class="ri-book-read-line text-sm"></i>
+            </span>
+            <span class="whitespace-nowrap text-[13px]" data-mm="ဝေါဟာရအဘိဓာန်" data-en="Glossary" data-zh="术语辞典" data-th="พจนานุกรมศัพท์" data-ja="用語辞典">ဝေါဟာရအဘိဓာန်</span>
+          </span>
+          <span class="text-[10px] px-2 py-0.5 rounded-full bg-cream dark:bg-stone-800 text-muted font-mono font-bold shrink-0">115</span>
+        </a>
+
+        <a href="dictionary.html" class="drawer-nav-item flex items-center justify-between px-3 py-2.5 rounded-2xl font-medium transition-all text-charcoal/80 dark:text-[#D1C9BE] hover:text-vermilion hover:bg-cream/70 dark:hover:bg-stone-800/60 group">
+          <span class="flex items-center space-x-2.5 min-w-0">
+            <span class="w-7 h-7 rounded-lg bg-cream dark:bg-stone-800/80 border border-hairline/70 flex items-center justify-center text-muted group-hover:text-vermilion group-hover:bg-vermilion/10 transition-colors shrink-0">
+              <i class="ri-book-2-line text-sm"></i>
+            </span>
+            <span class="whitespace-nowrap text-[13px]" data-mm="အဘိဓာန်" data-en="Dictionary" data-zh="英语词典" data-th="พจนานุกรม" data-ja="英緬辞典">အဘိဓာန်</span>
+          </span>
+          <span class="text-[10px] px-2 py-0.5 rounded-full bg-cream dark:bg-stone-800 text-muted font-mono font-bold shrink-0">111K+</span>
+        </a>
+
+        <a href="translate.html" class="drawer-nav-item flex items-center justify-between px-3 py-2.5 rounded-2xl font-medium transition-all text-charcoal/80 dark:text-[#D1C9BE] hover:text-vermilion hover:bg-cream/70 dark:hover:bg-stone-800/60 group">
+          <span class="flex items-center space-x-2.5 min-w-0">
+            <span class="w-7 h-7 rounded-lg bg-cream dark:bg-stone-800/80 border border-hairline/70 flex items-center justify-center text-muted group-hover:text-vermilion group-hover:bg-vermilion/10 transition-colors shrink-0">
+              <i class="ri-translate-2 text-sm"></i>
+            </span>
+            <span class="whitespace-nowrap text-[13px]" data-mm="ဘာသာပြန်စတူဒီယို" data-en="Translate">ဘာသာပြန်စတူဒီယို</span>
+          </span>
+          <span class="text-[10px] px-2 py-0.5 rounded-full bg-cream dark:bg-stone-800 text-muted font-mono font-bold shrink-0">Neural</span>
+        </a>
+
+        <a href="about.html" class="drawer-nav-item flex items-center justify-between px-3 py-2 rounded-2xl font-medium transition-all text-charcoal/80 dark:text-[#D1C9BE] hover:text-vermilion hover:bg-cream/70 dark:hover:bg-stone-800/60 group">
+          <span class="flex items-center space-x-2.5 min-w-0">
+            <span class="w-7 h-7 rounded-lg bg-cream dark:bg-stone-800/80 border border-hairline/70 flex items-center justify-center text-muted group-hover:text-vermilion group-hover:bg-vermilion/10 transition-colors shrink-0">
+              <i class="ri-user-star-line text-sm"></i>
+            </span>
+            <span class="whitespace-nowrap text-[13px]" data-mm="စာရေးသူအကြောင်း" data-en="About" data-zh="关于作者" data-th="เกี่ยวกับผู้เขียน" data-ja="著者について">စာရေးသူအကြောင်း</span>
+          </span>
+          <i class="ri-arrow-right-s-line text-sm text-muted/50 group-hover:text-vermilion group-hover:translate-x-0.5 transition-all"></i>
+        </a>
+
+        <a href="technology.html" class="drawer-nav-item flex items-center justify-between px-3 py-2 rounded-2xl font-medium transition-all text-charcoal/80 dark:text-[#D1C9BE] hover:text-vermilion hover:bg-cream/70 dark:hover:bg-stone-800/60 group">
+          <span class="flex items-center space-x-2.5 min-w-0">
+            <span class="w-7 h-7 rounded-lg bg-cream dark:bg-stone-800/80 border border-hairline/70 flex items-center justify-center text-muted group-hover:text-vermilion group-hover:bg-vermilion/10 transition-colors shrink-0">
+              <i class="ri-cpu-line text-sm"></i>
+            </span>
+            <span class="whitespace-nowrap text-[13px]" data-mm="နည်းပညာနှင့် ဖန်တီးသူများ" data-en="Technology Stack" data-zh="技术架构与作者" data-th="เทคโนโลยีและผู้สร้าง" data-ja="技術構成と開発者">နည်းပညာနှင့် ဖန်တီးသူများ</span>
+          </span>
+          <i class="ri-arrow-right-s-line text-sm text-muted/50 group-hover:text-vermilion group-hover:translate-x-0.5 transition-all"></i>
+        </a>
+
+        <a href="contact.html" class="drawer-nav-item active flex items-center justify-between px-3 py-2 rounded-2xl font-semibold transition-all text-vermilion bg-vermilion/10 dark:bg-vermilion/20 border border-vermilion/30 shadow-2xs group">
+          <span class="flex items-center space-x-2.5 min-w-0">
+            <span class="w-7 h-7 rounded-lg bg-vermilion text-white flex items-center justify-center shadow-xs shrink-0">
+              <i class="ri-mail-send-line text-sm"></i>
+            </span>
+            <span class="whitespace-nowrap text-[13px]" data-mm="ဆက်သွယ်ရန်" data-en="Contact" data-zh="联系交流" data-th="ติดต่อเรา" data-ja="お問い合わせ">ဆက်သွယ်ရန်</span>
+          </span>
+          <i class="ri-arrow-right-s-line text-sm text-vermilion group-hover:translate-x-0.5 transition-all"></i>
+        </a>
+      </nav>
+    </div>
+
+    <!-- Mobile Drawer Footer Options -->
+    <div class="pt-3.5 border-t border-hairline space-y-2.5 font-sans-ui">
+      <!-- Device-Adaptive Font Size Scaler Control -->
+      <div class="flex items-center justify-between text-xs text-muted">
+        <span class="flex items-center space-x-1.5 font-medium text-charcoal">
+          <i class="ri-font-size-2 text-sm text-vermilion"></i>
+          <span data-mm="ဖောင့်အရွယ်အစား" data-en="Font Size" data-zh="字体大小" data-th="ขนาดตัวอักษร" data-ja="フォントサイズ">ဖောင့်အရွယ်အစား</span>
+        </span>
+        <div class="flex items-center p-0.5 rounded-full border border-hairline bg-cream/80 dark:bg-stone-900/80 shadow-inner text-xs">
+          <button data-font-action="decrease" title="Smaller Font (ဖောင့်သေး)" class="px-2.5 py-1 rounded-full text-xs font-medium hover:text-vermilion active:scale-95 transition-all cursor-pointer">A-</button>
+          <button data-font-action="reset" title="Standard Font (ဖောင့်ပုံမှန်)" class="px-2.5 py-1 rounded-full text-xs font-semibold hover:text-vermilion active:scale-95 transition-all cursor-pointer">A</button>
+          <button data-font-action="increase" title="Larger Font (ဖောင့်ကြီး)" class="px-2.5 py-1 rounded-full text-xs font-medium hover:text-vermilion active:scale-95 transition-all cursor-pointer">A+</button>
+        </div>
+      </div>
+
+      <!-- Multi-Language Switcher Section (Wrap-Free Compact Layout) -->
+      <div class="flex flex-col space-y-1.5 text-xs">
+        <div class="flex items-center justify-between">
+          <span class="flex items-center space-x-1.5 font-medium text-charcoal shrink-0">
+            <i class="ri-translate-2 text-sm text-vermilion"></i>
+            <span data-mm="ဘာသာစကား" data-en="Language" data-zh="语言" data-th="ภาษา" data-ja="言語">ဘာသာစကား</span>
+          </span>
+          <button id="drawer-lang-modal-btn" class="shrink-0 text-[11px] text-vermilion hover:underline font-semibold flex items-center space-x-0.5 cursor-pointer active:scale-95" title="Open Full Sheet">
+            <span data-mm="၅ မျိုးစုံ" data-en="5 Langs" data-zh="全部5种" data-th="ทั้ง 5 ภาษา" data-ja="全5言語">၅ မျိုးစုံ</span>
+            <i class="ri-arrow-right-s-line text-xs"></i>
+          </button>
+        </div>
+        <div class="grid grid-cols-5 gap-1.5 p-1 rounded-2xl border border-hairline bg-cream/60 dark:bg-stone-900/60 shadow-inner">
+          <button data-switch-lang="mm" class="lang-toggle-btn py-1.5 px-1 text-center rounded-xl text-xs font-medium transition-all flex flex-col items-center justify-center space-y-0.5 cursor-pointer active:scale-95" data-target-lang="mm" title="မြန်မာဘာသာ">
+            <span class="text-sm">🇲🇲</span>
+            <span class="text-[10px] font-mono leading-none">MM</span>
+          </button>
+          <button data-switch-lang="en" class="lang-toggle-btn py-1.5 px-1 text-center rounded-xl text-xs font-medium transition-all flex flex-col items-center justify-center space-y-0.5 cursor-pointer active:scale-95" data-target-lang="en" title="English">
+            <span class="text-sm">🇬🇧</span>
+            <span class="text-[10px] font-mono leading-none">EN</span>
+          </button>
+          <button data-switch-lang="zh" class="lang-toggle-btn py-1.5 px-1 text-center rounded-xl text-xs font-medium transition-all flex flex-col items-center justify-center space-y-0.5 cursor-pointer active:scale-95" data-target-lang="zh" title="简体中文">
+            <span class="text-sm">🇨🇳</span>
+            <span class="text-[10px] font-mono leading-none">ZH</span>
+          </button>
+          <button data-switch-lang="th" class="lang-toggle-btn py-1.5 px-1 text-center rounded-xl text-xs font-medium transition-all flex flex-col items-center justify-center space-y-0.5 cursor-pointer active:scale-95" data-target-lang="th" title="ภาษาไทย">
+            <span class="text-sm">🇹🇭</span>
+            <span class="text-[10px] font-mono leading-none">TH</span>
+          </button>
+          <button data-switch-lang="ja" class="lang-toggle-btn py-1.5 px-1 text-center rounded-xl text-xs font-medium transition-all flex flex-col items-center justify-center space-y-0.5 cursor-pointer active:scale-95" data-target-lang="ja" title="日本語">
+            <span class="text-sm">🇯🇵</span>
+            <span class="text-[10px] font-mono leading-none">JA</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Reading Theme Switcher Section (Spacious 4-Grid + Studio Button) -->
+      <div class="flex flex-col space-y-1.5 text-xs">
+        <div class="flex items-center justify-between">
+          <span class="flex items-center space-x-1.5 font-medium text-charcoal shrink-0">
+            <i class="ri-palette-line text-sm text-vermilion"></i>
+            <span data-mm="စာဖတ်ရောင်စဉ်" data-en="Reading Themes" data-zh="阅读主题" data-th="ธีมการอ่าน" data-ja="読書テーマ">စာဖတ်ရောင်စဉ်</span>
+          </span>
+        </div>
+        <!-- 4 Primary Quick Themes -->
+        <div class="grid grid-cols-4 gap-1 p-1 rounded-2xl border border-hairline bg-cream/60 dark:bg-stone-900/60 shadow-inner">
+          <button data-set-theme="light" data-theme-btn="light" title="Light / စာရွက်ဖြူ" class="py-1.5 rounded-xl flex flex-col items-center justify-center gap-0.5 text-xs transition-all cursor-pointer active:scale-95 hover:bg-card">
+            <i class="ri-sun-cloudy-line text-sm"></i>
+            <span class="text-[9px] font-mono font-medium">LIGHT</span>
+          </button>
+          <button data-set-theme="sepia" data-theme-btn="sepia" title="Sepia / စာအုပ်ညို" class="py-1.5 rounded-xl flex flex-col items-center justify-center gap-0.5 text-xs transition-all cursor-pointer active:scale-95 hover:bg-card">
+            <i class="ri-book-open-line text-sm"></i>
+            <span class="text-[9px] font-mono font-medium">SEPIA</span>
+          </button>
+          <button data-set-theme="dark" data-theme-btn="dark" title="Dark / မှောင်ရိပ်" class="py-1.5 rounded-xl flex flex-col items-center justify-center gap-0.5 text-xs transition-all cursor-pointer active:scale-95 hover:bg-card">
+            <i class="ri-moon-clear-line text-sm"></i>
+            <span class="text-[9px] font-mono font-medium">DARK</span>
+          </button>
+          <button data-set-theme="amoled" data-theme-btn="amoled" title="AMOLED / အနက်စစ်" class="py-1.5 rounded-xl flex flex-col items-center justify-center gap-0.5 text-xs transition-all cursor-pointer active:scale-95 hover:bg-card">
+            <i class="ri-contrast-drop-2-line text-sm"></i>
+            <span class="text-[9px] font-mono font-medium">OLED</span>
+          </button>
+        </div>
+        <!-- Full 18 Themes Studio Button -->
+        <button data-set-theme="palette" class="w-full py-2 px-3 rounded-xl border border-hairline/80 bg-cream/70 dark:bg-stone-900/60 hover:border-vermilion/50 hover:text-vermilion text-charcoal transition-all flex items-center justify-between text-xs font-medium cursor-pointer shadow-2xs group active:scale-98">
+          <span class="flex items-center space-x-2">
+            <i class="ri-palette-fill text-sm text-vermilion group-hover:scale-110 transition-transform"></i>
+            <span data-mm="စာဖတ်ရောင်စဉ် စတူဒီယို (18 Themes)" data-en="Theme Studio (18 Themes)" data-zh="18种主题调色盘" data-th="18 ธีม" data-ja="18テーマ">စာဖတ်ရောင်စဉ် စတူဒီယို (18 Themes)</span>
+          </span>
+          <span class="w-2 h-2 rounded-full theme-active-dot ring-1 ring-white/60"></span>
+        </button>
+      </div>
+
+      <!-- Join Telegram Channel Link -->
+      <a href="https://t.me/htetmmofficial" target="_blank" rel="noopener noreferrer" class="w-full py-2 px-3 rounded-xl border border-sky-300/40 dark:border-sky-900/40 bg-sky-50/50 dark:bg-sky-950/20 text-xs flex items-center justify-between text-[#24A1DE] hover:bg-sky-100/50 transition-colors group">
+        <span class="flex items-center space-x-2">
+          <i class="ri-telegram-fill text-base group-hover:scale-110 transition-transform"></i>
+          <span class="whitespace-nowrap" data-mm="Telegram ချန်နယ်" data-en="Telegram Channel" data-zh="Telegram 频道" data-th="ช่อง Telegram" data-ja="Telegramチャンネル">Telegram ချန်နယ်</span>
+        </span>
+        <span class="text-[10px] font-mono opacity-70">@htetmmofficial ↗</span>
+      </a>
+
+      <!-- PWA Native Install Button -->
+      <div>
+        <button data-pwa-install class="w-full py-2 px-3 rounded-xl border border-hairline/80 bg-cream/70 dark:bg-stone-900/60 hover:border-vermilion/50 text-charcoal hover:text-vermilion transition-all flex items-center justify-between text-xs font-medium cursor-pointer shadow-2xs group active:scale-98">
+          <span class="flex items-center space-x-2">
+            <i class="ri-download-cloud-2-line text-base text-vermilion group-hover:scale-110 transition-transform"></i>
+            <span class="whitespace-nowrap" data-mm="အက်ပ်သွင်းယူရန် (Install PWA)" data-en="Install App (PWA)">အက်ပ်သွင်းယူရန် (Install PWA)</span>
+          </span>
+          <span class="text-[9px] px-1.5 py-0.5 rounded-md bg-vermilion/15 text-vermilion font-mono font-bold">PWA</span>
+        </button>
+      </div>
+
+      <!-- Android App APK Release -->
+      <div>
+        <a href="downloads/htet-official.apk" download="htet-official.apk" target="_blank" rel="noopener noreferrer" class="w-full py-2 px-3 rounded-xl border border-emerald-500/30 bg-emerald-50/50 dark:bg-emerald-950/20 hover:border-emerald-500/60 text-emerald-800 dark:text-emerald-300 transition-all flex items-center justify-between text-xs font-medium shadow-2xs group">
+          <span class="flex items-center space-x-2">
+            <i class="ri-android-line text-base text-emerald-600 dark:text-emerald-400 group-hover:scale-110 transition-transform"></i>
+            <span class="whitespace-nowrap" data-mm="Android App (v1.2.0 APK)" data-en="Android App (v1.2.0 APK)">Android App (v1.2.0 APK)</span>
+          </span>
+          <span class="text-[9px] px-1.5 py-0.5 rounded-md bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 font-mono font-bold">APK</span>
+        </a>
+      </div>
+    </div>
+  </div><main class="flex-grow">
+    
+    <!-- Header Section -->
+    <section class="max-w-6xl mx-auto px-3.5 sm:px-6 lg:px-8 pt-12 md:pt-16 pb-12" data-aos="fade-up">
+      <div class="border-b border-hairline pb-8">
+        <div class="flex items-center space-x-2 text-xs font-sans-ui uppercase tracking-wider text-faint mb-2">
+          <span class="hanko-stamp px-1.5 py-0.2 text-[10px]">ချိတ်ဆက်မှု</span>
+          <span data-mm="စာရေးဆရာမနှင့် တိုက်ရိုက် ဆက်သွယ်ရန်" data-en="DIRECT CHANNELS & SOLIDARITY">စာရေးဆရာမနှင့် တိုက်ရိုက် ဆက်သွယ်ရန်</span>
+        </div>
+        <h1 class="font-serif-editorial text-4xl sm:text-5xl font-normal text-charcoal" data-mm="စာလွှာပေးပို့ ဆက်သွယ်ခြင်း" data-en="Get in Touch & Solidarity Inquiries">
+          စာလွှာပေးပို့ ဆက်သွယ်ခြင်း
+        </h1>
+        <p class="text-sm text-muted font-sans-ui mt-2 max-w-xl" data-mm="သုတေသန ပူးပေါင်းဆောင်ရွက်မှု၊ ဆောင်းပါးရေးသားဖိတ်ခေါ်မှု၊ ဟောပြောပွဲများနှင့် လူမှုတက်ကြွလှုပ်ရှားမှု ကွန်ရက်များအတွက် ဆက်သွယ်နိုင်ပါသည်။" data-en="For academic collaborations, writing commissions, speaking engagements, and grassroots solidarity networks.">
+          သုတေသန ပူးပေါင်းဆောင်ရွက်မှု၊ ဆောင်းပါးရေးသားဖိတ်ခေါ်မှု၊ ဟောပြောပွဲများနှင့် လူမှုတက်ကြွလှုပ်ရှားမှု ကွန်ရက်များအတွက် ဆက်သွယ်နိုင်ပါသည်။
+        </p>
+      </div>
+    </section>
+
+    <!-- Contact Cards & Channels with Rich Online Icons -->
+    <section class="max-w-6xl mx-auto px-3.5 sm:px-6 lg:px-8 pb-16">
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        
+        <!-- Telegram Personal Direct Card -->
+        <div class="p-5 sm:p-6 rounded-2xl sm:rounded-3xl border border-taupe-light bg-card card-hover-lift transition-all flex flex-col justify-between group shadow-sm" data-aos="fade-up" data-aos-delay="50">
+          <div>
+            <div class="flex items-center justify-between mb-4">
+              <span class="w-12 h-12 rounded-2xl bg-[#2AABEE]/15 text-[#2AABEE] flex items-center justify-center text-2xl shadow-inner">
+                <i class="ri-telegram-fill"></i>
+              </span>
+              <span class="px-2.5 py-1 rounded-full text-[11px] font-sans-ui bg-green-100 dark:bg-green-950 text-green-800 dark:text-green-300 font-medium flex items-center space-x-1" data-mm="တိုက်ရိုက်အမြန်" data-en="Fastest Direct">
+                <i class="ri-flashlight-line"></i>
+                <span>တိုက်ရိုက်အမြန်</span>
+              </span>
+            </div>
+            <h3 class="font-serif-editorial text-2xl font-semibold text-charcoal mb-1">
+              Telegram (တိုက်ရိုက်)
+            </h3>
+            <p class="text-xs text-muted font-sans-ui mb-3 leading-relaxed" data-mm="Telegram မှတစ်ဆင့် စာရေးသူထံ တိုက်ရိုက် အမြန်ဆုံး စာပေးပို့ ဆက်သွယ်ရန်" data-en="Send instant direct messages on personal Telegram.">
+              Telegram မှတစ်ဆင့် စာရေးသူထံ တိုက်ရိုက် အမြန်ဆုံး စာပေးပို့ ဆက်သွယ်ရန်
+            </p>
+            <div class="p-3 rounded-xl bg-cream font-mono text-xs text-charcoal mb-4 flex items-center justify-between border border-hairline">
+              <span>@htetmmofficial</span>
+              <button onclick="navigator.clipboard.writeText('https://t.me/htetmmofficial'); HtetUI.showToast('Telegram Link Copied!');" class="text-muted hover:text-vermilion p-1" title="Copy Link">
+                <i class="ri-file-copy-line text-sm"></i>
+              </button>
+            </div>
+          </div>
+          <a href="https://t.me/htetmmofficial" target="_blank" rel="noopener noreferrer" class="w-full py-3 px-4 rounded-xl bg-[#2AABEE] text-white hover:bg-[#229ED9] transition-colors text-center text-xs font-semibold font-sans-ui flex items-center justify-center space-x-1.5 shadow-sm">
+            <i class="ri-send-plane-fill"></i>
+            <span data-mm="Telegram ဖွင့်ရန် ↗" data-en="Open Telegram ↗">Telegram ဖွင့်ရန် ↗</span>
+          </a>
+        </div>
+
+        <!-- Telegram Channel: Women Nation -->
+        <div class="p-5 sm:p-6 rounded-2xl sm:rounded-3xl border border-taupe-light bg-card card-hover-lift transition-all flex flex-col justify-between group shadow-sm" data-aos="fade-up" data-aos-delay="100">
+          <div>
+            <div class="flex items-center justify-between mb-4">
+              <div class="w-12 h-12 rounded-2xl overflow-hidden border border-purple-300 dark:border-purple-800 shadow-sm p-0.5 bg-white dark:bg-stone-900 shrink-0">
+                <img src="assets/images/women-nation-logo.jpg" alt="Women Nation Logo" class="w-full h-full object-contain rounded-xl">
+              </div>
+              <span class="px-2.5 py-1 rounded-full text-[11px] font-sans-ui bg-purple-50 dark:bg-purple-900/40 text-purple-700 dark:text-purple-300 font-medium">
+                Telegram Channel
+              </span>
+            </div>
+            <h3 class="font-serif-editorial text-2xl font-semibold text-charcoal mb-1">
+              Women Nation / Kingdom
+            </h3>
+            <p class="text-xs text-muted font-sans-ui mb-3 leading-relaxed" data-mm="အမျိုးသမီးနှင့် LGBTQ+ အခွင့်အရေး၊ ဖီမင်နစ်ဇင် အတွေးအမြင်များ မျှဝေရာ ချန်နယ်" data-en="Feminism, LGBTQ+ liberation and women's rights broadcast channel.">
+              အမျိုးသမီးနှင့် LGBTQ+ အခွင့်အရေး၊ ဖီမင်နစ်ဇင် အတွေးအမြင်များ မျှဝေရာ ချန်နယ်
+            </p>
+            <div class="p-3 rounded-xl bg-cream font-mono text-xs text-charcoal mb-4 flex items-center justify-between border border-hairline">
+              <span>@womennationwomenkingdom</span>
+              <button onclick="navigator.clipboard.writeText('https://t.me/womennationwomenkingdom'); HtetUI.showToast('Channel Link Copied!');" class="text-muted hover:text-vermilion p-1" title="Copy Link">
+                <i class="ri-file-copy-line text-sm"></i>
+              </button>
+            </div>
+          </div>
+          <a href="https://t.me/womennationwomenkingdom" target="_blank" rel="noopener noreferrer" class="w-full py-3 px-4 rounded-xl bg-purple-600 text-white hover:bg-purple-700 transition-colors text-center text-xs font-semibold font-sans-ui flex items-center justify-center space-x-1.5 shadow-sm">
+            <i class="ri-broadcast-line"></i>
+            <span data-mm="ချန်နယ်သို့ သွားရန် ↗" data-en="Join Channel ↗">ချန်နယ်သို့ သွားရန် ↗</span>
+          </a>
+        </div>
+
+        <!-- Telegram Channel: Idea Hub Myanmar -->
+        <div class="p-5 sm:p-6 rounded-2xl sm:rounded-3xl border border-taupe-light bg-card card-hover-lift transition-all flex flex-col justify-between group shadow-sm" data-aos="fade-up" data-aos-delay="150">
+          <div>
+            <div class="flex items-center justify-between mb-4">
+              <div class="w-14 h-14 rounded-2xl overflow-hidden border border-purple-300 dark:border-purple-800 shadow-sm p-1 bg-white dark:bg-stone-900 shrink-0">
+                <img src="assets/images/ideahub-logo.jpg" alt="IdeaHub Myanmar Logo" class="w-full h-full object-contain rounded-xl">
+              </div>
+              <div class="flex flex-col items-end gap-1">
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-sans-ui bg-purple-50 dark:bg-purple-900/40 text-purple-700 dark:text-purple-300 font-medium">
+                  Est. 2024
+                </span>
+                <span class="text-[10px] text-faint font-sans-ui">Original Hand-Drawn Logo</span>
+              </div>
+            </div>
+            <h3 class="font-serif-editorial text-2xl font-semibold text-charcoal mb-1">
+              IdeaHub Myanmar
+            </h3>
+            <p class="text-[11px] font-serif italic text-purple-700 dark:text-purple-300 mb-2">
+              "Every Generation Must Rethink the World."
+            </p>
+            <p class="text-xs text-muted font-sans-ui mb-3 leading-relaxed" data-mm="၂၀၂၄ တွင် ထက်မြတ်ဧကရီ ကိုယ်တိုင် စတင်တည်ထောင်ခဲ့သော အသိပညာဗေဒ၊ ဝေဖန်ပိုင်းခြားတွေးခေါ်မှုနှင့် လူငယ်အတွေးအမြင် ပလက်ဖောင်း။" data-en="Founded in 2024 by Htet: an independent platform for critical thinking, philosophy, and epistemological inquiry.">
+              ၂၀၂၄ တွင် ထက်မြတ်ဧကရီ ကိုယ်တိုင် စတင်တည်ထောင်ခဲ့သော အသိပညာဗေဒ၊ ဝေဖန်ပိုင်းခြားတွေးခေါ်မှုနှင့် လူငယ်အတွေးအမြင် ပလက်ဖောင်း။
+            </p>
+            <div class="p-3 rounded-xl bg-cream font-mono text-xs text-charcoal mb-4 flex items-center justify-between border border-hairline">
+              <span>@ideahubmyanmar</span>
+              <button onclick="navigator.clipboard.writeText('https://t.me/ideahubmyanmar'); HtetUI.showToast('Idea Hub Link Copied!');" class="text-muted hover:text-vermilion p-1" title="Copy Link">
+                <i class="ri-file-copy-line text-sm"></i>
+              </button>
+            </div>
+          </div>
+          <a href="https://t.me/ideahubmyanmar" target="_blank" rel="noopener noreferrer" class="w-full py-3 px-4 rounded-xl bg-purple-700 text-white hover:bg-purple-800 transition-colors text-center text-xs font-semibold font-sans-ui flex items-center justify-center space-x-1.5 shadow-sm">
+            <i class="ri-telegram-fill"></i>
+            <span data-mm="IdeaHub ချန်နယ်သို့ သွားရန် ↗" data-en="Join IdeaHub Myanmar ↗">IdeaHub ချန်နယ်သို့ သွားရန် ↗</span>
+          </a>
+        </div>
+
+        <!-- Telegram Group: IdeaHub Digital Library -->
+        <div class="p-5 sm:p-6 rounded-2xl sm:rounded-3xl border border-taupe-light bg-card card-hover-lift transition-all flex flex-col justify-between group shadow-sm" data-aos="fade-up" data-aos-delay="170">
+          <div>
+            <div class="flex items-center justify-between mb-4">
+              <div class="w-14 h-14 rounded-2xl overflow-hidden border border-amber-300 dark:border-amber-800 shadow-sm p-1 bg-white dark:bg-stone-900 shrink-0">
+                <img src="assets/images/ideahub-library-logo.jpg" alt="IdeaHub Library Logo" class="w-full h-full object-contain rounded-xl">
+              </div>
+              <div class="flex flex-col items-end gap-1">
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-sans-ui bg-amber-50 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 font-medium">
+                  ၁,၅၂၂+ ဖိုင်များ
+                </span>
+                <span class="text-[10px] text-faint font-sans-ui">Open Digital Library</span>
+              </div>
+            </div>
+            <h3 class="font-serif-editorial text-2xl font-semibold text-charcoal mb-1">
+              IdeaHub Library
+            </h3>
+            <p class="text-[11px] font-serif italic text-amber-700 dark:text-amber-300 mb-2">
+              Free Books, Academic Papers & PDF Archive
+            </p>
+            <p class="text-xs text-muted font-sans-ui mb-3 leading-relaxed" data-mm="စာအုပ်ဖိုင်ပေါင်း ၁၅၂၂ ခုကျော်ကို History, Economics, LGBTQIA+ & Feminism, Political Science, Geography အစရှိသည့် ကဏ္ဍစုံအလိုက် စနစ်တကျ စုစည်းထားသော တရားဝင် Telegram Library အဖွဲ့။" data-en="Over 1,522+ categorized book PDFs and scholarly files across History, Economics, LGBTQIA+ & Feminism, Political Science, and Geography.">
+              စာအုပ်ဖိုင်ပေါင်း ၁၅၂၂ ခုကျော်ကို History, Economics, LGBTQIA+ & Feminism, Political Science, Geography အစရှိသည့် ကဏ္ဍစုံအလိုက် စနစ်တကျ စုစည်းထားသော တရားဝင် Telegram Library အဖွဲ့။
+            </p>
+            <div class="p-3 rounded-xl bg-cream font-mono text-xs text-charcoal mb-4 flex items-center justify-between border border-hairline">
+              <span>@ideahublibrary</span>
+              <button onclick="navigator.clipboard.writeText('https://t.me/ideahublibrary'); HtetUI.showToast('IdeaHub Library Link Copied!');" class="text-muted hover:text-vermilion p-1" title="Copy Link">
+                <i class="ri-file-copy-line text-sm"></i>
+              </button>
+            </div>
+          </div>
+          <a href="https://t.me/ideahublibrary" target="_blank" rel="noopener noreferrer" class="w-full py-3 px-4 rounded-xl bg-amber-600 hover:bg-amber-700 text-white transition-colors text-center text-xs font-semibold font-sans-ui flex items-center justify-center space-x-1.5 shadow-sm">
+            <i class="ri-book-read-fill"></i>
+            <span data-mm="IdeaHub Library သို့ သွားရောက်ဖတ်ရှုရန် ↗" data-en="Open IdeaHub Library ↗">IdeaHub Library သို့ သွားရောက်ဖတ်ရှုရန် ↗</span>
+          </a>
+        </div>
+
+        <!-- Organization Card: For The Future Myanmar -->
+        <div class="p-5 sm:p-6 rounded-2xl sm:rounded-3xl border border-taupe-light bg-card card-hover-lift transition-all flex flex-col justify-between group shadow-sm" data-aos="fade-up" data-aos-delay="180">
+          <div>
+            <div class="flex items-center justify-between mb-4">
+              <div class="w-14 h-14 rounded-2xl overflow-hidden border border-blue-300 dark:border-blue-800 shadow-sm p-1 bg-white dark:bg-stone-900 shrink-0">
+                <img src="assets/images/for-the-future-myanmar-logo.jpg" alt="For The Future Myanmar Logo" class="w-full h-full object-contain rounded-xl">
+              </div>
+              <div class="flex flex-col items-end gap-1">
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-sans-ui bg-blue-50 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 font-medium">
+                  Youth Org
+                </span>
+                <span class="text-[10px] text-faint font-sans-ui">Volunteer Role</span>
+              </div>
+            </div>
+            <h3 class="font-serif-editorial text-2xl font-semibold text-charcoal mb-1">
+              For The Future Myanmar
+            </h3>
+            <p class="text-[11px] font-serif italic text-blue-700 dark:text-blue-300 mb-2">
+              Youth Empowerment & Educational Movement
+            </p>
+            <p class="text-xs text-muted font-sans-ui mb-3 leading-relaxed" data-mm="လူငယ်ထု စွမ်းဆောင်ရည်မြှင့်တင်ရေး၊ လူ့အခွင့်အရေးနှင့် ပညာပေး စာပေများ ရေးသားဖြန့်ဝေလျက်ရှိသော တက်ကြွသည့် လူငယ်အဖွဲ့အစည်း (ထက်မြတ်ဧကရီမှ Content Writing & Operations Volunteer အဖြစ် ပါဝင်ဆောင်ရွက်လျက်ရှိသည်)။" data-en="A dynamic youth empowerment organization dedicated to human rights, youth capacity building, and education (Htet serves as a Content Writing & Operations Volunteer).">
+              လူငယ်ထု စွမ်းဆောင်ရည်မြှင့်တင်ရေး၊ လူ့အခွင့်အရေးနှင့် ပညာပေး စာပေများ ရေးသားဖြန့်ဝေလျက်ရှိသော တက်ကြွသည့် လူငယ်အဖွဲ့အစည်း (ထက်မြတ်ဧကရီမှ Content Writing & Operations Volunteer အဖြစ် ပါဝင်ဆောင်ရွက်လျက်ရှိသည်)။
+            </p>
+            <!-- 4 Social Links Grid -->
+            <div class="grid grid-cols-2 gap-2 mb-4 text-xs font-sans-ui">
+              <a href="https://t.me/For_The_Future_Myanmar" target="_blank" rel="noopener noreferrer" class="p-2 rounded-xl bg-cream hover:bg-taupe-light text-charcoal flex items-center space-x-1.5 border border-hairline transition-colors">
+                <i class="ri-telegram-fill text-[#2AABEE]"></i>
+                <span class="truncate">Telegram</span>
+              </a>
+              <a href="https://www.facebook.com/profile.php?id=100083357270189&mibextid=ZbWKwL" target="_blank" rel="noopener noreferrer" class="p-2 rounded-xl bg-cream hover:bg-taupe-light text-charcoal flex items-center space-x-1.5 border border-hairline transition-colors">
+                <i class="ri-facebook-circle-fill text-[#1877F2]"></i>
+                <span class="truncate">Facebook</span>
+              </a>
+              <a href="https://instagram.com/for_the_future_myanmar?igshid=MzRlODBiNWFlZA==" target="_blank" rel="noopener noreferrer" class="p-2 rounded-xl bg-cream hover:bg-taupe-light text-charcoal flex items-center space-x-1.5 border border-hairline transition-colors">
+                <i class="ri-instagram-fill text-[#E1306C]"></i>
+                <span class="truncate">Instagram</span>
+              </a>
+              <a href="https://youtube.com/@ForTheFuture-Myanmar?si=-GWdPLIeW1AHlW" target="_blank" rel="noopener noreferrer" class="p-2 rounded-xl bg-cream hover:bg-taupe-light text-charcoal flex items-center space-x-1.5 border border-hairline transition-colors">
+                <i class="ri-youtube-fill text-[#FF0000]"></i>
+                <span class="truncate">YouTube</span>
+              </a>
+            </div>
+          </div>
+          <a href="https://t.me/For_The_Future_Myanmar" target="_blank" rel="noopener noreferrer" class="w-full py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white transition-colors text-center text-xs font-semibold font-sans-ui flex items-center justify-center space-x-1.5 shadow-sm">
+            <i class="ri-team-fill"></i>
+            <span data-mm="For The Future Myanmar ချန်နယ်သို့ ↗" data-en="Open For The Future Myanmar ↗">For The Future Myanmar ချန်နယ်သို့ ↗</span>
+          </a>
+        </div>
+
+        <!-- Facebook Card -->
+        <div class="p-5 sm:p-6 rounded-2xl sm:rounded-3xl border border-taupe-light bg-card card-hover-lift transition-all flex flex-col justify-between group shadow-sm" data-aos="fade-up" data-aos-delay="200">
+          <div>
+            <div class="flex items-center justify-between mb-4">
+              <span class="w-12 h-12 rounded-2xl bg-[#1877F2]/15 text-[#1877F2] flex items-center justify-center text-2xl shadow-inner">
+                <i class="ri-facebook-circle-fill"></i>
+              </span>
+              <span class="px-2.5 py-1 rounded-full text-[11px] font-sans-ui bg-cream text-charcoal flex items-center space-x-1" data-mm="နေ့စဉ် အတွေးအမြင်" data-en="Daily Thoughts">
+                <i class="ri-message-3-line"></i>
+                <span>နေ့စဉ် အတွေးအမြင်</span>
+              </span>
+            </div>
+            <h3 class="font-serif-editorial text-2xl font-semibold text-charcoal mb-1">
+              Facebook (ဖေ့စ်ဘွတ်ခ်)
+            </h3>
+            <p class="text-xs text-muted font-sans-ui mb-3 leading-relaxed" data-mm="နေ့စဉ် အတွေးအမြင်များ၊ ဆောင်းပါးများနှင့် လူမှုရေး ရပ်တည်ချက်များ ဖတ်ရှုဆက်သွယ်ရန်" data-en="Follow daily reflections, articles, and community stances.">
+              နေ့စဉ် အတွေးအမြင်များ၊ ဆောင်းပါးများနှင့် လူမှုရေး ရပ်တည်ချက်များ ဖတ်ရှုဆက်သွယ်ရန်
+            </p>
+            <div class="p-3 rounded-xl bg-cream font-mono text-xs text-charcoal mb-4 flex items-center justify-between border border-hairline">
+              <span>facebook.com/htetmyatekri</span>
+              <button onclick="navigator.clipboard.writeText('https://facebook.com/htetmyatekri'); HtetUI.showToast('Facebook Link Copied!');" class="text-muted hover:text-vermilion p-1" title="Copy Link">
+                <i class="ri-file-copy-line text-sm"></i>
+              </button>
+            </div>
+          </div>
+          <a href="https://facebook.com/htetmyatekri" target="_blank" rel="noopener noreferrer" class="w-full py-3 px-4 rounded-xl bg-[#1877F2] text-white hover:bg-[#166FE5] transition-colors text-center text-xs font-semibold font-sans-ui flex items-center justify-center space-x-1.5 shadow-sm">
+            <i class="ri-external-link-line"></i>
+            <span data-mm="Facebook သို့သွားရန် ↗" data-en="Visit Facebook ↗">Facebook သို့သွားရန် ↗</span>
+          </a>
+        </div>
+
+        <!-- ORCID Academic Profile Card -->
+        <div class="p-5 sm:p-6 rounded-2xl sm:rounded-3xl border border-taupe-light bg-card card-hover-lift transition-all flex flex-col justify-between group shadow-sm" data-aos="fade-up" data-aos-delay="250">
+          <div>
+            <div class="flex items-center justify-between mb-4">
+              <span class="w-12 h-12 rounded-2xl bg-[#A6CE39]/15 text-[#5e771c] dark:text-[#b4e03b] flex items-center justify-center text-2xl shadow-inner">
+                <svg class="w-6 h-6 shrink-0" viewBox="0 0 24 24"><path fill="#A6CE39" d="M12 0C5.372 0 0 5.372 0 12s5.372 12 12 12 12-5.372 12-12S18.628 0 12 0z"/><path fill="#FFF" d="M7.369 4.378c.525 0 .947.431.947.947s-.422.947-.947.947a.95.95 0 0 1-.947-.947c0-.525.422-.947.947-.947zm-.722 3.038h1.444v10.041H6.647V7.416zm3.562 0h3.9c3.712 0 5.344 2.653 5.344 5.025 0 2.578-2.016 5.016-5.325 5.016h-3.919V7.416zm1.444 1.303v7.444h2.297c3.272 0 4.022-2.484 4.022-3.722 0-2.016-1.284-3.722-4.097-3.722h-2.222z"/></svg>
+              </span>
+              <span class="px-2.5 py-1 rounded-full text-[11px] font-sans-ui bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 flex items-center space-x-1 font-semibold">
+                <i class="ri-verified-badge-line"></i>
+                <span>Verified Scholar</span>
+              </span>
+            </div>
+            <h3 class="font-serif-editorial text-2xl font-semibold text-charcoal mb-1">
+              ORCID (သုတေသီ မှတ်ပုံတင်)
+            </h3>
+            <p class="text-xs text-muted font-sans-ui mb-3 leading-relaxed" data-mm="နိုင်ငံတကာ ပညာရပ်ဆိုင်ရာ စာတမ်းများနှင့် သုတေသီ အထောက်အထား မှတ်ပုံတင်" data-en="Connecting Research and Researchers • Verified Global Identifier.">
+              နိုင်ငံတကာ ပညာရပ်ဆိုင်ရာ စာတမ်းများနှင့် သုတေသီ အထောက်အထား မှတ်ပုံတင်
+            </p>
+            <div class="p-3 rounded-xl bg-cream font-mono text-xs text-charcoal mb-4 flex items-center justify-between border border-hairline">
+              <span>0009-0004-7908-2949</span>
+              <button onclick="navigator.clipboard.writeText('https://orcid.org/0009-0004-7908-2949'); HtetUI.showToast('ORCID Link Copied!');" class="text-muted hover:text-vermilion p-1" title="Copy Link">
+                <i class="ri-file-copy-line text-sm"></i>
+              </button>
+            </div>
+          </div>
+          <a href="https://orcid.org/0009-0004-7908-2949" target="_blank" rel="noopener noreferrer" class="w-full py-3 px-4 rounded-xl bg-[#5e771c] hover:bg-[#4d6217] text-white transition-colors text-center text-xs font-semibold font-sans-ui flex items-center justify-center space-x-1.5 shadow-sm">
+            <i class="ri-external-link-line"></i>
+            <span data-mm="ORCID Profile သို့သွားရန် ↗" data-en="Visit ORCID Profile ↗">ORCID Profile သို့သွားရန် ↗</span>
+          </a>
+        </div>
+
+        <!-- Official Blogs Card -->
+        <div class="p-5 sm:p-6 rounded-2xl sm:rounded-3xl border border-taupe-light bg-card card-hover-lift transition-all flex flex-col justify-between group shadow-sm" data-aos="fade-up" data-aos-delay="300">
+          <div>
+            <div class="flex items-center justify-between mb-4">
+              <span class="w-12 h-12 rounded-2xl bg-cyan-100 dark:bg-cyan-950 text-cyan-700 flex items-center justify-center text-2xl shadow-inner">
+                <i class="ri-article-line"></i>
+              </span>
+              <span class="px-2.5 py-1 rounded-full text-[11px] font-sans-ui bg-cream text-charcoal flex items-center space-x-1">
+                <i class="ri-rss-line text-amber-500"></i>
+                <span>Official Blogs</span>
+              </span>
+            </div>
+            <h3 class="font-serif-editorial text-2xl font-semibold text-charcoal mb-1">
+              WordPress & Blogspot
+            </h3>
+            <p class="text-xs text-muted font-sans-ui mb-3 leading-relaxed" data-mm="အွန်လိုင်း ဘလော့ဂ်များမှ ဆောင်းပါးရှည်များနှင့် အတွေးစာမူများ" data-en="Long-form essays and philosophical writings on web blogs.">
+              အွန်လိုင်း ဘလော့ဂ်များမှ ဆောင်းပါးရှည်များနှင့် အတွေးစာမူများ
+            </p>
+            <div class="space-y-2 mb-4 font-mono text-xs text-charcoal">
+              <div class="p-2.5 rounded-xl bg-cream flex items-center justify-between border border-hairline">
+                <span class="truncate">htetofficial.wordpress.com</span>
+                <a href="https://htetofficial.wordpress.com" target="_blank" rel="noopener noreferrer" class="text-vermilion ml-2 flex-shrink-0"><i class="ri-external-link-line"></i></a>
+              </div>
+              <div class="p-2.5 rounded-xl bg-cream flex items-center justify-between border border-hairline">
+                <span class="truncate">htetofficialmm.blogspot.com</span>
+                <a href="https://htetofficialmm.blogspot.com" target="_blank" rel="noopener noreferrer" class="text-vermilion ml-2 flex-shrink-0"><i class="ri-external-link-line"></i></a>
+              </div>
+            </div>
+          </div>
+          <a href="https://htetofficial.wordpress.com" target="_blank" rel="noopener noreferrer" class="w-full py-3 px-4 rounded-xl bg-[#21759B] text-white hover:bg-[#1a5d7c] transition-colors text-center text-xs font-semibold font-sans-ui flex items-center justify-center space-x-1.5 shadow-sm">
+            <i class="ri-wordpress-fill"></i>
+            <span data-mm="WordPress ဘလော့ဂ် ဖွင့်ရန် ↗" data-en="Open WordPress Blog ↗">WordPress ဘလော့ဂ် ဖွင့်ရန် ↗</span>
+          </a>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- Email & Solidarity Message Form Section with Confetti Response -->
+    <section class="max-w-4xl mx-auto px-4 sm:px-6 pb-20" data-aos="fade-up">
+      <div class="p-5 sm:p-8 md:p-12 rounded-2xl sm:rounded-3xl border border-taupe-light bg-card shadow-sm">
+        
+        <div class="mb-8">
+          <span class="hanko-stamp text-xs px-2.5 py-0.5 mb-2 inline-block">အီးမေးလ်</span>
+          <h2 class="font-serif-editorial text-3xl font-medium text-charcoal mb-2" data-mm="တိုက်ရိုက် စာပေးပို့မှု ပုံစံ" data-en="Send a Message or Inquiry">
+            တိုက်ရိုက် စာပေးပို့မှု ပုံစံ
+          </h2>
+          <p class="text-xs text-muted font-sans-ui" data-mm="အောက်ပါ ဖောင်မှတစ်ဆင့် စာလွှာပေးပို့နိုင်ပါသည်။ အရေးကြီးကိစ္စများအတွက် အီးမေးလ် သို့မဟုတ် Telegram ကို တိုက်ရိုက် အသုံးပြုနိုင်ပါသည်။" data-en="Submit your reflection or inquiry below, or write to our direct email addresses.">
+            အောက်ပါ ဖောင်မှတစ်ဆင့် စာလွှာပေးပို့နိုင်ပါသည်။ အရေးကြီးကိစ္စများအတွက် အီးမေးလ် သို့မဟုတ် Telegram ကို တိုက်ရိုက် အသုံးပြုနိုင်ပါသည်။
+          </p>
+
+          <!-- Email Transition Alert Box -->
+          <div class="mt-4 p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-charcoal flex items-start space-x-3 text-xs font-sans-ui">
+            <span class="w-6 h-6 rounded-full bg-amber-500/20 text-amber-700 dark:text-amber-400 flex items-center justify-center shrink-0 mt-0.5">
+              <i class="ri-alert-line text-sm"></i>
+            </span>
+            <div class="leading-relaxed">
+              <p class="font-semibold text-amber-800 dark:text-amber-300" data-mm="အရေးကြီး အသိပေးချက် (တရားဝင် ဆက်သွယ်ရန် အီးမေးလ်)" data-en="Important Notice (Official Contact Email)">
+                အရေးကြီး အသိပေးချက် (တရားဝင် ဆက်သွယ်ရန် အီးမေးလ်)
+              </p>
+              <p class="mt-1 text-muted" data-mm="အဖွဲ့အစည်းအီးမေးလ် <code class='px-1.5 py-0.5 rounded bg-cream border border-hairline font-mono text-[11px]'>htetmyatekri@women-nation.org</code> သည် သက်တမ်းကုန်တော့မည်ဖြစ်ပါသဖြင့် ဆက်သွယ်ရန် စာလွှာများ၊ သုတေသန စာမူများနှင့် ပူးပေါင်းဆောင်ရွက်မှုများ အားလုံးကို တရားဝင် အဓိက အီးမေးလ်သစ် <a href='mailto:htethtet2025ideahub@gmail.com' class='text-vermilion font-mono font-semibold underline'>htethtet2025ideahub@gmail.com</a> သို့သာ တိုက်ရိုက် ပေးပို့ဆက်သွယ်ပေးကြပါရန် မေတ္တာရပ်ခံအပ်ပါသည်။" data-en="The legacy organization email <code class='px-1.5 py-0.5 rounded bg-cream border border-hairline font-mono text-[11px]'>htetmyatekri@women-nation.org</code> is expiring soon. Please direct all official correspondence, manuscript submissions, and collaborative inquiries exclusively to <a href='mailto:htethtet2025ideahub@gmail.com' class='text-vermilion font-mono font-semibold underline'>htethtet2025ideahub@gmail.com</a>.">
+                အဖွဲ့အစည်းအီးမေးလ် <code class="px-1.5 py-0.5 rounded bg-cream border border-hairline font-mono text-[11px]">htetmyatekri@women-nation.org</code> သည် သက်တမ်းကုန်တော့မည်ဖြစ်ပါသဖြင့် ဆက်သွယ်ရန် စာလွှာများ၊ သုတေသန စာမူများနှင့် ပူးပေါင်းဆောင်ရွက်မှုများ အားလုံးကို တရားဝင် အဓိက အီးမေးလ်သစ် <a href="mailto:htethtet2025ideahub@gmail.com" class="text-vermilion font-mono font-semibold underline">htethtet2025ideahub@gmail.com</a> သို့သာ တိုက်ရိုက် ပေးပို့ဆက်သွယ်ပေးကြပါရန် မေတ္တာရပ်ခံအပ်ပါသည်။
+              </p>
+            </div>
+          </div>
+
+          <div class="mt-4 flex flex-wrap gap-3 text-xs font-mono text-muted">
+            <span class="btn-floating-noticeable inline-flex items-center space-x-2 p-2.5 rounded-xl bg-vermilion/10 border border-vermilion/30 text-vermilion font-semibold">
+              <i class="ri-mail-check-line text-base"></i>
+              <a href="mailto:htethtet2025ideahub@gmail.com" class="hover:underline">htethtet2025ideahub@gmail.com</a>
+              <span class="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-vermilion text-white ml-1 font-sans-ui" data-mm="အဓိက" data-en="Primary">အဓိက</span>
+            </span>
+            <span class="btn-floating-noticeable inline-flex items-center space-x-2 p-2.5 rounded-xl bg-sky-500/10 border border-sky-500/30 text-sky-700 dark:text-sky-400 font-semibold">
+              <i class="ri-mail-send-line text-base text-[#007AFF]"></i>
+              <a href="mailto:htetmyatekri@icloud.com" class="hover:underline">htetmyatekri@icloud.com</a>
+              <span class="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#007AFF] text-white ml-1 font-sans-ui" data-mm="တိုက်ရိုက်" data-en="Direct">တိုက်ရိုက်</span>
+            </span>
+          </div>
+        </div>
+
+        <form id="contact-form" class="space-y-5 font-sans-ui text-sm">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
+            <div>
+              <label class="block text-xs font-medium text-charcoal mb-1.5" data-mm="သင့်အမည် *" data-en="Your Name *">သင့်အမည် *</label>
+              <input 
+                type="text" 
+                id="contact-name" 
+                required 
+                class="w-full px-4 py-3 text-xs rounded-xl border border-taupe-light bg-ivory text-charcoal focus:outline-none focus:border-vermilion shadow-sm"
+                placeholder="ထက်ထက်"
+                data-mm-placeholder="ထက်ထက်"
+                data-en-placeholder="e.g. Alex"
+              />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-charcoal mb-1.5" data-mm="သင့်အီးမေးလ် *" data-en="Your Email *">သင့်အီးမေးလ် *</label>
+              <input 
+                type="email" 
+                id="contact-email" 
+                required 
+                class="w-full px-4 py-3 text-xs rounded-xl border border-taupe-light bg-ivory text-charcoal focus:outline-none focus:border-vermilion shadow-sm"
+                placeholder="yourname@gmail.com"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-medium text-charcoal mb-1.5" data-mm="အကြောင်းအရာ အမျိုးအစား" data-en="Inquiry Topic">အကြောင်းအရာ အမျိုးအစား</label>
+            <select 
+              id="contact-subject"
+              class="w-full px-4 py-3 text-xs rounded-xl border border-taupe-light bg-ivory text-charcoal focus:outline-none focus:border-vermilion shadow-sm"
+            >
+              <option value="research" data-mm="သုတေသန ပူးပေါင်းဆောင်ရွက်မှု" data-en="Academic / Research Collaboration">သုတေသန ပူးပေါင်းဆောင်ရွက်မှု</option>
+              <option value="activism" data-mm="လူမှုတက်ကြွလှုပ်ရှားမှုနှင့် သွေးစည်းညီညွတ်ရေး" data-en="Activism & Solidarity Network">လူမှုတက်ကြွလှုပ်ရှားမှုနှင့် သွေးစည်းညီညွတ်ရေး</option>
+              <option value="media" data-mm="စာနယ်ဇင်းနှင့် ဟောပြောဖိတ်ကြားမှု" data-en="Media & Speaking Inquiries">စာနယ်ဇင်းနှင့် ဟောပြောဖိတ်ကြားမှု</option>
+              <option value="general" data-mm="အထွေထွေ ဆက်သွယ်မေးမြန်းမှု" data-en="General Inquiry">အထွေထွေ ဆက်သွယ်မေးမြန်းမှု</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-xs font-medium text-charcoal mb-1.5" data-mm="စာလွှာအကြောင်းအရာ *" data-en="Your Message *">စာလွှာအကြောင်းအရာ *</label>
+            <textarea 
+              id="contact-message" 
+              rows="5" 
+              required
+              class="w-full px-4 py-3 text-xs rounded-xl border border-taupe-light bg-ivory text-charcoal focus:outline-none focus:border-vermilion shadow-sm"
+              placeholder="သင်မျှဝေလိုသော အကြောင်းအရာကို ရေးသားပါ..."
+              data-mm-placeholder="သင်မျှဝေလိုသော အကြောင်းအရာကို ရေးသားပါ..."
+              data-en-placeholder="Type your message here..."
+            ></textarea>
+          </div>
+
+          <div>
+            <button 
+              type="submit" 
+              class="px-8 py-3.5 rounded-xl bg-vermilion text-white hover:bg-vermilion-dark transition-all text-xs font-semibold shadow-md flex items-center space-x-2"
+            >
+              <i class="ri-send-plane-fill text-sm"></i>
+              <span data-mm="စာလွှာပေးပို့ရန်" data-en="Send Message">စာလွှာပေးပို့ရန်</span>
+            </button>
+          </div>
+        </form>
+
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Editorial Footer -->
+  <footer class="border-t border-hairline bg-cream/70 py-12 text-xs text-muted font-sans-ui transition-colors">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 md:grid-cols-4 gap-8">
+      <div class="space-y-3">
+        <div class="flex items-center space-x-2">
+          <div class="nav-brand-glass-icon w-8 h-8 rounded-xl flex items-center justify-center shrink-0" title="ထက် (Htet)">
+            <img src="assets/favicon.svg" alt="ထက်" class="w-full h-full object-contain">
+          </div>
+          <span class="font-serif-editorial text-lg font-semibold text-charcoal">Htet Official</span>
+        </div>
+        <p class="leading-relaxed" data-mm="မြန်မာ Transgirl စာရေးဆရာမ၊ နိုင်ငံရေးဒဿနိကဗေဒ သုတေသီနှင့် လူမှုတက်ကြွလှုပ်ရှားသူ ထက်၏ တရားဝင် ဝက်ဘ်စာမျက်နှာ။" data-en="Official platform of Htet — Burmese trans writer, political philosophy researcher, and activist.">
+          မြန်မာ Transgirl စာရေးဆရာမ၊ နိုင်ငံရေးဒဿနိကဗေဒ သုတေသီနှင့် လူမှုတက်ကြွလှုပ်ရှားသူ ထက်၏ တရားဝင် ဝက်ဘ်စာမျက်နှာ။
+        </p>
+      </div>
+
+      <div>
+        <h4 class="font-semibold text-charcoal uppercase tracking-wider mb-3 text-[11px]" data-mm="စာမျက်နှာများ" data-en="Navigation" data-zh="全站导航" data-th="การนำทาง" data-ja="ナビゲーション">စာမျက်နှာများ</h4>
+        <ul class="space-y-2">
+          <li><a href="index.html" class="hover:text-vermilion transition-colors flex items-center space-x-2 group" data-mm="ပင်မ" data-en="Home" data-zh="首页" data-th="หน้าแรก" data-ja="ホーム"><i class="ri-home-5-line text-vermilion/70 group-hover:text-vermilion group-hover:translate-x-0.5 transition-all"></i> <span>ပင်မ</span></a></li>
+          <li><a href="articles.html" class="hover:text-vermilion transition-colors flex items-center space-x-2 group" data-mm="ဆောင်းပါးများ" data-en="Articles" data-zh="学术文章" data-th="บทความ" data-ja="論考・論文"><i class="ri-article-line text-vermilion/70 group-hover:text-vermilion group-hover:translate-x-0.5 transition-all"></i> <span>ဆောင်းပါးများ</span></a></li>
+          <li><a href="publications.html" class="hover:text-vermilion transition-colors flex items-center space-x-2 group" data-mm="ထုတ်ဝေမှုများ" data-en="Publications" data-zh="出版专著" data-th="ผลงานตีพิมพ์" data-ja="出版物・著作"><i class="ri-file-paper-2-line text-vermilion/70 group-hover:text-vermilion group-hover:translate-x-0.5 transition-all"></i> <span>ထုတ်ဝေမှုများ</span></a></li>
+          <li><a href="journal.html" class="hover:text-vermilion transition-colors flex items-center space-x-2 group" data-mm="မှတ်စုနှင့် ပို့စ်များ" data-en="Journal & Posts" data-zh="随笔日志" data-th="บันทึกและข้อคิด" data-ja="ジャーナル・日誌"><i class="ri-booklet-line text-vermilion/70 group-hover:text-vermilion group-hover:translate-x-0.5 transition-all"></i> <span>မှတ်စုနှင့် ပို့စ်များ</span></a></li>
+          <li><a href="glossary.html" class="hover:text-vermilion transition-colors flex items-center space-x-2 group" data-mm="ဝေါဟာရအဘိဓာန်" data-en="Glossary" data-zh="术语辞典" data-th="พจนานุกรมศัพท์" data-ja="用語辞典"><i class="ri-book-read-line text-vermilion/70 group-hover:text-vermilion group-hover:translate-x-0.5 transition-all"></i> <span>ဝေါဟာရအဘိဓာန်</span></a></li>
+          <li><a href="dictionary.html" class="hover:text-vermilion transition-colors flex items-center space-x-2 group" data-mm="အဘိဓာန်" data-en="Dictionary" data-zh="英语词典" data-th="พจนานุกรม" data-ja="英緬辞典"><i class="ri-book-2-line text-vermilion/70 group-hover:text-vermilion group-hover:translate-x-0.5 transition-all"></i> <span>အဘိဓာန်</span></a></li>
+          <li><a href="translate.html" class="hover:text-vermilion transition-colors flex items-center space-x-2 group" data-mm="ဘာသာပြန်" data-en="Translate"><i class="ri-translate-2 text-vermilion/70 group-hover:text-vermilion group-hover:translate-x-0.5 transition-all"></i> <span>ဘာသာပြန်စတူဒီယို</span></a></li>
+          <li><a href="about.html" class="hover:text-vermilion transition-colors flex items-center space-x-2 group" data-mm="စာရေးသူအကြောင်း" data-en="About" data-zh="关于作者" data-th="เกี่ยวกับผู้เขียน" data-ja="著者について"><i class="ri-user-star-line text-vermilion/70 group-hover:text-vermilion group-hover:translate-x-0.5 transition-all"></i> <span>စာရေးသူအကြောင်း</span></a></li>
+          <li><a href="technology.html" class="hover:text-vermilion transition-colors flex items-center space-x-2 group" data-mm="နည်းပညာနှင့် ဖန်တီးသူများ" data-en="Technology Colophon" data-zh="技术架构与作者" data-th="เทคโนโลยีและผู้สร้าง" data-ja="技術構成と開発者"><i class="ri-cpu-line text-vermilion/70 group-hover:text-vermilion group-hover:translate-x-0.5 transition-all"></i> <span>နည်းပညာနှင့် ဖန်တီးသူများ</span></a></li>
+          <li><a href="contact.html" class="hover:text-vermilion transition-colors flex items-center space-x-2 group" data-mm="ဆက်သွယ်ရန်" data-en="Contact" data-zh="联系交流" data-th="ติดต่อเรา" data-ja="お問い合わせ"><i class="ri-send-plane-2-line text-vermilion/70 group-hover:text-vermilion group-hover:translate-x-0.5 transition-all"></i> <span>ဆက်သွယ်ရန်</span></a></li>
+        </ul>
+      </div>
+
+      <div>
+        <h4 class="font-semibold text-charcoal uppercase tracking-wider mb-3 text-[11px]" data-mm="တိုက်ရိုက်လိုင်းများ" data-en="Direct Channels">တိုက်ရိုက်လိုင်းများ</h4>
+        <ul class="space-y-2">
+          <li><a href="downloads/htet-official.apk" download="htet-official.apk" target="_blank" rel="noopener noreferrer" class="hover:text-vermilion transition-colors flex items-center space-x-1.5"><i class="ri-android-line text-emerald-600"></i> <span class="font-medium text-emerald-700 dark:text-emerald-400">Android App (v1.2.0-beta APK)</span></a></li>
+          <li><a href="downloads/Htet-Official-macOS-arm64.dmg" download="Htet-Official-macOS-arm64.dmg" target="_blank" rel="noopener noreferrer" class="hover:text-vermilion transition-colors flex items-center space-x-1.5"><i class="ri-apple-fill text-slate-700 dark:text-slate-300"></i> <span class="font-medium text-slate-800 dark:text-slate-200">macOS App (Apple Silicon ARM DMG)</span></a></li>
+          <li><a href="https://t.me/htetmmofficial" target="_blank" rel="noopener noreferrer" class="hover:text-vermilion transition-colors flex items-center space-x-1.5"><i class="ri-telegram-fill text-[#2AABEE]"></i> <span>Telegram: @htetmmofficial</span></a></li>
+          <li><a href="https://t.me/womennationwomenkingdom" target="_blank" rel="noopener noreferrer" class="hover:text-vermilion transition-colors flex items-center space-x-1.5"><i class="ri-telegram-fill text-[#2AABEE]"></i> <span>@womennationwomenkingdom</span></a></li>
+          <li><a href="https://t.me/ideahubmyanmar" target="_blank" rel="noopener noreferrer" class="hover:text-vermilion transition-colors flex items-center space-x-1.5"><i class="ri-telegram-fill text-[#2AABEE]"></i> <span>@ideahubmyanmar</span></a></li>
+          <li><a href="https://t.me/ideahublibrary" target="_blank" rel="noopener noreferrer" class="hover:text-vermilion transition-colors flex items-center space-x-1.5"><i class="ri-book-open-fill text-amber-600"></i> <span>Library: @ideahublibrary (1,522+ PDFs)</span></a></li>
+          <li><a href="https://t.me/For_The_Future_Myanmar" target="_blank" rel="noopener noreferrer" class="hover:text-vermilion transition-colors flex items-center space-x-1.5"><i class="ri-team-fill text-blue-500"></i> <span>For The Future Myanmar (@For_The_Future_Myanmar)</span></a></li>
+          <li><a href="https://facebook.com/htetmyatekri" target="_blank" rel="noopener noreferrer" class="hover:text-vermilion transition-colors flex items-center space-x-1.5"><i class="ri-facebook-circle-fill text-[#1877F2]"></i> <span>Facebook: htetmyatekri</span></a></li>
+          <li><a href="https://htetofficial.wordpress.com" target="_blank" rel="noopener noreferrer" class="hover:text-vermilion transition-colors flex items-center space-x-1.5"><i class="ri-wordpress-fill text-[#21759B]"></i> <span>htetofficial.wordpress.com</span></a></li>
+          <li><a href="mailto:htethtet2025ideahub@gmail.com" class="hover:text-vermilion transition-colors flex items-center space-x-1.5"><i class="ri-mail-line text-vermilion"></i> <span>htethtet2025ideahub@gmail.com</span></a></li>
+          <li><a href="mailto:htetmyatekri@icloud.com" class="hover:text-vermilion transition-colors flex items-center space-x-1.5"><i class="ri-mail-send-line text-vermilion"></i> <span>htetmyatekri@icloud.com</span></a></li>
+        </ul>
+      </div>
+
+      <div class="space-y-3">
+        <h4 class="font-semibold text-charcoal uppercase tracking-wider mb-3 text-[11px]" data-mm="တန်ဖိုးထားမှု" data-en="Commitment">တန်ဖိုးထားမှု</h4>
+        <p class="leading-relaxed" data-mm="ခွဲခြားဆက်ဆံမှု ကင်းမဲ့သော၊ ကျား၊ မ တန်းတူညီမျှပြီး တရားမျှတသော လူ့ဘောင် တည်ဆောက်ရေး။" data-en="Committed to an egalitarian, anti-oppressive society rooted in absolute justice.">
+          ခွဲခြားဆက်ဆံမှု ကင်းမဲ့သော၊ ကျား၊ မ တန်းတူညီမျှပြီး တရားမျှတသော လူ့ဘောင် တည်ဆောက်ရေး။
+        </p>
+        <div class="pt-2">
+          <span class="text-[11px] text-faint">© 2026 Htet (ထက်). All Rights Reserved.</span>
+        </div>
+      </div>
+
+      <!-- Mirror Domains & Digital Security Advisory -->
+      <div class="col-span-1 md:col-span-4 mt-6 pt-8 border-t border-hairline/80 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div class="flex items-center space-x-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+            <span class="font-semibold text-charcoal text-xs uppercase tracking-wider" data-mm="တရားဝင် Mirror လင့်ခ်များနှင့် ဝင်ရောက်နိုင်မှု" data-en="Official Mirrors & Network Access">တရားဝင် Mirror လင့်ခ်များနှင့် ဝင်ရောက်နိုင်မှု</span>
+          </div>
+          <span class="text-[11px] text-muted font-sans-ui" data-mm="🌐 မြန်မာနိုင်ငံတွင်းမှ အဆင်ပြေချောမွေ့စွာ ဝင်ရောက်ဖတ်ရှုနိုင်ရန်" data-en="🌐 High-availability access across multiple networks">🌐 မြန်မာနိုင်ငံတွင်းမှ အဆင်ပြေချောမွေ့စွာ ဝင်ရောက်ဖတ်ရှုနိုင်ရန်</span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <!-- Vercel Mirror (VPN မလို) -->
+          <a href="https://htetofficialgithubio.vercel.app" target="_blank" rel="noopener noreferrer" class="p-3.5 rounded-xl border border-hairline hover:border-emerald-500/50 bg-card/60 hover:bg-card transition-all group flex flex-col justify-between shadow-sm">
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <span class="font-mono text-xs font-semibold text-charcoal group-hover:text-emerald-600 transition-colors flex items-center gap-1.5">
+                  <i class="ri-vercel-fill text-sm"></i> Vercel Mirror
+                </span>
+                <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-semibold">VPN မလို</span>
+              </div>
+              <span class="font-mono text-[11px] text-muted break-all">htetofficialgithubio.vercel.app</span>
+            </div>
+            <p class="text-[10px] text-muted/80 mt-2 font-sans-ui" data-mm="မြန်မာနိုင်ငံတွင်းမှ VPN မလိုဘဲ တိုက်ရိုက်ဝင်ရောက်နိုင်သည်" data-en="Accessible directly from Myanmar without VPN">မြန်မာနိုင်ငံတွင်းမှ VPN မလိုဘဲ တိုက်ရိုက်ဝင်ရောက်နိုင်သည်</p>
+          </a>
+
+          <!-- Cloudflare Web Mirror -->
+          <a href="https://web.htetofficial.workers.dev" target="_blank" rel="noopener noreferrer" class="p-3.5 rounded-xl border border-hairline hover:border-amber-500/50 bg-card/60 hover:bg-card transition-all group flex flex-col justify-between shadow-sm">
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <span class="font-mono text-xs font-semibold text-charcoal group-hover:text-amber-600 transition-colors flex items-center gap-1.5">
+                  <i class="ri-flashlight-fill text-amber-500"></i> Cloudflare Edge
+                </span>
+                <span class="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[10px] font-semibold">Edge CDN</span>
+              </div>
+              <span class="font-mono text-[11px] text-muted break-all">web.htetofficial.workers.dev</span>
+            </div>
+            <p class="text-[10px] text-muted/80 mt-2 font-sans-ui" data-mm="ကမ္ဘာ့အဆင့် Edge Engine နှင့် Mini App စနစ်" data-en="Global high-speed Edge Engine & Mini App">ကမ္ဘာ့အဆင့် Edge Engine နှင့် Mini App စနစ်</p>
+          </a>
+
+          <!-- Cloudflare App Mirror -->
+          <a href="https://app.htetofficial.workers.dev" target="_blank" rel="noopener noreferrer" class="p-3.5 rounded-xl border border-hairline hover:border-blue-500/50 bg-card/60 hover:bg-card transition-all group flex flex-col justify-between shadow-sm">
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <span class="font-mono text-xs font-semibold text-charcoal group-hover:text-blue-600 transition-colors flex items-center gap-1.5">
+                  <i class="ri-apps-2-line text-blue-500"></i> Cloudflare App
+                </span>
+                <span class="px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-700 dark:text-blue-300 text-[10px] font-semibold">Alternative</span>
+              </div>
+              <span class="font-mono text-[11px] text-muted break-all">app.htetofficial.workers.dev</span>
+            </div>
+            <p class="text-[10px] text-muted/80 mt-2 font-sans-ui" data-mm="အရန် အသုံးပြုနိုင်သော Edge Worker Endpoint" data-en="Alternative high-availability Edge endpoint">အရန် အသုံးပြုနိုင်သော Edge Worker Endpoint</p>
+          </a>
+
+          <!-- GitHub Pages -->
+          <a href="https://htetofficial.github.io" target="_blank" rel="noopener noreferrer" class="p-3.5 rounded-xl border border-hairline hover:border-purple-500/50 bg-card/60 hover:bg-card transition-all group flex flex-col justify-between shadow-sm">
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <span class="font-mono text-xs font-semibold text-charcoal group-hover:text-purple-600 transition-colors flex items-center gap-1.5">
+                  <i class="ri-github-fill text-sm"></i> GitHub Pages
+                </span>
+                <span class="px-2 py-0.5 rounded-full bg-purple-500/15 text-purple-700 dark:text-purple-300 text-[10px] font-semibold">Primary</span>
+              </div>
+              <span class="font-mono text-[11px] text-muted break-all">htetofficial.github.io</span>
+            </div>
+            <p class="text-[10px] text-muted/80 mt-2 font-sans-ui" data-mm="မူရင်း GitHub Infrastructure ဝက်ဘ်စာမျက်နှာ" data-en="Primary GitHub Infrastructure repository">မူရင်း GitHub Infrastructure ဝက်ဘ်စာမျက်နှာ</p>
+          </a>
+        </div>
+
+        <!-- Security / VPN Advisory Note -->
+        <div class="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-start gap-3 text-xs leading-relaxed text-amber-900 dark:text-amber-200">
+          <i class="ri-shield-keyhole-line text-base text-amber-600 dark:text-amber-400 shrink-0 mt-0.5"></i>
+          <div>
+            <span class="font-semibold" data-mm="လုံခြုံရေးနှင့် ဒစ်ဂျစ်တယ် လွတ်လပ်ခွင့် အကြံပြုချက် — " data-en="Security & Digital Privacy Advisory — ">လုံခြုံရေးနှင့် ဒစ်ဂျစ်တယ် လွတ်လပ်ခွင့် အကြံပြုချက် — </span>
+            <span data-mm="မြန်မာနိုင်ငံတွင်းရှိ စာဖတ်သူများအနေဖြင့် Vercel လင့်ခ်မှတစ်ဆင့် VPN မလိုဘဲ တိုက်ရိုက်ဝင်ရောက်နိုင်သော်လည်း၊ မိမိတို့၏ Privacy နှင့် ဆက်သွယ်ရေးလုံခြုံမှုအတွက် မည်သည့်လင့်ခ်ကိုမဆို ဝင်ရောက်သည့်အခါ VPN ချိတ်ဆက်၍ အသုံးပြုရန် လေးနက်စွာ အကြံပြုအပ်ပါသည်။" data-en="While the Vercel mirror is accessible from Myanmar without VPN, readers are strongly advised to use a trusted VPN for digital privacy and safety across all links.">မြန်မာနိုင်ငံတွင်းရှိ စာဖတ်သူများအနေဖြင့် Vercel လင့်ခ်မှတစ်ဆင့် VPN မလိုဘဲ တိုက်ရိုက်ဝင်ရောက်နိုင်သော်လည်း၊ မိမိတို့၏ Privacy နှင့် ဆက်သွယ်ရေးလုံခြုံမှုအတွက် မည်သည့်လင့်ခ်ကိုမဆို ဝင်ရောက်သည့်အခါ VPN ချိတ်ဆက်၍ အသုံးပြုရန် လေးနက်စွာ အကြံပြုအပ်ပါသည်။</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Local Downloaded Bootstrap 5.3 & AOS & Confetti Scripts -->
+  <script src="js/bootstrap.bundle.min.js"></script>
+  <script src="js/aos.js"></script>
+  <script src="js/confetti.browser.min.js"></script>
+
+  <!-- Core UI Engines First (Zero Latency Execution) -->
+  <script src="js/i18n.js"></script>
+  <script src="js/pwa.js"></script>
+
+  <!-- Core UI & Data Engine Scripts (Backups Loaded Dynamically On-Demand) -->
+  <script src="js/data-loader.js"></script>
+  <script src="js/burmesenlp.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

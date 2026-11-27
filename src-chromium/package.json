@@ -1,0 +1,8 @@
+{
+  "name": "htet-browser",
+  "version": "3.0.0",
+  "description": "Htet Browser - Native Chromium Apple Silicon Edition",
+  "main": "main.js",
+  "author": "Htet Official",
+  "license": "MIT"
+}

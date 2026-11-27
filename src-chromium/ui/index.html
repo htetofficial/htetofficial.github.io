@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="my" data-theme="sakura" data-layout="horizontal">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Htet Browser</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Main Browser Chrome Container -->
+  <div id="browser-chrome" class="chrome-container">
+    
+    <!-- Drag Region for macOS Titlebar -->
+    <div class="drag-region"></div>
+
+    <!-- Navigation & Tab Bar Row (Horizontal Layout) -->
+    <div class="chrome-row-horizontal">
+      <!-- Traffic Light Spacer -->
+      <div class="traffic-lights-spacer"></div>
+
+      <!-- Navigation Actions -->
+      <div class="nav-button-group">
+        <button id="btn-back" class="nav-btn" title="Back (နောက်သို့)" disabled>
+          <svg viewBox="0 0 24 24" class="icon"><path d="M15.41 16.59L10.83 12l4.58-4.59L14 6l-6 6 6 6 1.41-1.41z"/></svg>
+        </button>
+        <button id="btn-forward" class="nav-btn" title="Forward (ရှေ့သို့)" disabled>
+          <svg viewBox="0 0 24 24" class="icon"><path d="M8.59 16.59L13.17 12 8.59 7.41 10 6l6 6-6 6-1.41-1.41z"/></svg>
+        </button>
+        <button id="btn-reload" class="nav-btn" title="Reload (ပြန်လည်ရယူရန်)">
+          <svg viewBox="0 0 24 24" class="icon reload-icon"><path d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
+        </button>
+        <button id="btn-home" class="nav-btn" title="Home (ပင်မစာမျက်နှာ)">
+          <svg viewBox="0 0 24 24" class="icon"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>
+        </button>
+      </div>
+
+      <!-- Tabs Strip (Horizontal Mode) -->
+      <div id="tabs-strip-container" class="tabs-scroll-area">
+        <div id="tabs-list" class="tabs-list">
+          <!-- Dynamic Tabs Rendered Here -->
+        </div>
+        <button id="btn-new-tab" class="tab-add-btn" title="New Tab (Tab အသစ် — Cmd+T)">
+          <svg viewBox="0 0 24 24" class="icon"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+        </button>
+      </div>
+
+      <!-- Omnibox (Address Bar) -->
+      <div class="omnibox-wrapper">
+        <div class="omnibox-inner">
+          <span class="security-badge" title="Secure Connection (Chromium Blink & SSL)">
+            <svg viewBox="0 0 24 24" class="icon-lock"><path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z"/></svg>
+          </span>
+          <input type="text" id="omnibox-input" class="omnibox-input" placeholder="ဝဘ်လိပ်စာ ရိုက်ထည့်ပါ သို့မဟုတ် Google တွင် ရှာဖွေပါ..." autocomplete="off" spellcheck="false">
+          
+          <!-- Bookmark Star Button -->
+          <button id="btn-star" class="tool-btn" title="Bookmark (စာအုပ်မှတ်ရန် — Cmd+D)">
+            <svg viewBox="0 0 24 24" class="icon-star"><path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Quick Action Utilities -->
+      <div class="quick-tools-group">
+        <!-- All Tabs Overview Button -->
+        <button id="btn-tabs-overview" class="tool-btn" title="All Tabs Overview (Tab အားလုံးကြည့်ရန် — Cmd+Shift+A)">
+          <svg viewBox="0 0 24 24" class="icon"><path d="M4 11h5V5H4v6zm0 7h5v-6H4v6zm6 0h5v-6h-5v6zm6 0h5v-6h-5v6zm-6-7h5V5h-5v6zm6-6v6h5V5h-5z"/></svg>
+        </button>
+
+        <!-- Instant Myanmar Dictionary HUD Button -->
+        <button id="btn-dictionary-hud" class="tool-btn" title="Instant Myanmar Dictionary (အဘိဓာန် — Cmd+Shift+D)">
+          <svg viewBox="0 0 24 24" class="icon"><path d="M18 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zM6 4h5v8l-2.5-1.5L6 12V4z"/></svg>
+        </button>
+
+        <!-- Vertical / Horizontal Toggle Button -->
+        <button id="btn-layout-toggle" class="tool-btn" title="Toggle Layout (ဒေါင်လိုက်/အလျားလိုက် ပြောင်းရန် — Cmd+Shift+L)">
+          <svg viewBox="0 0 24 24" class="icon"><path d="M3 3h18v18H3V3zm16 16V5H5v14h14zM7 7h3v10H7V7z"/></svg>
+        </button>
+
+        <!-- Bookmarks Menu -->
+        <button id="btn-bookmarks" class="tool-btn" title="Bookmarks (စာအုပ်မှတ်များ)">
+          <svg viewBox="0 0 24 24" class="icon"><path d="M17 3H7c-1.1 0-1.99.9-1.99 2L5 21l7-3 7 3V5c0-1.1-.9-2-2-2z"/></svg>
+        </button>
+
+        <!-- History Menu -->
+        <button id="btn-history" class="tool-btn" title="History (သမိုင်းမှတ်တမ်း)">
+          <svg viewBox="0 0 24 24" class="icon"><path d="M13 3c-4.97 0-9 4.03-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42C8.27 19.99 10.51 21 13 21c4.97 0 9-4.03 9-9s-4.03-9-9-9zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"/></svg>
+        </button>
+
+        <!-- Settings Gear -->
+        <button id="btn-settings" class="tool-btn" title="Settings (ဆက်တင်များ — Cmd+,)">
+          <svg viewBox="0 0 24 24" class="icon"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Vertical Sidebar Mode Container -->
+    <div class="chrome-sidebar-vertical">
+      <div class="sidebar-top-section">
+        <div class="sidebar-traffic-spacer"></div>
+        <div class="sidebar-brand">
+          <span class="brand-bloom">🌸</span>
+          <span class="brand-text">ထက် ဘရောက်ဇာ</span>
+        </div>
+        <div class="sidebar-nav-row">
+          <button id="v-btn-back" class="nav-btn" title="Back" disabled>‹</button>
+          <button id="v-btn-forward" class="nav-btn" title="Forward" disabled>›</button>
+          <button id="v-btn-reload" class="nav-btn" title="Reload">↻</button>
+          <button id="v-btn-home" class="nav-btn" title="Home">⌂</button>
+          <button id="v-btn-new-tab" class="v-new-tab-btn" title="New Tab">+ Tab သစ်</button>
+        </div>
+        <div class="sidebar-omnibox-box">
+          <input type="text" id="v-omnibox-input" class="v-omnibox-input" placeholder="Search or URL...">
+        </div>
+      </div>
+
+      <!-- Vertical Tabs List -->
+      <div id="v-tabs-list" class="v-tabs-list">
+        <!-- Rendered vertical tabs -->
+      </div>
+
+      <!-- Sidebar Bottom Utilities -->
+      <div class="sidebar-bottom-bar">
+        <button id="v-btn-overview" class="v-tool-btn" title="Tabs Grid">🪟 Overview</button>
+        <button id="v-btn-dict" class="v-tool-btn" title="Dictionary">📖 အဘိဓာန်</button>
+        <button id="v-btn-layout" class="v-tool-btn" title="Switch to Horizontal">⬌ အလျားလိုက်</button>
+        <button id="v-btn-settings" class="v-tool-btn" title="Settings">⚙️ ဆက်တင်</button>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ================= MODALS & OVERLAYS ================= -->
+
+  <!-- 1. All Tabs Overview Modal (Cmd+Shift+A) -->
+  <div id="modal-tabs-overview" class="modal-backdrop hidden">
+    <div class="modal-box modal-lg">
+      <div class="modal-header">
+        <div class="modal-title-row">
+          <span class="bloom-icon">🪟</span>
+          <h2 class="modal-title">ဖွင့်ထားသော Tab အားလုံး (Tabs Overview)</h2>
+        </div>
+        <input type="text" id="tab-search-input" class="tab-search-input" placeholder="Tab ခေါင်းစဉ်များ ရှာဖွေပါ...">
+        <button class="modal-close-btn" data-close="modal-tabs-overview">✕</button>
+      </div>
+      <div id="tabs-grid-container" class="tabs-grid">
+        <!-- Dynamic Cards for each tab -->
+      </div>
+      <div class="modal-footer">
+        <span id="overview-tabs-count" class="tab-count-text">Tab 1 ခု ဖွင့်ထားပါသည်</span>
+        <button id="btn-overview-new-tab" class="btn-primary">+ Tab အသစ်ဖွင့်ရန်</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. Instant Myanmar Dictionary HUD Modal (Cmd+Shift+D) -->
+  <div id="modal-dictionary" class="modal-backdrop hidden">
+    <div class="modal-box modal-md">
+      <div class="modal-header">
+        <div class="modal-title-row">
+          <span class="bloom-icon">📖</span>
+          <h2 class="modal-title">မြန်မာ-အင်္ဂလိပ် အမြန်အဘိဓာန် (Offline Dictionary)</h2>
+        </div>
+        <button class="modal-close-btn" data-close="modal-dictionary">✕</button>
+      </div>
+      <div class="dict-search-bar">
+        <input type="text" id="dict-search-input" class="dict-search-input" placeholder="အင်္ဂလိပ် သို့မဟုတ် မြန်မာစကားလုံး ရိုက်ထည့်ပါ..." autofocus>
+        <button id="btn-dict-search" class="btn-primary">ရှာဖွေရန်</button>
+      </div>
+      <div id="dict-results-container" class="dict-results-list">
+        <div class="dict-empty-state">စကားလုံးရိုက်ထည့်ပြီး ရှာဖွေပါ 🌸</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. Settings Modal (Cmd+,) -->
+  <div id="modal-settings" class="modal-backdrop hidden">
+    <div class="modal-box modal-lg">
+      <div class="modal-header">
+        <div class="modal-title-row">
+          <span class="bloom-icon">⚙️</span>
+          <h2 class="modal-title">ထက် ဘရောက်ဇာ ဆက်တင်များ (Settings)</h2>
+        </div>
+        <button class="modal-close-btn" data-close="modal-settings">✕</button>
+      </div>
+      <div class="settings-body">
+        
+        <!-- Appearance & Themes -->
+        <section class="settings-section">
+          <h3 class="section-title">🌸 ရုပ်ထွက်ဒီဇိုင်း (Themes & Appearance)</h3>
+          <p class="section-desc">သင့်စိတ်ကြိုက် မိန်းကလေးဆန်ဆန် လှပသော Theme အရောင်များကို ရွေးချယ်ပါ</p>
+          <div class="theme-picker-grid">
+            <div class="theme-card active" data-theme="sakura">
+              <div class="theme-preview sakura-preview"></div>
+              <span class="theme-name">Sakura Pink 🌸</span>
+              <span class="theme-tag">ချယ်ရီပန်းရောင် နုနုလေး</span>
+            </div>
+            <div class="theme-card" data-theme="lavender">
+              <div class="theme-preview lavender-preview"></div>
+              <span class="theme-name">Lavender Mist 🪻</span>
+              <span class="theme-tag">ခရမ်းနုနု အေးချမ်းခြင်း</span>
+            </div>
+            <div class="theme-card" data-theme="rosegold">
+              <div class="theme-preview rosegold-preview"></div>
+              <span class="theme-name">Rose Gold ✨</span>
+              <span class="theme-tag">ရွှေရောင်သန်းသော ပန်းရောင်</span>
+            </div>
+            <div class="theme-card" data-theme="midnight">
+              <div class="theme-preview midnight-preview"></div>
+              <span class="theme-name">Midnight Rose 🌙</span>
+              <span class="theme-tag">ညဉ့်နက် ပန်းနုရောင် Dark</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Tab Layout Preference -->
+        <section class="settings-section">
+          <h3 class="section-title">🗂️ Tab ပုံစံ ရွေးချယ်မှု (Tab Layout)</h3>
+          <div class="setting-option-row">
+            <div>
+              <div class="option-label">Tab Layout စနစ်</div>
+              <div class="option-sub">အလျားလိုက် သို့မဟုတ် Arc-style ဒေါင်လိုက်ဘေးဘား စနစ်</div>
+            </div>
+            <select id="setting-layout-select" class="custom-select">
+              <option value="horizontal">အလျားလိုက် Tab Bar (Horizontal Compact)</option>
+              <option value="vertical">ဒေါင်လိုက် Sidebar (Vertical Tabs Arc-style)</option>
+            </select>
+          </div>
+        </section>
+
+        <!-- Search Engine -->
+        <section class="settings-section">
+          <h3 class="section-title">🔍 ပင်မ ရှာဖွေရေးအင်ဂျင် (Default Search Engine)</h3>
+          <div class="setting-option-row">
+            <div>
+              <div class="option-label">ရှာဖွေရေးအင်ဂျင်</div>
+              <div class="option-sub">လိပ်စာဘားတွင် ရိုက်ထည့်ရှာဖွေမည့် စနစ်</div>
+            </div>
+            <select id="setting-search-select" class="custom-select">
+              <option value="google">Google (အကြံပြုထားသည်)</option>
+              <option value="duckduckgo">DuckDuckGo (လုံခြုံရေးဦးစားပေး)</option>
+              <option value="bing">Microsoft Bing</option>
+            </select>
+          </div>
+        </section>
+
+        <!-- Myanmar Font & Zawgyi Auto Fixer -->
+        <section class="settings-section">
+          <h3 class="section-title">🇲🇲 မြန်မာစာလုံးပေါင်း အလိုအလျောက် ပြင်ဆင်မှု</h3>
+          <div class="setting-option-row">
+            <div>
+              <div class="option-label">Zawgyi-to-Unicode Auto Fixer</div>
+              <div class="option-sub">ဖောင့်မမှန်သော စာမျက်နှာများကို စနစ်တကျ ပြည်ထောင်စုဖောင့်သို့ ပြောင်းလဲပြသခြင်း</div>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="setting-zawgyi-toggle" checked>
+              <span class="slider"></span>
+            </label>
+          </div>
+        </section>
+
+        <!-- Passkeys, Google Accounts & WebAuthn Security -->
+        <section class="settings-section">
+          <h3 class="section-title">🔐 Google Accounts, Passkeys & လုံခြုံရေး</h3>
+          <div class="security-info-box">
+            <div class="sec-item">
+              <span class="sec-icon">✓</span>
+              <div>
+                <strong>Chromium 130 + Blink & V8 Engine</strong>
+                <p>Google Accounts (`accounts.google.com`) မှ 100% အပြည့်အဝ အသိအမှတ်ပြုပြီး အနှောင့်အယှက်ကင်းစွာ Sign-in ဝင်ရောက်နိုင်ပါသည်။</p>
+              </div>
+            </div>
+            <div class="sec-item">
+              <span class="sec-icon">✓</span>
+              <div>
+                <strong>FIDO2 / WebAuthn & Apple Passkey</strong>
+                <p>Biometric Touch ID နှင့် Passkeys စနစ်များကို Chromium Engine မှ တိုက်ရိုက် အထောက်အပံ့ပေးပါသည်။</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Privacy & Storage -->
+        <section class="settings-section">
+          <h3 class="section-title">🗑️ ကိုယ်ရေးအချက်အလက် ရှင်းလင်းခြင်း</h3>
+          <div class="setting-option-row">
+            <div>
+              <div class="option-label">ကြည့်ရှုခဲ့သည့် သမိုင်းမှတ်တမ်းနှင့် Caches များ ဖျက်ရန်</div>
+              <div class="option-sub">Local History နှင့် ရှာဖွေမှုများကို ရှင်းလင်းပါမည်</div>
+            </div>
+            <button id="btn-clear-data" class="btn-secondary-danger">ရှင်းလင်းမည်</button>
+          </div>
+        </section>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. Bookmarks Modal -->
+  <div id="modal-bookmarks" class="modal-backdrop hidden">
+    <div class="modal-box modal-md">
+      <div class="modal-header">
+        <div class="modal-title-row">
+          <span class="bloom-icon">⭐</span>
+          <h2 class="modal-title">သိမ်းဆည်းထားသော စာအုပ်မှတ်များ (Bookmarks)</h2>
+        </div>
+        <button class="modal-close-btn" data-close="modal-bookmarks">✕</button>
+      </div>
+      <div id="bookmarks-list-container" class="item-list-container">
+        <!-- Dynamic Bookmarks -->
+      </div>
+    </div>
+  </div>
+
+  <!-- 5. History Modal -->
+  <div id="modal-history" class="modal-backdrop hidden">
+    <div class="modal-box modal-md">
+      <div class="modal-header">
+        <div class="modal-title-row">
+          <span class="bloom-icon">🕒</span>
+          <h2 class="modal-title">ကြည့်ရှုခဲ့သည့် စာမျက်နှာများ (History)</h2>
+        </div>
+        <button id="btn-history-clear-all" class="btn-text-danger">အားလုံးဖျက်မည်</button>
+        <button class="modal-close-btn" data-close="modal-history">✕</button>
+      </div>
+      <div id="history-list-container" class="item-list-container">
+        <!-- Dynamic History -->
+      </div>
+    </div>
+  </div>
+
+  <!-- Floating Toast Notification -->
+  <div id="floating-toast" class="toast-popup hidden">
+    <span id="toast-message">လုပ်ဆောင်ချက် အောင်မြင်ပါသည် 🌸</span>
+  </div>
+
+  <script src="browser.js"></script>
+</body>
+</html>
