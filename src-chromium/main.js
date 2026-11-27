@@ -1,4 +1,4 @@
-const { app, BaseWindow, WebContentsView, Menu, session, ipcMain, shell } = require('electron');
+const { app, BaseWindow, WebContentsView, Menu, session, ipcMain, shell, systemPreferences, BrowserWindow } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -18,6 +18,7 @@ let activeTabId = null;
 const closedTabs = [];
 let layoutMode = 'horizontal'; // 'horizontal' | 'vertical'
 let modalOpen = false;
+let currentModalName = '';
 
 // Storage paths
 const userDataPath = app.getPath('userData');
@@ -51,11 +52,19 @@ function writeJSON(file, data) {
 
 // Settings state
 let appSettings = readJSON(settingsFile, {
-  theme: 'sakura', // sakura, lavender, rosegold, midnight
+  theme: 'sakura', // sakura, lavender, rosegold, midnight, diamond, peach
   layout: 'horizontal',
-  searchEngine: 'google', // google, duckduckgo, bing
+  searchEngine: 'google', // google, duckduckgo, bing, brave
   homePage: 'htet://startpage',
-  zawgyiFix: true
+  zawgyiFix: true,
+  touchIDAutoPrompt: true,
+  allowPopups: true,
+  autoFillPasswords: true,
+  audioIndicator: true,
+  autoDiscardTabs: true,
+  permCamera: 'ask',
+  permMicrophone: 'ask',
+  permGeolocation: 'ask'
 });
 layoutMode = appSettings.layout || 'horizontal';
 
@@ -85,7 +94,15 @@ function updateBounds() {
   if (modalOpen) {
     chromeView.setBounds({ x: 0, y: 0, width: w, height: h });
     if (activeTab && activeTab.view) {
-      activeTab.view.setBounds({ x: 0, y: 0, width: 0, height: 0 });
+      if (currentModalName === 'passkey') {
+        if (layoutMode === 'horizontal') {
+          activeTab.view.setBounds({ x: 0, y: 76, width: w, height: Math.max(0, h - 76) });
+        } else {
+          activeTab.view.setBounds({ x: 240, y: 0, width: Math.max(0, w - 240), height: h });
+        }
+      } else {
+        activeTab.view.setBounds({ x: 0, y: 0, width: 0, height: 0 });
+      }
     }
     return;
   }
@@ -177,12 +194,36 @@ function createTab(initialUrl, activate = true) {
     }
   });
 
+  function checkPasskeyScreen(url) {
+    if (!url) return;
+    if (url.includes('/signin/challenge') || url.includes('/challenge/pk') || url.includes('challengeType=') || url.includes('accounts.google.com')) {
+      view.webContents.executeJavaScript(`
+        (() => {
+          const body = document.body ? document.body.innerText : '';
+          const isPasskeyScreen = body.includes('passkey') || body.includes('Verifying it’s you') || body.includes('Complete sign-in using your passkey') || body.includes('Try another way');
+          const el = document.querySelector('div[data-email], #profileIdentifier, div[aria-label*="@"]');
+          let email = el ? (el.innerText || el.getAttribute('data-email')) : '';
+          if (!email) {
+            const m = body.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}/);
+            email = m ? m[0] : '';
+          }
+          return { isPasskeyScreen, email };
+        })()
+      `).then(info => {
+        if (info && info.isPasskeyScreen) {
+          notifyUI('action:trigger', { action: 'showPasskeyPrompt', url, email: info.email });
+        }
+      }).catch(() => {});
+    }
+  }
+
   view.webContents.on('page-title-updated', (_, title) => {
     tabObj.title = title || 'စာမျက်နှာသစ်';
     notifyUI('tab:updated', serializeTab(tabObj));
     if (tabObj.id === activeTabId) {
       notifyUI('nav:stateChanged', getNavState(tabObj));
     }
+    checkPasskeyScreen(view.webContents.getURL());
   });
 
   view.webContents.on('page-favicon-updated', (_, favicons) => {
@@ -205,6 +246,8 @@ function createTab(initialUrl, activate = true) {
       }).catch(() => {});
     }
 
+    checkPasskeyScreen(url);
+
     addHistoryItem(tabObj.title, url);
     notifyUI('tab:updated', serializeTab(tabObj));
     if (tabObj.id === activeTabId) {
@@ -216,14 +259,44 @@ function createTab(initialUrl, activate = true) {
     tabObj.url = url;
     tabObj.canGoBack = view.webContents.canGoBack();
     tabObj.canGoForward = view.webContents.canGoForward();
+    checkPasskeyScreen(url);
     notifyUI('tab:updated', serializeTab(tabObj));
     if (tabObj.id === activeTabId) {
       notifyUI('nav:stateChanged', getNavState(tabObj));
     }
   });
 
-  // Handle new windows / popups (e.g. Google Accounts auth popup)
-  view.webContents.setWindowOpenHandler(({ url }) => {
+  // Handle new windows & Popups (OAuth, Google Login dialogs, Passkey popups)
+  view.webContents.setWindowOpenHandler(({ url, frameName, features }) => {
+    if (appSettings.allowPopups === false) {
+      createTab(url, true);
+      return { action: 'deny' };
+    }
+
+    const isPopup = features && (features.includes('width=') || features.includes('height=') || features.includes('popup=yes'));
+    const isAuth = url.includes('accounts.google.com') || url.includes('appleid.apple.com') ||
+                   url.includes('oauth') || url.includes('auth') || url.includes('signin') || url.includes('login') ||
+                   url.includes('passkey') || url.includes('challenge');
+
+    if (isPopup || isAuth) {
+      return {
+        action: 'allow',
+        overrideBrowserWindowOptions: {
+          width: 540,
+          height: 700,
+          center: true,
+          title: 'Sign In — Htet Browser',
+          autoHideMenuBar: true,
+          webPreferences: {
+            contextIsolation: true,
+            nodeIntegration: false,
+            sandbox: true,
+            userAgent: DEFAULT_UA
+          }
+        }
+      };
+    }
+
     createTab(url, true);
     return { action: 'deny' };
   });
@@ -257,6 +330,10 @@ function switchTab(id) {
 
   activeTabId = id;
   mainWindow.contentView.addChildView(targetTab.view);
+  try {
+    mainWindow.contentView.removeChildView(chromeView);
+    mainWindow.contentView.addChildView(chromeView);
+  } catch (e) {}
   updateBounds();
 
   notifyUI('tab:switched', { id, nav: getNavState(targetTab) });
@@ -547,8 +624,15 @@ function setupIPC() {
     return layoutMode;
   });
 
-  ipcMain.handle('ui:setModalState', (_, { isOpen }) => {
+  ipcMain.handle('ui:setModalState', (_, { isOpen, modalName }) => {
     modalOpen = isOpen;
+    currentModalName = modalName || '';
+    if (isOpen) {
+      try {
+        mainWindow.contentView.removeChildView(chromeView);
+        mainWindow.contentView.addChildView(chromeView);
+      } catch (e) {}
+    }
     updateBounds();
   });
 
@@ -649,6 +733,92 @@ function setupIPC() {
     }
     return results;
   });
+
+  // Touch ID & Biometric Authentication
+  ipcMain.handle('auth:touchID', async () => {
+    if (process.platform === 'darwin' && typeof systemPreferences.canPromptTouchID === 'function' && systemPreferences.canPromptTouchID()) {
+      try {
+        await systemPreferences.promptTouchID('Sign in with Touch ID / Passkey');
+        const tab = tabs.find(t => t.id === activeTabId);
+        if (tab && tab.view) {
+          tab.view.webContents.executeJavaScript(`
+            (() => {
+              const nextBtn = document.querySelector('#identifierNext button, #passwordNext button, button[type="submit"]');
+              if (nextBtn) nextBtn.click();
+            })()
+          `).catch(() => {});
+        }
+        return { success: true };
+      } catch (err) {
+        return { success: false, error: err.message };
+      }
+    }
+    return { success: false, error: 'Touch ID is not supported on this Mac' };
+  });
+
+  // Switch authentication method on Google / Auth page (Password, Phone, etc.)
+  ipcMain.handle('auth:switchMethod', async (_, method) => {
+    const tab = tabs.find(t => t.id === activeTabId);
+    if (!tab || !tab.view) return false;
+
+    return await tab.view.webContents.executeJavaScript(`
+      (async () => {
+        function findClickable(matchTexts) {
+          const all = Array.from(document.querySelectorAll('button, div[role="button"], div[role="link"], li, a, span'));
+          for (const text of matchTexts) {
+            const found = all.find(el => el.innerText && el.innerText.toLowerCase().includes(text.toLowerCase()));
+            if (found) return found;
+          }
+          return null;
+        }
+
+        if ('${method}' === 'try_another') {
+          const tryBtn = findClickable(['Try another way', 'အခြားနည်းလမ်း', 'Try another']);
+          if (tryBtn) {
+            tryBtn.click();
+            return true;
+          }
+          return false;
+        }
+
+        if ('${method}' === 'password') {
+          let pw = findClickable(['Enter your password', 'သင့်စကားဝှက်ကို ရိုက်ထည့်ပါ', 'password', 'စကားဝှက်']);
+          if (!pw) {
+            const tryBtn = findClickable(['Try another way', 'အခြားနည်းလမ်း', 'Try another']);
+            if (tryBtn) {
+              tryBtn.click();
+              await new Promise(r => setTimeout(r, 600));
+            }
+            pw = findClickable(['Enter your password', 'သင့်စကားဝှက်ကို ရိုက်ထည့်ပါ', 'password', 'စကားဝှက်']);
+          }
+          if (pw) {
+            pw.click();
+            return true;
+          }
+          return false;
+        }
+
+        if ('${method}' === 'phone') {
+          let phone = findClickable(['Get a verification code', 'Tap Yes', 'notification', 'ဖုန်း', 'ကုဒ်ရယူရန်']);
+          if (!phone) {
+            const tryBtn = findClickable(['Try another way', 'အခြားနည်းလမ်း', 'Try another']);
+            if (tryBtn) {
+              tryBtn.click();
+              await new Promise(r => setTimeout(r, 600));
+            }
+            phone = findClickable(['Get a verification code', 'Tap Yes', 'notification', 'ဖုန်း', 'ကုဒ်ရယူရန်']);
+          }
+          if (phone) {
+            phone.click();
+            return true;
+          }
+          return false;
+        }
+
+        return false;
+      })()
+    `).catch(() => false);
+  });
 }
 
 // Main Window Initialization
@@ -675,6 +845,15 @@ function createMainWindow() {
 
   // Setup permissions handler
   session.defaultSession.setPermissionRequestHandler((webContents, permission, callback) => {
+    if (permission === 'media') {
+      if (appSettings.permCamera === 'block' && appSettings.permMicrophone === 'block') {
+        return callback(false);
+      }
+    } else if (permission === 'geolocation') {
+      if (appSettings.permGeolocation === 'block') {
+        return callback(false);
+      }
+    }
     // Automatically approve standard browser capabilities
     callback(true);
   });
@@ -716,6 +895,12 @@ app.whenReady().then(() => {
   app.on('activate', () => {
     if (BaseWindow.getAllWindows().length === 0) {
       createMainWindow();
+    }
+  });
+
+  app.on('browser-window-created', (_, win) => {
+    if (win !== mainWindow) {
+      win.webContents.setUserAgent(DEFAULT_UA);
     }
   });
 });

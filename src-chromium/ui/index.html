@@ -209,6 +209,16 @@
               <span class="theme-name">Midnight Rose 🌙</span>
               <span class="theme-tag">ညဉ့်နက် ပန်းနုရောင် Dark</span>
             </div>
+            <div class="theme-card" data-theme="diamond">
+              <div class="theme-preview diamond-preview"></div>
+              <span class="theme-name">Diamond Ice 💎</span>
+              <span class="theme-tag">ရေခဲစိန်ဖြူ ပန်းရောင်နု</span>
+            </div>
+            <div class="theme-card" data-theme="peach">
+              <div class="theme-preview peach-preview"></div>
+              <span class="theme-name">Peach Blossom 🍑</span>
+              <span class="theme-tag">မက်မွန်ပန်းနု ချိုမြိန်ခြင်း</span>
+            </div>
           </div>
         </section>
 
@@ -277,17 +287,113 @@
               </div>
             </div>
           </div>
+
+          <div class="setting-option-row">
+            <div>
+              <div class="option-label">Touch ID Auto-Prompt စနစ်</div>
+              <div class="option-sub">Passkey စာမျက်နှာများတွင် Mac Touch ID prompt ကို အလိုအလျောက် ခေါ်ယူပြသမည်</div>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="setting-touchid-toggle" checked>
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="setting-option-row">
+            <div>
+              <div class="option-label">Allow Pop-up Windows (Popup များ ခွင့်ပြုခြင်း)</div>
+              <div class="option-sub">Google OAuth, Passkey နှင့် Login Popup ဝင်းဒိုးများကို တိုက်ရိုက် ဖွင့်ခွင့်ပေးမည်</div>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="setting-popups-toggle" checked>
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="setting-option-row">
+            <div>
+              <div class="option-label">Auto-fill & Save Passwords</div>
+              <div class="option-sub">ဝဘ်ဆိုက်များတွင် အသုံးပြုသော စကားဝှက်များကို လုံခြုံစွာ မှတ်သားပေးမည်</div>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="setting-autofill-toggle" checked>
+              <span class="slider"></span>
+            </label>
+          </div>
+        </section>
+
+        <!-- Advanced Tab Features -->
+        <section class="settings-section">
+          <h3 class="section-title">🗂️ Advanced Tab စနစ် ထိန်းချုပ်မှု</h3>
+          <div class="setting-option-row">
+            <div>
+              <div class="option-label">Audio Indicator on Tabs</div>
+              <div class="option-sub">သီချင်း သို့မဟုတ် အသံထွက်နေသော Tab များတွင် အသံအိုင်ကွန် အလိုအလျောက် ပြသမည်</div>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="setting-audio-icon-toggle" checked>
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="setting-option-row">
+            <div>
+              <div class="option-label">Auto-discard Inactive Tabs (RAM သက်သာစေခြင်း)</div>
+              <div class="option-sub">အချိန်ကြာမြင့်စွာ အသုံးမပြုသော နောက်ခံ Tab များကို အိပ်စက်စေပြီး Memory ချွေတာမည်</div>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="setting-discard-tabs-toggle" checked>
+              <span class="slider"></span>
+            </label>
+          </div>
+        </section>
+
+        <!-- Site Permissions -->
+        <section class="settings-section">
+          <h3 class="section-title">🛡️ ဝဘ်ဆိုက်များဆိုင်ရာ ခွင့်ပြုချက်များ (Permissions)</h3>
+          <div class="setting-option-row">
+            <div>
+              <div class="option-label">Camera (ကင်မရာ အသုံးပြုခွင့်)</div>
+              <div class="option-sub">Video call နှင့် မျက်နှာပြင် စစ်ဆေးမှုများအတွက် ခွင့်ပြုချက်</div>
+            </div>
+            <select id="setting-perm-camera" class="custom-select">
+              <option value="ask">အမြဲမေးမြန်းရန် (Ask every time)</option>
+              <option value="allow">အလိုအလျောက် ခွင့်ပြုရန် (Allow)</option>
+              <option value="block">ပိတ်ပင်ထားရန် (Block)</option>
+            </select>
+          </div>
+          <div class="setting-option-row">
+            <div>
+              <div class="option-label">Microphone (မိုက်ခရိုဖုန်း အသုံးပြုခွင့်)</div>
+              <div class="option-sub">အသံသွင်းခြင်းနှင့် Voice search အတွက် ခွင့်ပြုချက်</div>
+            </div>
+            <select id="setting-perm-mic" class="custom-select">
+              <option value="ask">အမြဲမေးမြန်းရန် (Ask every time)</option>
+              <option value="allow">အလိုအလျောက် ခွင့်ပြုရန် (Allow)</option>
+              <option value="block">ပိတ်ပင်ထားရန် (Block)</option>
+            </select>
+          </div>
+          <div class="setting-option-row">
+            <div>
+              <div class="option-label">Location (တည်နေရာ တောင်းဆိုခွင့်)</div>
+              <div class="option-sub">မြေပုံနှင့် ဒေသဆိုင်ရာ အချက်အလက်များအတွက် ခွင့်ပြုချက်</div>
+            </div>
+            <select id="setting-perm-geo" class="custom-select">
+              <option value="ask">အမြဲမေးမြန်းရန် (Ask every time)</option>
+              <option value="allow">အလိုအလျောက် ခွင့်ပြုရန် (Allow)</option>
+              <option value="block">ပိတ်ပင်ထားရန် (Block)</option>
+            </select>
+          </div>
         </section>
 
         <!-- Privacy & Storage -->
         <section class="settings-section">
-          <h3 class="section-title">🗑️ ကိုယ်ရေးအချက်အလက် ရှင်းလင်းခြင်း</h3>
+          <h3 class="section-title">🗑️ ကိုယ်ရေးအချက်အလက်နှင့် Caches ရှင်းလင်းခြင်း</h3>
           <div class="setting-option-row">
             <div>
               <div class="option-label">ကြည့်ရှုခဲ့သည့် သမိုင်းမှတ်တမ်းနှင့် Caches များ ဖျက်ရန်</div>
-              <div class="option-sub">Local History နှင့် ရှာဖွေမှုများကို ရှင်းလင်းပါမည်</div>
+              <div class="option-sub">Local History၊ Cookies နှင့် ယာယီဒေတာများကို ရှင်းလင်းပါမည်</div>
             </div>
-            <button id="btn-clear-data" class="btn-secondary-danger">ရှင်းလင်းမည်</button>
+            <button id="btn-clear-data" class="btn-secondary-danger">အားလုံး ရှင်းလင်းမည်</button>
           </div>
         </section>
 
@@ -324,6 +430,63 @@
       </div>
       <div id="history-list-container" class="item-list-container">
         <!-- Dynamic History -->
+      </div>
+    </div>
+  </div>
+
+  <!-- 6. Passkey & Touch ID Verification Pop-up Sheet -->
+  <div id="modal-passkey-prompt" class="modal-backdrop hidden">
+    <div class="modal-box modal-sm passkey-modal">
+      <div class="passkey-header">
+        <div class="passkey-badge-icon">🌸</div>
+        <h3 class="passkey-title">Google Passkey & Touch ID အတည်ပြုခြင်း</h3>
+        <p class="passkey-subtitle">အကောင့်ပိုင်ရှင် ဟုတ်/မဟုတ် စစ်ဆေးရန် အောက်ပါ နည်းလမ်းများမှ ရွေးချယ်ပါ</p>
+      </div>
+
+      <div class="passkey-account-chip">
+        <span class="user-avatar-icon">👤</span>
+        <span id="passkey-user-email" class="user-email-text">Google Account</span>
+      </div>
+
+      <div class="passkey-actions-list">
+        <!-- 1. Native Touch ID Button -->
+        <button id="btn-passkey-touchid" class="passkey-action-btn primary-action">
+          <span class="btn-action-icon">👆</span>
+          <div class="btn-action-text">
+            <strong>Touch ID ဖြင့် အတည်ပြုမည်</strong>
+            <small>Macbook Touch ID Sensor ပေါ်သို့ လက်တင်ပါ</small>
+          </div>
+        </button>
+
+        <!-- 2. Switch to Password -->
+        <button id="btn-passkey-password" class="passkey-action-btn secondary-action">
+          <span class="btn-action-icon">🔑</span>
+          <div class="btn-action-text">
+            <strong>စကားဝှက် (Password) ဖြင့် ဝင်မည်</strong>
+            <small>သင့် Google Password ကို ရိုက်ထည့်၍ Sign-in ဝင်ပါ</small>
+          </div>
+        </button>
+
+        <!-- 3. Google Prompt (Phone) -->
+        <button id="btn-passkey-phone" class="passkey-action-btn secondary-action">
+          <span class="btn-action-icon">📱</span>
+          <div class="btn-action-text">
+            <strong>ဖုန်းဖြင့် အတည်ပြုမည် (Google Prompt)</strong>
+            <small>ဖုန်းသို့ ပေးပို့သော အတည်ပြုနံပါတ်ကို နှိပ်ပါ</small>
+          </div>
+        </button>
+
+        <!-- 4. Try Another Way -->
+        <button id="btn-passkey-try-another" class="passkey-action-btn outline-action">
+          <span class="btn-action-icon">🔄</span>
+          <div class="btn-action-text">
+            <strong>အခြားနည်းလမ်းများ ကြည့်မည် (Try Another Way)</strong>
+          </div>
+        </button>
+      </div>
+
+      <div class="modal-footer-simple">
+        <button class="btn-text-close" data-close="modal-passkey-prompt">မလုပ်ဆောင်တော့ပါ (Cancel)</button>
       </div>
     </div>
   </div>

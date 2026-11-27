@@ -110,6 +110,46 @@
   --card-bg: #231728;
 }
 
+/* 💎 Diamond Ice Theme */
+[data-theme="diamond"] {
+  --bg-chrome: rgba(240, 249, 255, 0.94);
+  --bg-chrome-solid: #EBF8FF;
+  --bg-surface: #FFFFFF;
+  --bg-tab: rgba(224, 242, 254, 0.7);
+  --bg-tab-hover: rgba(186, 230, 253, 0.9);
+  --bg-tab-active: #FFFFFF;
+  --bg-input: #FFFFFF;
+  --border-color: rgba(14, 165, 233, 0.2);
+  --border-focus: #0EA5E9;
+  --text-main: #0C4A6E;
+  --text-muted: #0284C7;
+  --primary-accent: #0284C7;
+  --primary-gradient: linear-gradient(135deg, #38BDF8 0%, #F472B6 100%);
+  --accent-gold: #38BDF8;
+  --modal-backdrop: rgba(8, 47, 73, 0.38);
+  --card-bg: rgba(255, 255, 255, 0.98);
+}
+
+/* 🍑 Peach Blossom Theme */
+[data-theme="peach"] {
+  --bg-chrome: rgba(255, 247, 240, 0.94);
+  --bg-chrome-solid: #FFF3EB;
+  --bg-surface: #FFFFFF;
+  --bg-tab: rgba(254, 237, 222, 0.7);
+  --bg-tab-hover: rgba(253, 218, 190, 0.9);
+  --bg-tab-active: #FFFFFF;
+  --bg-input: #FFFFFF;
+  --border-color: rgba(249, 115, 22, 0.2);
+  --border-focus: #F97316;
+  --text-main: #431407;
+  --text-muted: #9A3412;
+  --primary-accent: #EA580C;
+  --primary-gradient: linear-gradient(135deg, #FB923C 0%, #FDA4AF 100%);
+  --accent-gold: #F59E0B;
+  --modal-backdrop: rgba(67, 20, 7, 0.38);
+  --card-bg: rgba(255, 255, 255, 0.98);
+}
+
 * {
   margin: 0;
   padding: 0;
@@ -847,6 +887,8 @@ body {
 .lavender-preview { background: linear-gradient(135deg, #F5F3FF 0%, #A78BFA 100%); }
 .rosegold-preview { background: linear-gradient(135deg, #FFF7F2 0%, #E07A5F 100%); }
 .midnight-preview { background: linear-gradient(135deg, #1A121E 0%, #F472B6 100%); }
+.diamond-preview { background: linear-gradient(135deg, #E0F2FE 0%, #38BDF8 100%); }
+.peach-preview { background: linear-gradient(135deg, #FED7AA 0%, #FB923C 100%); }
 
 .theme-name {
   font-size: 12px;
@@ -1033,6 +1075,144 @@ input:checked + .slider:before {
   color: #EF4444;
   font-size: 12px;
   cursor: pointer;
+}
+
+/* Passkey & Biometric Authenticator Sheet */
+.modal-sm {
+  width: 480px;
+}
+
+.passkey-modal {
+  padding: 24px;
+  border-radius: 24px;
+  background: var(--card-bg);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.2), var(--shadow-glow);
+  border: 1px solid var(--border-focus);
+}
+
+.passkey-header {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.passkey-badge-icon {
+  font-size: 32px;
+  animation: gentleFloat 2.5s ease-in-out infinite;
+}
+
+.passkey-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.passkey-subtitle {
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.passkey-account-chip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: var(--bg-tab);
+  border: 1px solid var(--border-color);
+  padding: 8px 16px;
+  border-radius: var(--radius-full);
+  margin-bottom: 20px;
+}
+
+.user-avatar-icon {
+  font-size: 14px;
+}
+
+.user-email-text {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--primary-accent);
+}
+
+.passkey-actions-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.passkey-action-btn {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 16px;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: all var(--transition-fast);
+  text-align: left;
+  background: var(--bg-tab);
+  color: var(--text-main);
+}
+
+.passkey-action-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-sm);
+  border-color: var(--border-focus);
+}
+
+.passkey-action-btn.primary-action {
+  background: var(--primary-gradient);
+  color: #FFFFFF;
+}
+
+.passkey-action-btn.primary-action .btn-action-text small {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.passkey-action-btn.secondary-action:hover {
+  background: var(--bg-tab-hover);
+}
+
+.btn-action-icon {
+  font-size: 22px;
+}
+
+.btn-action-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.btn-action-text strong {
+  font-size: 13px;
+}
+
+.btn-action-text small {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.modal-footer-simple {
+  display: flex;
+  justify-content: center;
+  padding-top: 8px;
+}
+
+.btn-text-close {
+  background: transparent;
+  border: none;
+  font-size: 12px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.btn-text-close:hover {
+  color: var(--primary-accent);
 }
 
 /* Toast Popup */

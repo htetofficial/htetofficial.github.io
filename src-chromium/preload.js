@@ -41,6 +41,11 @@ contextBridge.exposeInMainWorld('htetAPI', {
   getRandomQuote: () => ipcRenderer.invoke('data:getRandomQuote'),
   searchDictionary: (query) => ipcRenderer.invoke('data:searchDictionary', query),
 
+  // Biometrics & Authentication
+  triggerTouchID: () => ipcRenderer.invoke('auth:touchID'),
+  switchAuthMethod: (method) => ipcRenderer.invoke('auth:switchMethod', method), // 'password' | 'phone' | 'try_another'
+
+
   // Events from Main process
   onTabCreated: (cb) => ipcRenderer.on('tab:created', (_, data) => cb(data)),
   onTabUpdated: (cb) => ipcRenderer.on('tab:updated', (_, data) => cb(data)),

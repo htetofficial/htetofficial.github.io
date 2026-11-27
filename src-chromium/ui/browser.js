@@ -66,6 +66,30 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (document.getElementById('setting-zawgyi-toggle')) {
     document.getElementById('setting-zawgyi-toggle').checked = settings.zawgyiFix !== false;
   }
+  if (document.getElementById('setting-touchid-toggle')) {
+    document.getElementById('setting-touchid-toggle').checked = settings.touchIDAutoPrompt !== false;
+  }
+  if (document.getElementById('setting-popups-toggle')) {
+    document.getElementById('setting-popups-toggle').checked = settings.allowPopups !== false;
+  }
+  if (document.getElementById('setting-autofill-toggle')) {
+    document.getElementById('setting-autofill-toggle').checked = settings.autoFillPasswords !== false;
+  }
+  if (document.getElementById('setting-audio-icon-toggle')) {
+    document.getElementById('setting-audio-icon-toggle').checked = settings.audioIndicator !== false;
+  }
+  if (document.getElementById('setting-discard-tabs-toggle')) {
+    document.getElementById('setting-discard-tabs-toggle').checked = settings.autoDiscardTabs !== false;
+  }
+  if (document.getElementById('setting-perm-camera')) {
+    document.getElementById('setting-perm-camera').value = settings.permCamera || 'ask';
+  }
+  if (document.getElementById('setting-perm-mic')) {
+    document.getElementById('setting-perm-mic').value = settings.permMicrophone || 'ask';
+  }
+  if (document.getElementById('setting-perm-geo')) {
+    document.getElementById('setting-perm-geo').value = settings.permGeolocation || 'ask';
+  }
 
   // Toast Helper
   function showToast(message, duration = 2500) {
@@ -387,6 +411,120 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   });
 
+  const touchidToggle = document.getElementById('setting-touchid-toggle');
+  if (touchidToggle) {
+    touchidToggle.addEventListener('change', async (e) => {
+      await window.htetAPI.saveSettings({ touchIDAutoPrompt: e.target.checked });
+      showToast(e.target.checked ? 'Touch ID Auto-Prompt ဖွင့်ထားပါသည်' : 'Touch ID Auto-Prompt ပိတ်ထားပါသည်');
+    });
+  }
+
+  const popupsToggle = document.getElementById('setting-popups-toggle');
+  if (popupsToggle) {
+    popupsToggle.addEventListener('change', async (e) => {
+      await window.htetAPI.saveSettings({ allowPopups: e.target.checked });
+      showToast(e.target.checked ? 'Popup ဝင်းဒိုးများ ခွင့်ပြုထားပါသည်' : 'Popup ဝင်းဒိုးများ ပိတ်ထားပါသည်');
+    });
+  }
+
+  const autofillToggle = document.getElementById('setting-autofill-toggle');
+  if (autofillToggle) {
+    autofillToggle.addEventListener('change', async (e) => {
+      await window.htetAPI.saveSettings({ autoFillPasswords: e.target.checked });
+      showToast(e.target.checked ? 'Password Auto-fill စနစ် ဖွင့်ထားပါသည်' : 'Password Auto-fill စနစ် ပိတ်ထားပါသည်');
+    });
+  }
+
+  const audioIconToggle = document.getElementById('setting-audio-icon-toggle');
+  if (audioIconToggle) {
+    audioIconToggle.addEventListener('change', async (e) => {
+      await window.htetAPI.saveSettings({ audioIndicator: e.target.checked });
+      showToast('Tab Audio Indicator ပြောင်းလဲပြီးပါပြီ');
+    });
+  }
+
+  const discardTabsToggle = document.getElementById('setting-discard-tabs-toggle');
+  if (discardTabsToggle) {
+    discardTabsToggle.addEventListener('change', async (e) => {
+      await window.htetAPI.saveSettings({ autoDiscardTabs: e.target.checked });
+      showToast('RAM Memory ချွေတာရေး စနစ် ပြောင်းလဲပြီးပါပြီ');
+    });
+  }
+
+  const permCam = document.getElementById('setting-perm-camera');
+  if (permCam) {
+    permCam.addEventListener('change', async (e) => {
+      await window.htetAPI.saveSettings({ permCamera: e.target.value });
+      showToast('Camera Permission ပြောင်းလဲပြီးပါပြီ');
+    });
+  }
+
+  const permMic = document.getElementById('setting-perm-mic');
+  if (permMic) {
+    permMic.addEventListener('change', async (e) => {
+      await window.htetAPI.saveSettings({ permMicrophone: e.target.value });
+      showToast('Microphone Permission ပြောင်းလဲပြီးပါပြီ');
+    });
+  }
+
+  const permGeo = document.getElementById('setting-perm-geo');
+  if (permGeo) {
+    permGeo.addEventListener('change', async (e) => {
+      await window.htetAPI.saveSettings({ permGeolocation: e.target.value });
+      showToast('Location Permission ပြောင်းလဲပြီးပါပြီ');
+    });
+  }
+
+  // Passkey Modal Elements & Handlers
+  const modalPasskeyPrompt = document.getElementById('modal-passkey-prompt');
+  const passkeyUserEmail = document.getElementById('passkey-user-email');
+  const btnPasskeyTouchID = document.getElementById('btn-passkey-touchid');
+  const btnPasskeyPassword = document.getElementById('btn-passkey-password');
+  const btnPasskeyPhone = document.getElementById('btn-passkey-phone');
+  const btnPasskeyTryAnother = document.getElementById('btn-passkey-try-another');
+
+  if (btnPasskeyTouchID) {
+    btnPasskeyTouchID.addEventListener('click', async () => {
+      showToast('Touch ID စစ်ဆေးနေပါသည်...');
+      const res = await window.htetAPI.triggerTouchID();
+      if (res && res.success) {
+        showToast('Touch ID အတည်ပြုမှု အောင်မြင်ပါသည်! 🌸');
+        closeAllModals(true);
+      } else {
+        showToast(res?.error || 'Touch ID အတည်ပြုမှု မအောင်မြင်ပါ');
+      }
+    });
+  }
+
+  if (btnPasskeyPassword) {
+    btnPasskeyPassword.addEventListener('click', async () => {
+      showToast('Password ဖြင့် ဝင်ရန် ပြောင်းလဲနေပါသည်...');
+      const ok = await window.htetAPI.switchAuthMethod('password');
+      if (ok) {
+        showToast('Password စာမျက်နှာသို့ ပြောင်းလဲပြီးပါပြီ 🔑');
+      }
+      closeAllModals(true);
+    });
+  }
+
+  if (btnPasskeyPhone) {
+    btnPasskeyPhone.addEventListener('click', async () => {
+      showToast('ဖုန်းသို့ အတည်ပြုချက် ပို့ဆောင်နေပါသည်...');
+      const ok = await window.htetAPI.switchAuthMethod('phone');
+      if (ok) {
+        showToast('ဖုန်းသို့ Google Prompt ပေးပို့ပြီးပါပြီ 📱');
+      }
+      closeAllModals(true);
+    });
+  }
+
+  if (btnPasskeyTryAnother) {
+    btnPasskeyTryAnother.addEventListener('click', async () => {
+      await window.htetAPI.switchAuthMethod('try_another');
+      closeAllModals(true);
+    });
+  }
+
   // 4. Bookmarks Modal
   async function renderBookmarksModal() {
     const container = document.getElementById('bookmarks-list-container');
@@ -505,7 +643,19 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   window.htetAPI.onTriggerAction((action) => {
-    switch (action) {
+    const actType = typeof action === 'string' ? action : action?.action;
+    const actPayload = typeof action === 'object' ? action : {};
+
+    if (actType === 'showPasskeyPrompt') {
+      if (passkeyUserEmail && actPayload.email) {
+        passkeyUserEmail.textContent = actPayload.email;
+      }
+      openModal(modalPasskeyPrompt, 'passkey');
+      showToast('Passkey & Biometric အတည်ပြုချက် ရောက်ရှိပါသည် 🌸');
+      return;
+    }
+
+    switch (actType) {
       case 'openTabOverview':
         openModal(modalOverview, 'overview');
         break;
