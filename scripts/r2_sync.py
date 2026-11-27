@@ -78,6 +78,8 @@ def upload_file(rel_path, local_path):
 
         url = f'{ENDPOINT}/{BUCKET_NAME}/{urllib.parse.quote(key, safe="/-_.~")}'
         req = urllib.request.Request(url, data=data, method='PUT')
+        req.add_header('Host', HOST)
+        req.add_header('Content-Length', str(len(data)))
         req.add_header('cache-control', cache_control)
         req.add_header('content-type', content_type)
         req.add_header('x-amz-date', amzdate)
