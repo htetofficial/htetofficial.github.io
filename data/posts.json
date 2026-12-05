@@ -1,5 +1,43 @@
 [
   {
+    "id": "post-silences-that-breed-violence",
+    "slug": "silences-that-breed-violence",
+    "type": "thought",
+    "is_pinned": true,
+    "tag_mm": "ဖီမီနစ်အက်ဆေး",
+    "tag_en": "Feminist Essay",
+    "date": "2026-12-05",
+    "location_mm": "ရန်ကုန်မြို့",
+    "location_en": "Yangon, Myanmar",
+    "title_mm": "အကြမ်းဖက်မှုတွေကို မွေးဖွားပေးနေတဲ့ တိတ်ဆိတ်ခြင်းများ",
+    "title_en": "Silences That Breed Violence — Breaking Bystander Complicity, Patriarchy, and Everyday Impunity",
+    "content_mm": "ညနေစောင်း နေဝင်ရီတရောအချိန်မျိုးမှာ အိမ်ပြန်ဖို့ လမ်းလျှောက်လာတိုင်း ကျွန်မမှာ နားကြပ်တပ်ထားရင်တောင် ဘယ်တော့မှ နှစ်ဖက်စလုံး မတပ်ဘဲ တစ်ဖက်ကို အမြဲချွတ်ထားတဲ့ အကျင့်တစ်ခု ရှိနေတယ်။\n\nအမျိုးသမီးတစ်ယောက် အကြမ်းဖက်ခံရတဲ့အခါ ကျွန်မတို့ရဲ့ အကူအညီတောင်းတဲ့ အော်ဟစ်သံထက် ပိုပြီး ကြောက်ဖို့ကောင်းတာက အဲဒီအသံကို ဖုံးအုပ်ပစ်လိုက်တဲ့ လူ့အဖွဲ့အစည်းရဲ့ တိတ်ဆိတ်ခြင်းပဲ။ နှစ်စဉ် ၁၆ ရက်တာ လှုပ်ရှားမှုတွေ ရှိနေပေမဲ့ ကျွန်မတို့အတွက် ဒီတိုက်ပွဲက ၃၆၅ ရက်လုံး ဖြစ်နေတာပါ။\n\n• စိတ်ပိုင်းဆိုင်ရာ၊ စီးပွားရေးနှင့် ဒစ်ဂျစ်တယ် အကြမ်းဖက်မှု အလွှာများ\n• ဖိုဝါဒစနစ်၊ 'အပြစ်နှစ်ထပ်' နှင့် ခံရသူကို အပြစ်တင်ခြင်း (Victim Blaming)\n• အာဏာမညီမျှမှုတွင် နှုတ်ဆိတ်နေခြင်းသည် ကြားနေခြင်း မဟုတ်ကြောင်း\n• ဘယ်အမျိုးသမီးကိုမှ နောက်ချန်မထားရေး (Intersectionality)\n• သနားကရုဏာထက် ကျော်လွန်၍ မိသားစု၊ ကျောင်း၊ အွန်လိုင်းနှင့် စနစ်ပိုင်းဆိုင်ရာ စုပေါင်းပြောင်းလဲမှု\n\nဒီညတော့ ကျွန်မ အိမ်ပြန်လမ်းမှာ နားကြပ်နှစ်ဖက်စလုံး တပ်ပြီး ဂုဏ်သိက္ခာရှိရှိ လျှောက်လို့ရမယ့် တစ်နေ့ကို မျှော်လင့်ရင်း...။",
+    "content_en": "Whenever I walk home at dusk, even when wearing earphones, I never put both earbuds in—leaving one ear open for footsteps, catcalls, and threats.\n\nWhen a woman faces violence, more terrifying than her cry for help is society's bystander silence that smothers it. Campaigns run for 16 days, yet our struggle is 365 days a year.\n\n• Unseen layers: psychological, economic, and digital violence\n• Patriarchy, the 'double offense' against trans women, and victim blaming\n• Why silence under unequal power is never neutrality\n• Intersectional solidarity leaving no woman behind\n• From pity to action across families, schools, friend groups, digital spaces, male allies, and policy reform\n\nHoping for the day we can walk home with both earbuds in, free from fear and with full dignity.",
+    "category_mm": "ဖီမီနစ်သဘောတရားနှင့် လူမှုရေးဝေဖန်ချက်",
+    "category_en": "Feminist Theory & Social Critique",
+    "categories_mm": [
+      "ဖီမီနစ်သဘောတရားနှင့် လူမှုရေးဝေဖန်ချက်",
+      "ဖီမီနစ် ရပ်တည်ချက်နှင့် တရားမျှတမှု"
+    ],
+    "categories_en": [
+      "Feminist Theory & Social Critique",
+      "Feminist Advocacy & Anti-Impunity"
+    ],
+    "read_time_mm": "၁၀ မိနစ်",
+    "read_time_en": "10 min",
+    "tags": [
+      "Htet",
+      "16DaysOfActivism",
+      "EndGBV",
+      "BreakTheSilence",
+      "TransWomenAreWomen"
+    ],
+    "author_mm": "ထက်",
+    "author_en": "Htet",
+    "image": "assets/images/silences-that-breed-violence-cover.svg",
+    "article_link": "article.html?id=silences-that-breed-violence"
+  },
+  {
     "id": "post-myanmar-needs-to-change",
     "slug": "myanmar-needs-to-change",
     "type": "thought",

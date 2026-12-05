@@ -1,5 +1,79 @@
 window.HTET_POSTS_BACKUP = [
   {
+    "id": "post-silences-that-breed-violence",
+    "slug": "silences-that-breed-violence",
+    "type": "thought",
+    "is_pinned": true,
+    "tag_mm": "ဖီမီနစ်အက်ဆေး",
+    "tag_en": "Feminist Essay",
+    "date": "2026-12-05",
+    "location_mm": "ရန်ကုန်မြို့",
+    "location_en": "Yangon, Myanmar",
+    "title_mm": "အကြမ်းဖက်မှုတွေကို မွေးဖွားပေးနေတဲ့ တိတ်ဆိတ်ခြင်းများ",
+    "title_en": "Silences That Breed Violence — Breaking Bystander Complicity, Patriarchy, and Everyday Impunity",
+    "content_mm": "ညနေစောင်း နေဝင်ရီတရောအချိန်မျိုးမှာ အိမ်ပြန်ဖို့ လမ်းလျှောက်လာတိုင်း ကျွန်မမှာ နားကြပ်တပ်ထားရင်တောင် ဘယ်တော့မှ နှစ်ဖက်စလုံး မတပ်ဘဲ တစ်ဖက်ကို အမြဲချွတ်ထားတဲ့ အကျင့်တစ်ခု ရှိနေတယ်။\n\nအမျိုးသမီးတစ်ယောက် အကြမ်းဖက်ခံရတဲ့အခါ ကျွန်မတို့ရဲ့ အကူအညီတောင်းတဲ့ အော်ဟစ်သံထက် ပိုပြီး ကြောက်ဖို့ကောင်းတာက အဲဒီအသံကို ဖုံးအုပ်ပစ်လိုက်တဲ့ လူ့အဖွဲ့အစည်းရဲ့ တိတ်ဆိတ်ခြင်းပဲ။ နှစ်စဉ် ၁၆ ရက်တာ လှုပ်ရှားမှုတွေ ရှိနေပေမဲ့ ကျွန်မတို့အတွက် ဒီတိုက်ပွဲက ၃၆၅ ရက်လုံး ဖြစ်နေတာပါ။\n\n• စိတ်ပိုင်းဆိုင်ရာ၊ စီးပွားရေးနှင့် ဒစ်ဂျစ်တယ် အကြမ်းဖက်မှု အလွှာများ\n• ဖိုဝါဒစနစ်၊ 'အပြစ်နှစ်ထပ်' နှင့် ခံရသူကို အပြစ်တင်ခြင်း (Victim Blaming)\n• အာဏာမညီမျှမှုတွင် နှုတ်ဆိတ်နေခြင်းသည် ကြားနေခြင်း မဟုတ်ကြောင်း\n• ဘယ်အမျိုးသမီးကိုမှ နောက်ချန်မထားရေး (Intersectionality)\n• သနားကရုဏာထက် ကျော်လွန်၍ မိသားစု၊ ကျောင်း၊ အွန်လိုင်းနှင့် စနစ်ပိုင်းဆိုင်ရာ စုပေါင်းပြောင်းလဲမှု\n\nဒီညတော့ ကျွန်မ အိမ်ပြန်လမ်းမှာ နားကြပ်နှစ်ဖက်စလုံး တပ်ပြီး ဂုဏ်သိက္ခာရှိရှိ လျှောက်လို့ရမယ့် တစ်နေ့ကို မျှော်လင့်ရင်း...။",
+    "content_en": "Whenever I walk home at dusk, even when wearing earphones, I never put both earbuds in—leaving one ear open for footsteps, catcalls, and threats.\n\nWhen a woman faces violence, more terrifying than her cry for help is society's bystander silence that smothers it. Campaigns run for 16 days, yet our struggle is 365 days a year.\n\n• Unseen layers: psychological, economic, and digital violence\n• Patriarchy, the 'double offense' against trans women, and victim blaming\n• Why silence under unequal power is never neutrality\n• Intersectional solidarity leaving no woman behind\n• From pity to action across families, schools, friend groups, digital spaces, male allies, and policy reform\n\nHoping for the day we can walk home with both earbuds in, free from fear and with full dignity.",
+    "category_mm": "ဖီမီနစ်သဘောတရားနှင့် လူမှုရေးဝေဖန်ချက်",
+    "category_en": "Feminist Theory & Social Critique",
+    "categories_mm": [
+      "ဖီမီနစ်သဘောတရားနှင့် လူမှုရေးဝေဖန်ချက်",
+      "ဖီမီနစ် ရပ်တည်ချက်နှင့် တရားမျှတမှု"
+    ],
+    "categories_en": [
+      "Feminist Theory & Social Critique",
+      "Feminist Advocacy & Anti-Impunity"
+    ],
+    "read_time_mm": "၁၀ မိနစ်",
+    "read_time_en": "10 min",
+    "tags": [
+      "Htet",
+      "16DaysOfActivism",
+      "EndGBV",
+      "BreakTheSilence",
+      "TransWomenAreWomen"
+    ],
+    "author_mm": "ထက်",
+    "author_en": "Htet",
+    "image": "assets/images/silences-that-breed-violence-cover.svg",
+    "article_link": "article.html?id=silences-that-breed-violence"
+  },
+  {
+    "id": "post-myanmar-needs-to-change",
+    "slug": "myanmar-needs-to-change",
+    "type": "thought",
+    "is_pinned": true,
+    "tag_mm": "လူမှုရေးဝေဖန်ချက်",
+    "tag_en": "Social Critique",
+    "date": "2026-11-24",
+    "location_mm": "ရန်ကုန်မြို့",
+    "location_en": "Yangon, Myanmar",
+    "title_mm": "မြန်မာတွေပြင်ဖို့လိုပြီ",
+    "title_en": "Time for Myanmar to Change — 16 Mindsets We Must Urgently Reform",
+    "content_mm": "ချစ်ခင်လေးစားရတဲ့ မြန်မာပြည်သူပြည်သားအပေါင်းတို့ရှင့်...\n\nဒီနေ့ ကျွန်မ ရှင်တို့ နားထောင်လို့ကောင်းမယ့် စကားလုံးလှလှလေးတွေနဲ့ ချော့ပြောဖို့၊ မြှောက်ပြောဖို့ မဟုတ်ဘူး။ ကျွန်မ နာမည် \"ထက်\" ပါ။ ကျွန်မ ဘယ်တုန်းကမှ ကိုယ့်လူမျိုးကို မျက်နှာသာရအောင် ညာမပြောတတ်ဘူး။ အမှန်တရားဆိုတာ ခါးတယ်ရှင့်။ ဆေးခါးကြီးလိုပဲ။ ဒါပေမဲ့ ရောဂါပျောက်ချင်ရင်တော့ အဲဒီဆေးခါးကြီးကို မျက်စိမှိတ်ပြီး သောက်ရမှာပဲ။\n\nကမ္ဘာမှာ မြန်မာဟေ့လို့ တကယ်တမ်း ဂုဏ်ယူဝင့်ကြွားစွာ ပြောနိုင်တဲ့အချိန်ကို ရောက်ချင်ရင် ဘယ်ကယ်တင်ရှင်ကိုမှ မျှော်မနေနဲ့။ ကျွန်မတို့ မြန်မာတွေကိုယ်တိုင် ပြင်ရမယ့် အကျင့်ဆိုးတွေ၊ စိတ်ဓာတ်အမှားတွေ အများကြီး ရှိနေတယ်။ ဒီနေ့ အဲဒီအချက် (၁၆) ချက်ကို ကျွန်မ တစ်ခုချင်း ထောက်ပြမယ်။\n\n၁။ အဆိုးမြင်မှု (Pessimism)\n၂။ ကြွားဝါတတ်မှု (Boasting)\n၃။ အားနာတတ်မှု (Excessive Ahnarde)\n၄။ မရှက်သင့်၊ မကြောက်သင့်တဲ့နေရာမှာ အရှက်အကြောက်ကြီးမှု (Inverted Shame & Fear)\n၅။ မနာလိုဝန်တိုမှု မစ္ဆရိယစိတ် (Crab Mentality)\n၆။ ပုဂ္ဂိုလ်ရေးအစွဲအလမ်းရှိမှု (Personality Cult)\n၇။ မျက်နှာကြီးရာ ဟင်းဖတ်ပါမှု (Favoritism & Classism)\n၈။ အဟောင်းကို ခင်တွယ်ကာ အစွဲအလမ်းကြီးမှု (Blind Traditionalism)\n၉။ စာလာပေလာဆိုတိုင်း ဝေဖန်ဆန်းစစ်မှုမလုပ်ဘဲ ယုံကြည်မှု (Dogmatism)\n၁၀။ ကံ၊ ကံ၏အကျိုးကို အဓိပ္ပာယ်လွဲပြီး ယုံကြည်မှုကြီးမားမှု (Fatalism)\n၁၁။ ရိုးဖြောင့်မှုမှသည် ရိုးအမှုဆီသို့ ရောက်နေမှု (Gullibility)\n၁၂။ ရေများရာ မိုးရွာမှု (Supporting Only the Privileged)\n၁၃။ မဟုတ်တဲ့၊ မလိုတဲ့နေရာမှာ ဂုဏ်ပကာသနများမှု (Empty Ostentation)\n၁၄။ အလွယ်လမ်းလိုက်မှု (Shortcuts)\n၁၅။ စည်းကမ်းမရှိမှု (Indiscipline)\n၁၆။ အုပ်စုစိတ်ဓာတ်၊ အသင်းအဖွဲ့စိတ်ဓာတ်မရှိမှု (Lack of Teamwork)\n\nမနက်ဖြန်ကစပြီး အဆိုးမြင်တာတွေ လျှော့ကြပါ။ မကြွားဘဲ အလုပ်လုပ်ပြကြပါ။ မဟုတ်တာကို အားမနာဘဲ ငြင်းရဲကြပါ။ ဝေဖန်ပိုင်းခြားတဲ့ ဦးနှောက်ကို သုံးကြပါ။ စည်းကမ်းရှိကြပါ။ တစ်ယောက်နဲ့တစ်ယောက် ခြေမထိုးဘဲ လက်တွဲပြီး ရှေ့ဆက်ကြပါ။",
+    "content_en": "Dear citizens of Myanmar...\n\nToday, I am not here to flatter you with sweet words. My name is Htet. Truth is inherently bitter, like strong medicine—but to cure our societal afflictions, we must drink it.\n\nIf we genuinely wish to take pride in our place on the global stage, we must stop waiting for saviors and confront 16 critical cultural dysfunctions:\n\n1. Chronic Pessimism & Cynicism\n2. Empty Boasting & Living in the Past\n3. Excessive \"Ahnarde\" (Misplaced Politeness)\n4. Inverted Shame and Fear\n5. Envy & Crab Mentality\n6. Personality Cults over Principles\n7. Sucking Up to Power and Wealth\n8. Blind Attachment to Antiquated Traditions\n9. Dogmatism & Absence of Critical Thinking\n10. Fatalism & Misinterpretation of Karma\n11. Devolution from Integrity to Gullible Naivety\n12. Supporting Only the Already Privileged\n13. Superficial Ostentation & Vanity\n14. Shortcuts & Get-Rich-Quick Schemes\n15. Pervasive Indiscipline & Lawlessness\n16. Deficit of Teamwork & Collective Spirit\n\nStarting tomorrow: diminish cynicism; demonstrate capability through quiet work; refuse injustice without timid compromise; apply critical thinking; uphold civic discipline; and march forward hand-in-hand.",
+    "category_mm": "လူမှုရေးဝေဖန်ချက်နှင့် တွေးခေါ်မှု ပြုပြင်ပြောင်းလဲရေး",
+    "category_en": "Social Critique & Cultural Reform",
+    "categories_mm": [
+      "လူမှုရေးဝေဖန်ချက်နှင့် တွေးခေါ်မှု ပြုပြင်ပြောင်းလဲရေး",
+      "နိုင်ငံသားစိတ်ဓာတ်"
+    ],
+    "categories_en": [
+      "Social Critique & Cultural Reform",
+      "Civic Mindset"
+    ],
+    "read_time_mm": "၈ မိနစ်",
+    "read_time_en": "8 min",
+    "tags": [
+      "Htet",
+      "MyanmarReform",
+      "CriticalThinking",
+      "Mindset"
+    ],
+    "author_mm": "ထက်",
+    "author_en": "Htet",
+    "image": "assets/images/myanmar-needs-to-change-cover.svg"
+  },
+  {
     "id": "post-what-is-political-legitimacy",
     "slug": "post-what-is-political-legitimacy",
     "type": "thought",

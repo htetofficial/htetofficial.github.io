@@ -4,7 +4,7 @@
  * Supports Android, iOS, iPadOS, macOS, and Windows
  */
 
-const CACHE_NAME = 'htet-pwa-v7.3';
+const CACHE_NAME = 'htet-pwa-v7.4';
 const CORE_SHELL_ASSETS = [
   './',
   './index.html',
@@ -113,6 +113,7 @@ const CORE_SHELL_ASSETS = [
   './assets/images/jk-rowling-trans-rights-uksc-cover.svg',
   './assets/images/femininity-is-not-weakness-cover.svg',
   './assets/images/myanmar-needs-to-change-cover.svg',
+  './assets/images/silences-that-breed-violence-cover.svg',
   './assets/images/women-inventors-stem-post.svg',
   './assets/images/political-legitimacy-post.svg'
 ];

@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 675" width="1200" height="675" role="img" aria-labelledby="title desc">
+  <title id="title">အကြမ်းဖက်မှုတွေကို မွေးဖွားပေးနေတဲ့ တိတ်ဆိတ်ခြင်းများ</title>
+  <desc id="desc">Editorial cover artwork for Htet's feminist essay: Silences That Breed Violence — Breaking Bystander Complicity, Patriarchy, and Everyday Impunity.</desc>
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#130f16"/>
+      <stop offset="50%" stop-color="#1e1522"/>
+      <stop offset="100%" stop-color="#0e0b10"/>
+    </linearGradient>
+
+    <radialGradient id="orangeGlow" cx="80%" cy="28%" r="55%">
+      <stop offset="0%" stop-color="#EA580C" stop-opacity="0.34"/>
+      <stop offset="50%" stop-color="#E11D48" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#130f16" stop-opacity="0"/>
+    </radialGradient>
+
+    <radialGradient id="roseGlow" cx="18%" cy="78%" r="55%">
+      <stop offset="0%" stop-color="#F43F5E" stop-opacity="0.24"/>
+      <stop offset="60%" stop-color="#9333EA" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#0e0b10" stop-opacity="0"/>
+    </radialGradient>
+
+    <linearGradient id="ribbonGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FB923C"/>
+      <stop offset="50%" stop-color="#EA580C"/>
+      <stop offset="100%" stop-color="#E11D48"/>
+    </linearGradient>
+
+    <linearGradient id="accentBar" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#FB923C"/>
+      <stop offset="50%" stop-color="#F43F5E"/>
+      <stop offset="100%" stop-color="#C084FC"/>
+    </linearGradient>
+
+    <pattern id="grid" width="60" height="60" patternUnits="userSpaceOnUse">
+      <path d="M 60 0 L 0 0 0 60" fill="none" stroke="rgba(255,255,255,0.03)" stroke-width="1"/>
+    </pattern>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1200" height="675" fill="url(#bgGrad)"/>
+  <rect width="1200" height="675" fill="url(#orangeGlow)"/>
+  <rect width="1200" height="675" fill="url(#roseGlow)"/>
+  <rect width="1200" height="675" fill="url(#grid)"/>
+
+  <!-- Right Symbolic Visual: Ripples of Voice Breaking Silence + Orange Ribbon -->
+  <g transform="translate(955, 337)">
+    <!-- Concentric Voice / Solidarity Waves -->
+    <circle cx="0" cy="0" r="240" fill="none" stroke="rgba(251,146,60,0.14)" stroke-width="1.5" stroke-dasharray="8 8"/>
+    <circle cx="0" cy="0" r="185" fill="none" stroke="rgba(244,63,94,0.22)" stroke-width="1.5"/>
+    <circle cx="0" cy="0" r="130" fill="none" stroke="rgba(251,146,60,0.35)" stroke-width="2"/>
+    <circle cx="0" cy="0" r="78" fill="rgba(234,88,12,0.12)" stroke="url(#ribbonGrad)" stroke-width="2.5"/>
+
+    <!-- Stylized Awareness Ribbon (Orange / 16 Days) -->
+    <g transform="translate(0, -4)" fill="none" stroke="url(#ribbonGrad)" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M -26 42 C -12 8, 22 -14, 22 -36 C 22 -52, 10 -62, 0 -62 C -10 -62, -22 -52, -22 -36 C -22 -14, 12 8, 26 42"/>
+    </g>
+
+    <!-- 365 Days Badge -->
+    <text x="0" y="106" fill="#FDBA74" font-family="monospace" font-size="12" font-weight="bold" letter-spacing="2.5" text-anchor="middle">16 DAYS → 365 DAYS</text>
+    <text x="0" y="126" fill="#9CA3AF" font-family="monospace" font-size="10" letter-spacing="1.8" text-anchor="middle">BREAK THE SILENCE</text>
+  </g>
+
+  <!-- Left Editorial Content -->
+  <g transform="translate(80, 72)">
+    <!-- Category Badge -->
+    <g>
+      <rect x="0" y="0" width="350" height="34" rx="17" fill="rgba(234,88,12,0.20)" stroke="#FB923C" stroke-width="1"/>
+      <circle cx="18" cy="17" r="5" fill="#FB923C"/>
+      <text x="34" y="21" fill="#FFEDD5" font-family="monospace" font-size="12" font-weight="bold" letter-spacing="1.4">FEMINIST CRITIQUE &amp; ANTI-VIOLENCE</text>
+    </g>
+
+    <!-- Burmese Title -->
+    <text x="0" y="106" fill="#FFFFFF" font-family="'Pyidaungsu', 'Myanmar3', Georgia, serif" font-size="44" font-weight="bold">အကြမ်းဖက်မှုတွေကို</text>
+    <text x="0" y="168" fill="#FFFFFF" font-family="'Pyidaungsu', 'Myanmar3', Georgia, serif" font-size="44" font-weight="bold">မွေးဖွားပေးနေတဲ့</text>
+    <text x="0" y="232" fill="#FB923C" font-family="'Pyidaungsu', 'Myanmar3', Georgia, serif" font-size="48" font-weight="bold">တိတ်ဆိတ်ခြင်းများ</text>
+
+    <!-- Accent Bar -->
+    <rect x="0" y="262" width="150" height="4" rx="2" fill="url(#accentBar)"/>
+
+    <!-- English Subtitle -->
+    <text x="0" y="308" fill="#F3F4F6" font-family="Georgia, serif" font-size="25" font-weight="normal">Silences That Breed Violence</text>
+    <text x="0" y="338" fill="#9CA3AF" font-family="monospace" font-size="13" letter-spacing="0.9">BYSTANDER COMPLICITY, PATRIARCHY &amp; EVERYDAY SOLIDARITY</text>
+
+    <!-- Excerpt Card -->
+    <g transform="translate(0, 355)">
+      <rect x="0" y="0" width="600" height="76" rx="12" fill="rgba(255,255,255,0.035)" stroke="rgba(255,255,255,0.09)" stroke-width="1"/>
+      <line x1="0" y1="0" x2="0" y2="76" stroke="#FB923C" stroke-width="4"/>
+      <text x="20" y="31" fill="#E5E7EB" font-family="'Pyidaungsu', sans-serif" font-size="14" font-style="italic">“အာဏာမညီမျှတဲ့ အခြေအနေတစ်ခုမှာ နှုတ်ဆိတ်နေခြင်းဆိုတာ ကြားနေခြင်း မဟုတ်ဘူး။”</text>
+      <text x="20" y="56" fill="#9CA3AF" font-family="'Pyidaungsu', sans-serif" font-size="13">နားကြပ်နှစ်ဖက်စလုံး တပ်ပြီး ဂုဏ်သိက္ခာရှိရှိ လမ်းလျှောက်ခွင့်ရှိမယ့် လူ့အဖွဲ့အစည်းဆီသို့...</text>
+    </g>
+
+    <!-- Metadata Footer -->
+    <g transform="translate(0, 452)">
+      <g>
+        <circle cx="16" cy="16" r="16" fill="#EA580C"/>
+        <text x="16" y="21" fill="#FFFFFF" font-family="Georgia, serif" font-size="14" font-weight="bold" text-anchor="middle">ထ</text>
+        <text x="42" y="16" fill="#FFFFFF" font-family="'Pyidaungsu', Georgia, serif" font-size="15" font-weight="bold">ထက် (Htet)</text>
+        <text x="42" y="31" fill="#9CA3AF" font-family="monospace" font-size="11">AUTHOR &amp; FEMINIST RESEARCHER</text>
+      </g>
+
+      <g transform="translate(260, 0)">
+        <text x="0" y="16" fill="#FFFFFF" font-family="monospace" font-size="14" font-weight="bold">2026-12-05</text>
+        <text x="0" y="31" fill="#9CA3AF" font-family="'Pyidaungsu', sans-serif" font-size="11">၂၀၂၆ ဒီဇင်ဘာ ၅</text>
+      </g>
+
+      <g transform="translate(440, 0)">
+        <rect x="0" y="3" width="130" height="26" rx="13" fill="rgba(244,63,94,0.16)" stroke="rgba(244,63,94,0.35)" stroke-width="1"/>
+        <text x="65" y="20" fill="#FDA4AF" font-family="monospace" font-size="11" font-weight="bold" text-anchor="middle">OPEN ARCHIVE</text>
+      </g>
+    </g>
+  </g>
+</svg>
