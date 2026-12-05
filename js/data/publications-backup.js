@@ -1,5 +1,43 @@
 window.HTET_PUBLICATIONS_BACKUP = [
   {
+    "id": "pub-feminist-federal-democracy-2026",
+    "article_id": "feminist-federal-democracy-ethics-of-care",
+    "title_mm": "အာဏာရှင်စနစ်မှ လွတ်မြောက်ခြင်း၊ ဖိုဝါဒမှ လွတ်မြောက်ခြင်း — Feminist အမြင်ဖြင့် ဖက်ဒရယ်ဒီမိုကရေစီ တည်ဆောက်ရေးကို ပြန်လည်စဉ်းစားခြင်း",
+    "title_en": "Liberation from Authoritarianism, Liberation from Patriarchy — Rethinking Federal Democracy Building Through a Feminist Lens",
+    "year": "2026",
+    "date": "2026-12-05",
+    "type_mm": "တင်သွင်းထားဆဲ သုတေသနစာတမ်း (Submitted Manuscript • Abstract Only)",
+    "type_en": "Submitted Research Manuscript (Under Review • Abstract Only)",
+    "publisher_mm": "အဖွဲ့အစည်းသို့ စာမူပေးပို့ထားဆဲ • Htet Official Research Archive",
+    "publisher_en": "Submitted Manuscript (Under Review) • Htet Official Research Archive",
+    "pages": "13 pages (Abstract Only — Full Text Forthcoming)",
+    "pages_mm": "၁၃ မျက်နှာ (အကျဉ်းချုပ်သာ ဖော်ပြထားသည်)",
+    "pages_en": "13 pages (Abstract Only — Under Review)",
+    "abstract_mm": "ဤဆောင်းပါးတွင် စစ်အာဏာရှင်စနစ် ကျဆုံးခြင်းသည် စစ်မှန်သော ဒီမိုကရေစီတည်ဆောက်ရေး၏ အစိတ်အပိုင်းတစ်ရပ်သာဖြစ်ပြီး၊ လူ့အဖွဲ့အစည်းအတွင်း အမြစ်တွယ်နေသော ဖိုဝါဒ၊ လူမျိုးကြီးဝါဒ၊ ကျား၊မ ခွဲခြားဆက်ဆံမှုနှင့် အာဏာရှင်ဆန်သော လူမှုဆက်ဆံရေးများကို မပြုပြင်နိုင်ပါက ဖက်ဒရယ်ဒီမိုကရေစီစနစ်အောက်တွင်ပင် ဖိနှိပ်မှုများ ပုံစံအသစ်ဖြင့် ဆက်လက်တည်ရှိနေနိုင်ကြောင်း ကျွန်မ အဓိကတင်ပြထားပါသည်။ Feminist နိုင်ငံရေးသီအိုရီများနှင့် မြန်မာ့နိုင်ငံရေးအသွင်ကူးပြောင်းမှုဆိုင်ရာ သုတေသနများကို အခြေခံ၍ နိုင်ငံတော်အဆင့် အာဏာရှင်စနစ်သည် မိသားစု၊ ပညာရေး၊ လူမှုအသိုင်းအဝိုင်းနှင့် တော်လှန်ရေးအဖွဲ့အစည်းများအတွင်းရှိ \"နေ့စဉ်ဘဝအတွင်းရှိ အာဏာရှင်စနစ်\" (Everyday Authoritarianism) နှင့် မည်သို့ချိတ်ဆက်နေသည်ကို ဆန်းစစ်ထားသည်။ ထို့အပြင် စစ်ဝါဒ၊ ဖိုဝါဒနှင့် အာဏာရှင်စနစ်တို့ အပြန်အလှန် အားဖြည့်ပေးနေပုံနှင့် နွေဦးတော်လှန်ရေးအတွင်း အမျိုးသမီးများ၏ ရှေ့တန်းပါဝင်မှုနှင့် စောင့်ရှောက်မှုလုပ်ငန်းများ (Care Work) အရေးပါနေသော်လည်း ဆုံးဖြတ်ချက်ချမှတ်မှု ဗဟိုချက်မှ ဘေးဖယ်ခံနေရသည့် မပြီးဆုံးသေးသော တော်လှန်ရေးကို မီးမောင်းထိုးပြထားသည်။ \"Feminist Federal Democracy\" အယူအဆမှတစ်ဆင့် ပြည်ထောင်စုနှင့် ပြည်နယ်များကြား အာဏာခွဲဝေမှုအဆင့်မှ လူသားအချင်းချင်းကြား အာဏာဆက်ဆံရေး ပြောင်းလဲမှုဆီသို့ ဦးတည်ရန် ကျွန်မ အဆိုပြုထားပြီး၊ ဖက်ဒရယ်ဒီမိုကရေစီပဋိညာဉ် အချက် ၄၈ ပါ အမျိုးသမီး ၃၀ ရာခိုင်နှုန်း ပါဝင်ရေးကတိကဝတ်ကို လက်တွေ့အကောင်အထည်ဖော်ရေးနှင့် LGBTQ+ နှင့် ဘေးဖယ်ခံလူနည်းစုများအားလုံး ပါဝင်နိုင်ရေးကို အလေးပေးဆွေးနွေးထားသည်။ နိဂုံးချုပ်အနေဖြင့် စောင့်ရှောက်မှုကျင့်ဝတ် (Ethics of Care) ကို အခြေခံ၍ နေ့စဉ်ဘဝမှ စတင်ပြုပြင်ရမည့် ကဏ္ဍခုနစ်ရပ်ဆိုင်ရာ မူဝါဒအဆိုပြုချက်များကို တင်ပြထားပါသည်။ (မှတ်ချက် — ၁၃ မျက်နှာရှိသော စာမူအပြည့်အစုံကို အဖွဲ့အစည်းတစ်ခုသို့ ပေးပို့ထားဆဲဖြစ်ပါသဖြင့် လက်ရှိတွင် အကျဉ်းချုပ်ကိုသာ ဖော်ပြထားပါသည်။)",
+    "abstract_en": "In this 13-page paper, I argue that the downfall of military dictatorship constitutes only one part of building genuine democracy: unless deeply rooted patriarchy, ethno-majoritarianism, gender-based discrimination, and authoritarian social relations across society are transformed, structures of oppression can persist in new forms even under a federal democratic system. Grounded in feminist political theory and research on Myanmar's political transition, the paper examines how state-level authoritarianism connects with \"Everyday Authoritarianism\" inside families, education, local communities, and revolutionary organizations. It further analyzes how militarism, patriarchy, and authoritarianism mutually reinforce one another, highlighting the unfinished revolution in which women's frontline participation and care work remain vital throughout the Spring Revolution while women continue to be marginalized from central decision-making. Through the framework of \"Feminist Federal Democracy,\" I propose shifting from power-sharing solely between the Union and constituent states toward transforming power relations between human beings—emphasizing practical implementation of the 30 percent women's participation commitment in Article 48 of the Federal Democracy Charter alongside full inclusion of LGBTQ+ persons and marginalized minorities. Finally, grounded in an Ethics of Care, the paper outlines policy proposals across seven sectors requiring reform beginning in everyday life. (Note: As the full 13-page manuscript is currently under submission to an external organization, only the abstract is published here.)",
+    "citations": {
+      "apa": "Htet. (2026). Liberation from authoritarianism, liberation from patriarchy: Rethinking federal democracy building through a feminist lens [Submitted manuscript, 13 pp.]. Htet Official Research Archive. https://htetofficial.github.io/article.html?id=feminist-federal-democracy-ethics-of-care",
+      "chicago": "Htet. \"Liberation from Authoritarianism, Liberation from Patriarchy: Rethinking Federal Democracy Building Through a Feminist Lens.\" Submitted manuscript (13 pp.), Htet Official Research Archive, December 5, 2026.",
+      "mla": "Htet. \"Liberation from Authoritarianism, Liberation from Patriarchy: Rethinking Federal Democracy Building Through a Feminist Lens.\" 2026. Submitted manuscript (13 pp.), htetofficial.github.io/article.html?id=feminist-federal-democracy-ethics-of-care.",
+      "bibtex": "@unpublished{htet2026feministfederal,\n  author = {Htet},\n  title = {Liberation from Authoritarianism, Liberation from Patriarchy: Rethinking Federal Democracy Building Through a Feminist Lens},\n  note = {Submitted manuscript (13 pages); abstract published on Htet Official Research Archive},\n  year = {2026},\n  month = {12},\n  url = {https://htetofficial.github.io/article.html?id=feminist-federal-democracy-ethics-of-care}\n}"
+    },
+    "tags": [
+      "Htet",
+      "FeministFederalDemocracy",
+      "EverydayAuthoritarianism",
+      "PatriarchyAndMilitarism",
+      "GenderEquality",
+      "EthicsOfCare",
+      "SpringRevolution",
+      "UnderReview"
+    ],
+    "article_link": "article.html?id=feminist-federal-democracy-ethics-of-care",
+    "read_link": "article.html?id=feminist-federal-democracy-ethics-of-care",
+    "source_url": "https://htetofficial.github.io/article.html?id=feminist-federal-democracy-ethics-of-care",
+    "image": "assets/images/feminist-federal-democracy-cover.svg",
+    "category": "monograph"
+  },
+  {
     "id": "pub-suu-kyi-81st-birthday-2026",
     "article_id": "daw-aung-san-suu-kyi-81st-birthday-tribute",
     "title_mm": "၈၁ နှစ်ပြည့်မွေးနေ့မှသည် အလုံးစုံ လွတ်မြောက်ရေးဆီသို့ မျှော်ရည်၍ — ဒေါ်အောင်ဆန်းစုကြည်၏ မွေးနေ့ဆုတောင်းနှင့် သမိုင်းမှတ်တမ်းလွှာ",
