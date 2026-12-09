@@ -434,15 +434,15 @@
       }
 
       if (isHead) {
-        if (/^(?:abstract|executive\s+summary|summary|အကျဉ်းချုပ်)\b/i.test(txt)) {
+        if (/^(?:(?:abstract|executive\s+summary|summary)\b|အကျဉ်းချုပ်)/i.test(txt)) {
           mode = 'abstract';
           continue;
         }
-        if (/^(?:references|bibliography|works\s+cited|ကိုးကားချက်များ|ကျမ်းကိုးစာရင်း)\b/i.test(txt)) {
+        if (/^(?:(?:references|bibliography|works\s+cited)\b|ကိုးကားချက်များ|ကျမ်းကိုးစာရင်း)/i.test(txt)) {
           mode = 'references';
           continue;
         }
-        if (/^(?:methodology|research\s+design|methods|သုတေသန\s*နည်းလမ်း)\b/i.test(txt)) {
+        if (/^(?:(?:methodology|research\s+design|methods)\b|သုတေသန\s*နည်းလမ်း)/i.test(txt)) {
           mode = 'methodology';
           meta.bodyItems.push(it);
           continue;
@@ -712,7 +712,7 @@
       if (!inner) return null;
 
       // Standalone image paragraph -> <figure>
-      if (stats.hasMedia && !stats.plainText && /^<(?:a\b[^>]*>)?<img\b[^>]*>(?:<\/a>)?$/i.test(inner)) {
+      if (stats.hasMedia && !stats.plainText && /^(?:<a\b[^>]*>)?<img\b[^>]*>(?:<\/a>)?$/i.test(inner)) {
         return { type: 'figure', imgHtml: inner, html: `<figure class="my-5 text-center">${inner}</figure>` };
       }
 
