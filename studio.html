@@ -148,7 +148,7 @@
   <a href="#main-content" class="skip-link">Skip to main content</a>
 
   <!-- Top Utility & Sticky Scroll Workspace Header -->
-  <header id="studio-site-header" class="sticky top-0 z-40 border-b border-hairline bg-card/95 backdrop-blur-md">
+  <header id="studio-site-header" class="sticky top-0 z-[100] border-b border-hairline bg-card/95 backdrop-blur-md">
     <div class="max-w-7xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-3">
       <div class="flex items-center gap-2 sm:gap-2.5 min-w-0 shrink-0">
         <a href="index.html" class="studio-focusable flex items-center gap-2 group shrink-0" title="Back to Public Site">
@@ -171,27 +171,6 @@
             <span id="studio-nav-menu-label" class="hidden md:inline">Compose</span>
             <i class="ri-arrow-down-s-line text-xs opacity-70" aria-hidden="true"></i>
           </button>
-          <div id="studio-nav-menu-dropdown" role="menu" aria-label="Studio Navigation Menu" class="studio-tb-menu studio-scroll hidden min-w-[240px]">
-            <button type="button" role="menuitem" data-menu-tab="compose" class="studio-tb-menu-item font-semibold">
-              <span class="flex items-center gap-2"><i class="ri-quill-pen-fill text-vermilion" aria-hidden="true"></i>ရေးသားရန် (Compose)</span>
-            </button>
-            <button type="button" role="menuitem" data-menu-tab="manage" class="studio-tb-menu-item font-semibold">
-              <span class="flex items-center gap-2"><i class="ri-folder-open-line text-vermilion" aria-hidden="true"></i>စာမူစာရင်း (Library)</span>
-              <span id="menu-lib-count-badge" class="px-1.5 py-0.5 rounded-full bg-vermilion/10 text-vermilion font-mono text-[10px] font-bold">0</span>
-            </button>
-            <button type="button" role="menuitem" data-menu-tab="media" class="studio-tb-menu-item font-semibold">
-              <span class="flex items-center gap-2"><i class="ri-gallery-line text-vermilion" aria-hidden="true"></i>Media Library</span>
-            </button>
-            <button type="button" role="menuitem" data-menu-tab="calendar" class="studio-tb-menu-item font-semibold">
-              <span class="flex items-center gap-2"><i class="ri-calendar-event-line text-vermilion" aria-hidden="true"></i>Calendar</span>
-            </button>
-            <button type="button" role="menuitem" data-menu-tab="analytics" class="studio-tb-menu-item font-semibold">
-              <span class="flex items-center gap-2"><i class="ri-bar-chart-grouped-line text-vermilion" aria-hidden="true"></i>Analytics</span>
-            </button>
-            <button type="button" role="menuitem" data-menu-tab="security" class="studio-tb-menu-item font-semibold">
-              <span class="flex items-center gap-2"><i class="ri-shield-user-line text-vermilion" aria-hidden="true"></i>Security &amp; Backup</span>
-            </button>
-          </div>
         </div>
       </div>
 
@@ -199,7 +178,7 @@
       <div id="studio-sticky-center" class="hidden flex-1 min-w-0 justify-center px-1 sm:px-2">
         <button id="studio-sticky-title-btn" type="button" title="Scroll to Article Title" class="studio-focusable max-w-full inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-cream/90 border border-hairline hover:border-vermilion/45 text-xs font-serif-editorial font-bold text-charcoal cursor-pointer transition-colors">
           <i class="ri-article-line text-vermilion shrink-0" aria-hidden="true"></i>
-          <span id="sticky-article-title-text" class="truncate max-w-[120px] sm:max-w-[240px] lg:max-w-[360px]">စာမူအသစ် (Untitled Draft)</span>
+          <span id="sticky-article-title-text" class="truncate max-w-[110px] sm:max-w-[190px] lg:max-w-[260px]">စာမူအသစ် (Untitled Draft)</span>
         </button>
       </div>
 
@@ -382,7 +361,7 @@
           <label class="studio-focusable px-2.5 py-1.5 rounded-xl bg-cream border border-hairline hover:border-vermilion/40 text-xs font-medium flex items-center gap-1 cursor-pointer" title="Import .md, .html, or .docx file">
             <i class="ri-file-upload-line text-vermilion" aria-hidden="true"></i>
             <span class="hidden sm:inline">Import .md/.docx</span>
-            <input id="import-md-input" type="file" accept=".md,.txt,.html,.docx" class="hidden">
+            <input id="import-md-input" type="file" accept=".docx,.doc,.md,.txt,.html" class="hidden">
           </label>
         </div>
 
@@ -1423,10 +1402,33 @@
     </div>
   </dialog>
 
+  <!-- Top-Level Fixed Studio Navigation Menu (Never clipped by backdrop-blur/sticky layers!) -->
+  <div id="studio-nav-menu-dropdown" role="menu" aria-label="Studio Navigation Menu" style="position:fixed;z-index:9999;max-height:80dvh;" class="studio-tb-menu studio-scroll hidden min-w-[248px]">
+    <button type="button" role="menuitem" data-menu-tab="compose" class="studio-tb-menu-item font-semibold">
+      <span class="flex items-center gap-2"><i class="ri-quill-pen-fill text-vermilion" aria-hidden="true"></i>ရေးသားရန် (Compose)</span>
+    </button>
+    <button type="button" role="menuitem" data-menu-tab="manage" class="studio-tb-menu-item font-semibold">
+      <span class="flex items-center gap-2"><i class="ri-folder-open-line text-vermilion" aria-hidden="true"></i>စာမူစာရင်း (Library)</span>
+      <span id="menu-lib-count-badge" class="px-1.5 py-0.5 rounded-full bg-vermilion/10 text-vermilion font-mono text-[10px] font-bold">0</span>
+    </button>
+    <button type="button" role="menuitem" data-menu-tab="media" class="studio-tb-menu-item font-semibold">
+      <span class="flex items-center gap-2"><i class="ri-gallery-line text-vermilion" aria-hidden="true"></i>Media Library</span>
+    </button>
+    <button type="button" role="menuitem" data-menu-tab="calendar" class="studio-tb-menu-item font-semibold">
+      <span class="flex items-center gap-2"><i class="ri-calendar-event-line text-vermilion" aria-hidden="true"></i>Calendar</span>
+    </button>
+    <button type="button" role="menuitem" data-menu-tab="analytics" class="studio-tb-menu-item font-semibold">
+      <span class="flex items-center gap-2"><i class="ri-bar-chart-grouped-line text-vermilion" aria-hidden="true"></i>Analytics</span>
+    </button>
+    <button type="button" role="menuitem" data-menu-tab="security" class="studio-tb-menu-item font-semibold">
+      <span class="flex items-center gap-2"><i class="ri-shield-user-line text-vermilion" aria-hidden="true"></i>Security &amp; Backup</span>
+    </button>
+  </div>
+
   <script src="js/theme.js"></script>
   <script src="js/data-loader.js?v=4.0"></script>
   <script src="js/studio-research.js?v=4.6"></script>
-  <script src="js/studio-export.js?v=4.9"></script>
-  <script src="js/studio.js?v=5.2" defer></script>
+  <script src="js/studio-export.js?v=5.3"></script>
+  <script src="js/studio.js?v=5.3" defer></script>
 </body>
 </html>

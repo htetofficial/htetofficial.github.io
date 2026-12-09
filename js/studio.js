@@ -2222,6 +2222,14 @@
     $$('.studio-tab-btn').forEach(b => b.addEventListener('click', () => switchStudioTab(b.getAttribute('data-studio-tab'))));
     $$('.editor-lang-btn').forEach(b => b.addEventListener('click', () => switchEditorLang(b.getAttribute('data-editor-lang'))));
 
+    const positionNavMenu = () => {
+      const menu = $('#studio-nav-menu-dropdown');
+      const btn = $('#studio-nav-menu-btn');
+      if (!menu || !btn || menu.classList.contains('hidden')) return;
+      const rect = btn.getBoundingClientRect();
+      menu.style.top = `${Math.round(rect.bottom + 8)}px`;
+      menu.style.left = `${Math.max(8, Math.min(window.innerWidth - 260, Math.round(rect.left)))}px`;
+    };
     $('#studio-nav-menu-btn')?.addEventListener('click', (e) => {
       e.stopPropagation();
       const menu = $('#studio-nav-menu-dropdown');
@@ -2230,7 +2238,9 @@
       const open = menu.classList.contains('hidden');
       menu.classList.toggle('hidden', !open);
       btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (open) positionNavMenu();
     });
+    window.addEventListener('resize', positionNavMenu);
     $('#studio-nav-menu-dropdown')?.addEventListener('click', (e) => {
       const item = e.target.closest('[data-menu-tab]');
       if (!item) return;
@@ -2241,7 +2251,7 @@
       window.scrollTo({ top: 0, behavior: 'smooth' });
     });
     document.addEventListener('click', (e) => {
-      if (!e.target.closest('#studio-header-menu-wrap')) {
+      if (!e.target.closest('#studio-header-menu-wrap') && !e.target.closest('#studio-nav-menu-dropdown')) {
         $('#studio-nav-menu-dropdown')?.classList.add('hidden');
         $('#studio-nav-menu-btn')?.setAttribute('aria-expanded', 'false');
       }
@@ -2638,23 +2648,37 @@
     $('#btn-replace-one')?.addEventListener('click', () => replaceInHtmlTextNodes(false));
     $('#btn-replace-all')?.addEventListener('click', () => replaceInHtmlTextNodes(true));
 
-    // File Imports & R2 Uploads
-    $('#import-md-input')?.addEventListener('change', async (e) => {
-      const file = e.target.files?.[0];
+    // File Imports (.docx / .md / .txt / .html) + Drag & Drop onto Editors
+    const handleManuscriptFileImport = async (file) => {
       if (!file) return;
       try {
         const lower = file.name.toLowerCase();
+        if (lower.endsWith('.doc')) {
+          return toast('ဤဖိုင်သည် .doc (Word 97-2003) ဖိုင်ဟောင်းဖြစ်နေပါသည်။ Word တွင် .docx (Word Document) အဖြစ် Save As လုပ်ပြီး ပြန်ထည့်ပါ။', 'error');
+        }
         if (lower.endsWith('.docx')) {
+          toast(`"${file.name}" ကို ဖတ်ရှုနေပါသည်...`, 'info');
           const parsed = window.HtetStudioExport.parseDocx
             ? await window.HtetStudioExport.parseDocx(file)
             : { html: await window.HtetStudioExport.importDocx(file), meta: null };
           const importedHtml = parsed.html || '<p></p>';
+          const m = parsed.meta;
+          const plainSample = importedHtml.replace(/<[^>]*>/g, ' ').slice(0, 1200);
+          const hasMyanmar = /[\u1000-\u109F]/.test(plainSample);
+          const isEnglishDocx = !hasMyanmar && ((m && m.titleEn && !m.titleMm) || /[A-Za-z]{4,}/.test(plainSample));
+
+          // Route English-only DOCX directly to English editor if MM is chosen or default
+          if (isEnglishDocx && state.editorLang !== 'en') {
+            const hasMmContent = ($('#editor-mm')?.innerText || '').trim().length > 20;
+            switchEditorLang(hasMmContent ? 'split' : 'en');
+            state.lastFocusedEditor = 'en';
+          }
+
           activeEditor().innerHTML = importedHtml;
           if (state.htmlMode) {
-            const srcEl = state.editorLang === 'en' ? $('#html-source-en') : $('#html-source-mm');
+            const srcEl = activeEditorLang() === 'en' ? $('#html-source-en') : $('#html-source-mm');
             if (srcEl) srcEl.value = importedHtml;
           }
-          const m = parsed.meta;
           if (m) {
             const parts = [];
             if (m.titleMm && !$('#field-title-mm').value.trim()) { $('#field-title-mm').value = m.titleMm; parts.push('Title (MM)'); }
@@ -2670,7 +2694,8 @@
               parts.push(`${m.keywords.length} Keywords`);
             }
             if (m.methodology) {
-              const methTarget = activeEditorLang() === 'en' ? $('#field-methodology-en') : $('#field-methodology-mm');
+              const methIsMm = /[\u1000-\u109F]/.test(m.methodology);
+              const methTarget = methIsMm ? $('#field-methodology-mm') : ($('#field-methodology-en') || $('#field-methodology-mm'));
               if (methTarget && !methTarget.value.trim()) {
                 methTarget.value = m.methodology;
                 if ($('#details-research-panel')) $('#details-research-panel').open = true;
@@ -2686,11 +2711,12 @@
               }
             }
             if (m.chapters?.length) parts.push(`${m.chapters.length} Chapters`);
+            updateStickyHeaderTitle();
             syncHeadingIdsInEditor();
+            updateToolbarStates();
             updateWordStats();
             scheduleDraftSave();
             toast(parts.length ? `DOCX Imported (${parts.join(' · ')}) ✓` : `Imported ${file.name} ✓`, 'ok');
-            e.target.value = '';
             return;
           }
         } else {
@@ -2735,11 +2761,35 @@
             syncHeadingIdsInEditor();
           }
         }
+        updateStickyHeaderTitle();
+        updateToolbarStates();
         updateWordStats();
         scheduleDraftSave();
         toast(`Imported ${file.name} ✓`, 'ok');
       } catch (err) { toast(err.message, 'error'); }
+    };
+
+    $('#import-md-input')?.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (file) await handleManuscriptFileImport(file);
       e.target.value = '';
+    });
+
+    [$('#editor-mm'), $('#editor-en')].forEach(ed => {
+      if (!ed) return;
+      ed.addEventListener('dragover', (e) => {
+        if (e.dataTransfer?.types?.includes('Files')) e.preventDefault();
+      });
+      ed.addEventListener('drop', async (e) => {
+        const f = e.dataTransfer?.files?.[0];
+        if (!f) return;
+        const low = f.name.toLowerCase();
+        if (/\.(docx|doc|md|txt|html)$/.test(low)) {
+          e.preventDefault();
+          state.lastFocusedEditor = ed.id === 'editor-en' ? 'en' : 'mm';
+          await handleManuscriptFileImport(f);
+        }
+      });
     });
 
     $('#cover-upload-input')?.addEventListener('change', async (e) => {

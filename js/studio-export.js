@@ -84,6 +84,7 @@
     const cdOffset = view.getUint32(eocdPos + 16, true);
     const total = view.getUint16(eocdPos + 10, true);
     const entries = new Map();
+    const lowerEntries = new Map();
     let p = cdOffset;
     for (let i = 0; i < total; i++) {
       if (view.getUint32(p, true) !== 0x02014b50) break;
@@ -93,13 +94,28 @@
       const extLen = view.getUint16(p + 30, true);
       const cmtLen = view.getUint16(p + 32, true);
       const lfhOffset = view.getUint32(p + 42, true);
-      const name = dec.decode(bytes.subarray(p + 46, p + 46 + nameLen));
-      entries.set(name, { comp, compSize, lfhOffset });
+      const rawName = dec.decode(bytes.subarray(p + 46, p + 46 + nameLen));
+      const normName = rawName.replace(/\\/g, '/').replace(/^\/+/, '');
+      const meta = { comp, compSize, lfhOffset };
+      entries.set(normName, meta);
+      lowerEntries.set(normName.toLowerCase(), meta);
       p += 46 + nameLen + extLen + cmtLen;
     }
 
+    const findEntry = (targetName) => {
+      const cleaned = String(targetName || '').replace(/\\/g, '/').replace(/^\/+/, '');
+      const parts = [];
+      for (const seg of cleaned.split('/')) {
+        if (!seg || seg === '.') continue;
+        if (seg === '..') { parts.pop(); continue; }
+        parts.push(seg);
+      }
+      const norm = parts.join('/');
+      return entries.get(norm) || lowerEntries.get(norm.toLowerCase()) || null;
+    };
+
     const getBytes = async (targetName) => {
-      const meta = entries.get(targetName);
+      const meta = findEntry(targetName);
       if (!meta) return null;
       const lNameLen = view.getUint16(meta.lfhOffset + 26, true);
       const lExtLen = view.getUint16(meta.lfhOffset + 28, true);
@@ -135,13 +151,19 @@
     return btoa(bin);
   }
 
-  function guessImageMime(path) {
+  function guessImageMime(path, bytes = null) {
     const low = String(path || '').toLowerCase();
     if (low.endsWith('.png')) return 'image/png';
     if (low.endsWith('.jpg') || low.endsWith('.jpeg')) return 'image/jpeg';
     if (low.endsWith('.webp')) return 'image/webp';
     if (low.endsWith('.gif')) return 'image/gif';
     if (low.endsWith('.svg')) return 'image/svg+xml';
+    if (bytes && bytes.length >= 12) {
+      if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return 'image/png';
+      if (bytes[0] === 0xff && bytes[1] === 0xd8) return 'image/jpeg';
+      if (bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46) return 'image/gif';
+      if (bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 && bytes[8] === 0x57 && bytes[9] === 0x45) return 'image/webp';
+    }
     return '';
   }
 
@@ -241,29 +263,56 @@
   function parseNumberingXml(xmlStr) {
     const absMap = new Map();
     const numMap = new Map();
-    if (!xmlStr) return { getListTag: () => null };
+    if (!xmlStr) return { getListMeta: () => null, getListTag: () => null };
     const doc = new DOMParser().parseFromString(xmlStr, 'application/xml');
+    const toListSpec = (fmt) => {
+      const f = String(fmt || 'bullet').toLowerCase();
+      if (f === 'none') return null;
+      if (f === 'bullet') return { tag: 'ul', listStyle: '' };
+      if (f === 'lowerletter') return { tag: 'ol', listStyle: 'lower-alpha' };
+      if (f === 'upperletter') return { tag: 'ol', listStyle: 'upper-alpha' };
+      if (f === 'lowerroman') return { tag: 'ol', listStyle: 'lower-roman' };
+      if (f === 'upperroman') return { tag: 'ol', listStyle: 'upper-roman' };
+      return { tag: 'ol', listStyle: '' };
+    };
     for (const abs of doc.getElementsByTagNameNS('*', 'abstractNum')) {
       const absId = getWAttr(abs, 'abstractNumId');
       const lvls = new Map();
       for (const lvl of directChildren(abs, 'lvl')) {
         const ilvl = Number(getWAttr(lvl, 'ilvl') || 0);
         const fmt = getWAttr(firstDirectChild(lvl, 'numFmt'), 'val') || 'bullet';
-        lvls.set(ilvl, fmt === 'bullet' ? 'ul' : 'ol');
+        lvls.set(ilvl, toListSpec(fmt));
       }
       absMap.set(absId, lvls);
     }
     for (const num of doc.getElementsByTagNameNS('*', 'num')) {
       const numId = getWAttr(num, 'numId');
       const absRef = getWAttr(firstDirectChild(num, 'abstractNumId'), 'val');
-      if (numId && absRef) numMap.set(numId, absRef);
+      const overrides = new Map();
+      for (const ov of directChildren(num, 'lvlOverride')) {
+        const ilvl = Number(getWAttr(ov, 'ilvl') || 0);
+        const ovLvl = firstDirectChild(ov, 'lvl');
+        if (ovLvl) {
+          const fmt = getWAttr(firstDirectChild(ovLvl, 'numFmt'), 'val');
+          if (fmt) overrides.set(ilvl, toListSpec(fmt));
+        }
+      }
+      if (numId) numMap.set(numId, { absRef, overrides });
     }
+    const getListMeta = (numId, ilvl) => {
+      const entry = numMap.get(String(numId));
+      if (!entry) return { tag: 'ul', listStyle: '' };
+      const lvlIdx = Number(ilvl || 0);
+      if (entry.overrides.has(lvlIdx)) return entry.overrides.get(lvlIdx);
+      const lvls = absMap.get(entry.absRef);
+      if (lvls && lvls.has(lvlIdx)) return lvls.get(lvlIdx);
+      return { tag: 'ul', listStyle: '' };
+    };
     return {
+      getListMeta,
       getListTag(numId, ilvl) {
-        const absId = numMap.get(String(numId));
-        if (!absId) return 'ul';
-        const lvls = absMap.get(absId);
-        return (lvls && lvls.get(Number(ilvl || 0))) || 'ul';
+        const m = getListMeta(numId, ilvl);
+        return m ? m.tag : null;
       }
     };
   }
@@ -310,7 +359,7 @@
   }
 
   function mergeRunProps(rPrNodes) {
-    const props = { bold: false, italic: false, underline: false, strike: false, vertAlign: '', highlight: '', color: '', font: '', sz: 0 };
+    const props = { bold: false, italic: false, underline: false, strike: false, vertAlign: '', highlight: '', shdFill: '', color: '', font: '', sz: 0 };
     for (const rPr of rPrNodes) {
       if (!rPr) continue;
       const b = readBoolProp(rPr, 'b');
@@ -329,6 +378,11 @@
       if (va) props.vertAlign = getWAttr(va, 'val').toLowerCase();
       const hl = firstDirectChild(rPr, 'highlight');
       if (hl) props.highlight = getWAttr(hl, 'val').toLowerCase();
+      const shd = firstDirectChild(rPr, 'shd');
+      if (shd) {
+        const sf = getWAttr(shd, 'fill');
+        if (sf && /^[0-9a-f]{6}$/i.test(sf) && !/^(ffffff|auto)$/i.test(sf)) props.shdFill = `#${sf}`;
+      }
       const col = firstDirectChild(rPr, 'color');
       if (col) {
         const cv = getWAttr(col, 'val');
@@ -446,20 +500,31 @@
       }
 
       if (isHead) {
-        if (/^(?:(?:abstract|executive\s+summary|summary)\b|အကျဉ်းချုပ်)/i.test(txt)) {
+        if (/^(?:(?:abstract|executive\s+summary|summary)\b|အကျဉ်းချုပ်)\s*[:：]?$/i.test(txt)) {
           mode = 'abstract';
           continue;
         }
-        if (/^(?:(?:references|bibliography|works\s+cited)\b|ကိုးကားချက်များ|ကျမ်းကိုးစာရင်း)/i.test(txt)) {
+        if (/^(?:(?:references|bibliography|works\s+cited|literature\s+cited)\b|ကိုးကားချက်များ|ကျမ်းကိုးစာရင်း)\s*[:：]?$/i.test(txt)) {
           mode = 'references';
           continue;
         }
-        if (/^(?:(?:methodology|research\s+design|methods)\b|သုတေသန\s*နည်းလမ်း)/i.test(txt)) {
+        if (/^(?:(?:methodology|research\s+design|methods)\b|သုတေသန\s*နည်းလမ်း|သုတေသန\s*နည်းစနစ်)\s*[:：]?$/i.test(txt)) {
           mode = 'methodology';
           meta.bodyItems.push(it);
           continue;
         }
         mode = 'body';
+      }
+
+      // Also detect inline "Abstract: ..." or bold/plain "References" header lines when not Heading-styled
+      const inlineAbsMatch = txt.match(/^(?:Abstract|Executive Summary|အကျဉ်းချုပ်)\s*[:：]\s*(.+)$/i);
+      if (inlineAbsMatch && mode === 'body' && !abstractLines.length) {
+        abstractLines.push(inlineAbsMatch[1].trim());
+        continue;
+      }
+      if (/^(?:References|Bibliography|Works Cited|ကိုးကားချက်များ|ကျမ်းကိုးစာရင်း)\s*[:：]?$/i.test(txt) && txt.length < 40) {
+        mode = 'references';
+        continue;
       }
 
       if (mode === 'abstract') {
@@ -506,18 +571,33 @@
   /** Parse .docx -> { html, meta } preserving tables, headings, captions, images, links, footnotes & CMS metadata */
   async function parseDocx(file) {
     const buf = await file.arrayBuffer();
+    const u8 = new Uint8Array(buf);
+    // Helpful error if someone drops a legacy binary .doc file instead of .docx
+    if (u8.length >= 4 && u8[0] === 0xd0 && u8[1] === 0xcf && u8[2] === 0x11 && u8[3] === 0xe0) {
+      throw new Error('ဤဖိုင်သည် .doc (Word 97-2003) ဖိုင်ဟောင်းဖြစ်နေပါသည်။ Word/Pages တွင် .docx (Word Document) အဖြစ် Save As လုပ်ပြီး ပြန်ထည့်ပါ။');
+    }
     const zip = await readZipArchive(buf);
-    const xmlStr = await zip.getText('word/document.xml');
+    const rootRels = parseRelsXml(await zip.getText('_rels/.rels'));
+    let mainDocPath = 'word/document.xml';
+    for (const rel of rootRels.values()) {
+      if (/\/officeDocument$/i.test(rel.type) && rel.target) {
+        mainDocPath = rel.target.replace(/^\/+/, '');
+        break;
+      }
+    }
+    const docDir = mainDocPath.includes('/') ? mainDocPath.slice(0, mainDocPath.lastIndexOf('/') + 1) : '';
+    const docFileName = mainDocPath.split('/').pop();
+    const xmlStr = (await zip.getText(mainDocPath)) || (await zip.getText('word/document.xml'));
     if (!xmlStr) throw new Error('word/document.xml not found inside DOCX');
 
     const [stylesXml, numberingXml, relsXml, fnRelsXml, enRelsXml, footnotesXml, endnotesXml, coreXml] = await Promise.all([
-      zip.getText('word/styles.xml'),
-      zip.getText('word/numbering.xml'),
-      zip.getText('word/_rels/document.xml.rels'),
-      zip.getText('word/_rels/footnotes.xml.rels'),
-      zip.getText('word/_rels/endnotes.xml.rels'),
-      zip.getText('word/footnotes.xml'),
-      zip.getText('word/endnotes.xml'),
+      zip.getText(`${docDir}styles.xml`),
+      zip.getText(`${docDir}numbering.xml`),
+      zip.getText(`${docDir}_rels/${docFileName}.rels`),
+      zip.getText(`${docDir}_rels/footnotes.xml.rels`),
+      zip.getText(`${docDir}_rels/endnotes.xml.rels`),
+      zip.getText(`${docDir}footnotes.xml`),
+      zip.getText(`${docDir}endnotes.xml`),
       zip.getText('docProps/core.xml')
     ]);
 
@@ -536,6 +616,14 @@
     const mediaDataCache = new Map();
     const collectedNotes = [];
 
+    const resolveZipMediaPath = (target) => {
+      const t = String(target || '').replace(/\\/g, '/').trim();
+      if (!t) return '';
+      if (t.startsWith('/')) return t.replace(/^\/+/, '');
+      if (t.startsWith(`${docDir}`)) return t;
+      return `${docDir}${t}`;
+    };
+
     const resolveMediaDataUrl = async (rId, activeRels = relsMap) => {
       if (!rId) return '';
       const cacheKey = `${activeRels === relsMap ? 'doc' : 'note'}:${rId}`;
@@ -546,11 +634,11 @@
         mediaDataCache.set(cacheKey, rel.target);
         return rel.target;
       }
-      const normalized = rel.target.startsWith('word/') ? rel.target : `word/${rel.target.replace(/^\/+/, '')}`;
-      const mime = guessImageMime(normalized);
-      if (!mime) return '';
+      const normalized = resolveZipMediaPath(rel.target);
       const rawBytes = await zip.getBytes(normalized);
       if (!rawBytes) return '';
+      const mime = guessImageMime(normalized, rawBytes);
+      if (!mime) return '';
       let dataUrl = '';
       if (mime === 'image/svg+xml') {
         const cleanSvg = dec.decode(rawBytes).replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '').replace(/\s+on[a-z0-9_-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
@@ -562,11 +650,43 @@
       return dataUrl;
     };
 
-    const renderRun = async (rEl, baseRPrList, stats, activeRels = relsMap) => {
+    const renderRun = async (rEl, baseRPrList, stats, activeRels = relsMap, options = {}) => {
       const directRPr = firstDirectChild(rEl, 'rPr');
       const props = mergeRunProps([...baseRPrList, directRPr]);
       let out = '';
       let runText = '';
+
+      const processMediaContainer = async (containerEl) => {
+        const blip = containerEl.getElementsByTagNameNS('*', 'blip')[0];
+        const imgData = containerEl.getElementsByTagNameNS('*', 'imagedata')[0];
+        const rId = blip?.getAttribute('r:embed') || blip?.getAttribute('r:link') || imgData?.getAttribute('r:id') || '';
+        const docPr = containerEl.getElementsByTagNameNS('*', 'docPr')[0];
+        const extent = containerEl.getElementsByTagNameNS('*', 'extent')[0];
+        const cx = Number(extent?.getAttribute('cx') || 0);
+        const widthPx = cx > 0 ? Math.min(900, Math.max(48, Math.round(cx / 9525))) : 0;
+        const alt = docPr?.getAttribute('descr') || docPr?.getAttribute('title') || docPr?.getAttribute('name') || 'Imported image';
+        const src = await resolveMediaDataUrl(rId, activeRels);
+        if (src) {
+          const wStyle = widthPx ? ` style="max-width:100%;width:${widthPx}px"` : '';
+          out += `<img src="${escXml(src)}" alt="${escXml(alt)}"${wStyle}>`;
+          stats.hasMedia = true;
+          return true;
+        }
+        // Extract text from Word Text Boxes (w:txbxContent) inside shapes if no image found
+        const txbx = containerEl.getElementsByTagNameNS('*', 'txbxContent')[0];
+        if (txbx) {
+          const boxTexts = [];
+          for (const tp of txbx.getElementsByTagNameNS('*', 'p')) {
+            const tx = Array.from(tp.getElementsByTagNameNS('*', 't')).map(t => t.textContent || '').join('').trim();
+            if (tx) boxTexts.push(escXml(tx));
+          }
+          if (boxTexts.length) {
+            out += boxTexts.join('<br>');
+            runText += boxTexts.join(' ');
+          }
+        }
+        return false;
+      };
 
       for (const ch of rEl.children) {
         const ln = ch.localName;
@@ -574,25 +694,28 @@
           const t = ch.textContent || '';
           runText += t;
           out += escXml(t);
+        } else if (ln === 'noBreakHyphen') {
+          runText += '-';
+          out += '-';
         } else if (ln === 'br' || ln === 'cr') {
           out += '<br>';
         } else if (ln === 'tab') {
           out += '&emsp;';
           runText += ' ';
+        } else if (ln === 'sym') {
+          const codeHex = getWAttr(ch, 'char');
+          if (codeHex && /^[0-9a-f]+$/i.test(codeHex)) {
+            const symChar = String.fromCodePoint(parseInt(codeHex, 16));
+            out += escXml(symChar);
+            runText += symChar;
+          }
         } else if (ln === 'drawing' || ln === 'pict') {
-          const blip = ch.getElementsByTagNameNS('*', 'blip')[0];
-          const imgData = ch.getElementsByTagNameNS('*', 'imagedata')[0];
-          const rId = blip?.getAttribute('r:embed') || blip?.getAttribute('r:link') || imgData?.getAttribute('r:id') || '';
-          const docPr = ch.getElementsByTagNameNS('*', 'docPr')[0];
-          const extent = ch.getElementsByTagNameNS('*', 'extent')[0];
-          const cx = Number(extent?.getAttribute('cx') || 0);
-          const widthPx = cx > 0 ? Math.min(900, Math.max(48, Math.round(cx / 9525))) : 0;
-          const alt = docPr?.getAttribute('descr') || docPr?.getAttribute('title') || docPr?.getAttribute('name') || 'Imported image';
-          const src = await resolveMediaDataUrl(rId, activeRels);
-          if (src) {
-            const wStyle = widthPx ? ` style="max-width:100%;width:${widthPx}px"` : '';
-            out += `<img src="${escXml(src)}" alt="${escXml(alt)}"${wStyle}>`;
-            stats.hasMedia = true;
+          await processMediaContainer(ch);
+        } else if (ln === 'AlternateContent') {
+          const choice = firstDirectChild(ch, 'Choice') || firstDirectChild(ch, 'Fallback');
+          if (choice) {
+            const innerMedia = firstDirectChild(choice, 'drawing') || firstDirectChild(choice, 'pict') || choice;
+            await processMediaContainer(innerMedia);
           }
         } else if (ln === 'footnoteReference' || ln === 'endnoteReference') {
           const id = getWAttr(ch, 'id');
@@ -629,9 +752,21 @@
       if (props.strike) wrapped = `<s>${wrapped}</s>`;
       if (props.vertAlign === 'superscript') wrapped = `<sup>${wrapped}</sup>`;
       else if (props.vertAlign === 'subscript') wrapped = `<sub>${wrapped}</sub>`;
-      if (props.highlight && props.highlight !== 'none') wrapped = `<mark>${wrapped}</mark>`;
-      if (props.color && props.color.toLowerCase() !== '#000000') {
-        wrapped = `<span style="color:${props.color}">${wrapped}</span>`;
+      if (props.highlight && props.highlight !== 'none') {
+        const hlColors = { yellow: '#fef08a', green: '#bbf7d0', cyan: '#bae6fd', magenta: '#fbcfe8', red: '#fecaca', lightgray: '#e5e7eb' };
+        const bg = hlColors[props.highlight];
+        wrapped = bg ? `<mark style="background-color:${bg}">${wrapped}</mark>` : `<mark>${wrapped}</mark>`;
+      } else if (props.shdFill) {
+        wrapped = `<span style="background-color:${props.shdFill}">${wrapped}</span>`;
+      }
+      const inlineStyles = [];
+      if (props.color && props.color.toLowerCase() !== '#000000') inlineStyles.push(`color:${props.color}`);
+      if (!options.suppressInlineSize && props.sz > 0 && Math.abs(props.sz - defaultSz) >= 2) {
+        const pt = Math.max(8, Math.min(48, Math.round(props.sz / 2)));
+        inlineStyles.push(`font-size:${pt}pt`);
+      }
+      if (inlineStyles.length) {
+        wrapped = `<span style="${inlineStyles.join(';')}">${wrapped}</span>`;
       }
       return wrapped;
     };
@@ -643,62 +778,61 @@
       let inFieldResult = false;
       let fieldHtml = '';
 
-      for (const ch of pEl.children) {
-        const ln = ch.localName;
-        if (ln === 'r') {
-          const fldChar = firstDirectChild(ch, 'fldChar');
-          const instr = firstDirectChild(ch, 'instrText');
-          if (fldChar) {
-            const fType = getWAttr(fldChar, 'fldCharType');
-            if (fType === 'begin') { fieldHref = ''; inFieldResult = false; fieldHtml = ''; }
-            else if (fType === 'separate') { inFieldResult = true; }
-            else if (fType === 'end') {
-              if (fieldHref && fieldHtml) {
-                inner += `<a href="${escXml(fieldHref)}"${fieldHref.startsWith('http') ? ' target="_blank" rel="noopener noreferrer"' : ''}>${fieldHtml}</a>`;
-              } else if (fieldHtml) {
-                inner += fieldHtml;
+      const walkInlineNodes = async (nodeEl) => {
+        for (const ch of nodeEl.children) {
+          const ln = ch.localName;
+          if (ln === 'del') continue; // ignore deleted track-change text
+          if (ln === 'r') {
+            const fldChar = firstDirectChild(ch, 'fldChar');
+            const instr = firstDirectChild(ch, 'instrText');
+            if (fldChar) {
+              const fType = getWAttr(fldChar, 'fldCharType');
+              if (fType === 'begin') { fieldHref = ''; inFieldResult = false; fieldHtml = ''; }
+              else if (fType === 'separate') { inFieldResult = true; }
+              else if (fType === 'end') {
+                if (fieldHref && fieldHtml) {
+                  inner += `<a href="${escXml(fieldHref)}"${fieldHref.startsWith('http') ? ' target="_blank" rel="noopener noreferrer"' : ''}>${fieldHtml}</a>`;
+                } else if (fieldHtml) {
+                  inner += fieldHtml;
+                }
+                fieldHref = ''; inFieldResult = false; fieldHtml = '';
               }
-              fieldHref = ''; inFieldResult = false; fieldHtml = '';
+              continue;
             }
-            continue;
-          }
-          if (instr && /HYPERLINK\s+/i.test(instr.textContent || '')) {
-            const hm = (instr.textContent || '').match(/HYPERLINK\s+(?:\\l\s+)?"([^"]+)"/i);
-            if (hm) fieldHref = hm[1].trim();
-            continue;
-          }
-          const rendered = await renderRun(ch, baseRPrList, stats, activeRels);
-          if (inFieldResult && fieldHref) fieldHtml += rendered;
-          else inner += rendered;
-        } else if (ln === 'hyperlink') {
-          const rId = ch.getAttribute('r:id') || '';
-          const anchor = getWAttr(ch, 'anchor');
-          let href = '';
-          if (rId && activeRels.has(rId)) href = activeRels.get(rId).target;
-          else if (rId && relsMap.has(rId)) href = relsMap.get(rId).target;
-          else if (anchor) href = `#${anchor}`;
-          let linkHtml = '';
-          for (const hr of directChildren(ch, 'r')) {
-            linkHtml += await renderRun(hr, baseRPrList, stats, activeRels);
-          }
-          if (linkHtml) {
-            inner += href && /^(https?:\/\/|mailto:|#)/i.test(href)
-              ? `<a href="${escXml(href)}"${href.startsWith('http') ? ' target="_blank" rel="noopener noreferrer"' : ''}>${linkHtml}</a>`
-              : linkHtml;
-          }
-        } else if (ln === 'ins' || ln === 'smartTag') {
-          for (const sr of directChildren(ch, 'r')) {
-            inner += await renderRun(sr, baseRPrList, stats, activeRels);
-          }
-        } else if (ln === 'sdt') {
-          const sdtContent = firstDirectChild(ch, 'sdtContent');
-          if (sdtContent) {
-            for (const sr of directChildren(sdtContent, 'r')) {
-              inner += await renderRun(sr, baseRPrList, stats, activeRels);
+            if (instr && /HYPERLINK\s+/i.test(instr.textContent || '')) {
+              const hm = (instr.textContent || '').match(/HYPERLINK\s+(?:\\l\s+)?"([^"]+)"/i);
+              if (hm) fieldHref = hm[1].trim();
+              continue;
             }
+            const rendered = await renderRun(ch, baseRPrList, stats, activeRels);
+            if (inFieldResult && fieldHref) fieldHtml += rendered;
+            else inner += rendered;
+          } else if (ln === 'hyperlink') {
+            const rId = ch.getAttribute('r:id') || '';
+            const anchor = getWAttr(ch, 'anchor');
+            let href = '';
+            if (rId && activeRels.has(rId)) href = activeRels.get(rId).target;
+            else if (rId && relsMap.has(rId)) href = relsMap.get(rId).target;
+            else if (anchor) href = `#${anchor}`;
+            let linkHtml = '';
+            for (const hr of directChildren(ch, 'r')) {
+              linkHtml += await renderRun(hr, baseRPrList, stats, activeRels);
+            }
+            if (linkHtml) {
+              inner += href && /^(https?:\/\/|mailto:|#)/i.test(href)
+                ? `<a href="${escXml(href)}"${href.startsWith('http') ? ' target="_blank" rel="noopener noreferrer"' : ''}>${linkHtml}</a>`
+                : linkHtml;
+            }
+          } else if (ln === 'ins' || ln === 'smartTag' || ln === 'sdtContent') {
+            await walkInlineNodes(ch);
+          } else if (ln === 'sdt') {
+            const sdtContent = firstDirectChild(ch, 'sdtContent');
+            if (sdtContent) await walkInlineNodes(sdtContent);
           }
         }
-      }
+      };
+
+      await walkInlineNodes(pEl);
       stats.plainText = stats.plainText.trim();
       return { inner: inner.trim(), stats };
     };
@@ -745,8 +879,11 @@
 
       // List item
       if (numId && numId !== '0' && !options.inTable) {
-        const listTag = numbering.getListTag(numId, ilvl);
-        return { type: 'list', listTag, ilvl: Math.max(0, ilvl || 0), html: `<li${alignCss}>${inner}</li>` };
+        const listMeta = numbering.getListMeta(numId, ilvl);
+        if (listMeta) {
+          const lsAttr = listMeta.listStyle ? ` data-list-style="${listMeta.listStyle}"` : '';
+          return { type: 'list', listTag: listMeta.tag, listStyle: listMeta.listStyle, ilvl: Math.max(0, ilvl || 0), html: `<li${alignCss}${lsAttr}>${inner}</li>` };
+        }
       }
 
       // Heading
@@ -807,15 +944,21 @@
           }
 
           const cellParts = [];
-          for (const ch of tc.children) {
-            if (ch.localName === 'p') {
-              const pRes = await convertParagraph(ch, { inTable: true });
-              if (pRes) cellParts.push(pRes);
-            } else if (ch.localName === 'tbl') {
-              const nested = await convertTable(ch);
-              if (nested) cellParts.push({ type: 'block', html: nested });
+          const walkTc = async (nodeEl) => {
+            for (const ch of nodeEl.children) {
+              if (ch.localName === 'p') {
+                const pRes = await convertParagraph(ch, { inTable: true });
+                if (pRes) cellParts.push(pRes);
+              } else if (ch.localName === 'tbl') {
+                const nested = await convertTable(ch);
+                if (nested) cellParts.push({ type: 'block', html: nested });
+              } else if (ch.localName === 'sdt') {
+                const sc = firstDirectChild(ch, 'sdtContent');
+                if (sc) await walkTc(sc);
+              }
             }
-          }
+          };
+          await walkTc(tc);
 
           let cellHtml = '';
           if (cellParts.length === 1 && cellParts[0].type === 'cell-para') {
