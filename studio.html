@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="css/remixicon.css">
   <script src="js/tailwind.min.js"></script>
   <script src="js/tailwind-config.js?v=4.2"></script>
-  <link rel="stylesheet" href="css/custom.css?v=4.6">
+  <link rel="stylesheet" href="css/custom.css?v=5.0">
 
   <style>
     .studio-editor-surface {
@@ -70,6 +70,75 @@
     }
     .studio-tb-select:hover {
       background: rgba(184, 58, 45, 0.06);
+    }
+    .studio-tb-dropdown {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+    }
+    .studio-tb-trigger {
+      height: 26px;
+      padding: 0 0.42rem;
+      border-radius: 0.45rem;
+      background: transparent;
+      border: 1px solid transparent;
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: var(--text-charcoal);
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+    }
+    .studio-tb-trigger:hover,
+    .studio-tb-trigger[aria-expanded="true"] {
+      background: rgba(184, 58, 45, 0.1);
+      color: #B83A2D;
+    }
+    .studio-tb-menu {
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 0;
+      z-index: 60;
+      min-width: 176px;
+      max-height: 280px;
+      overflow-y: auto;
+      padding: 4px;
+      border-radius: 0.75rem;
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      box-shadow: 0 12px 32px -6px rgba(24, 24, 27, 0.18);
+    }
+    .studio-tb-menu-item {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      padding: 0.38rem 0.55rem;
+      border-radius: 0.5rem;
+      font-size: 0.75rem;
+      color: var(--text-charcoal);
+      text-align: left;
+      cursor: pointer;
+      transition: background-color 0.12s ease, color 0.12s ease;
+    }
+    .studio-tb-menu-item:hover {
+      background: rgba(184, 58, 45, 0.09);
+      color: #B83A2D;
+    }
+    .studio-tb-menu-item[aria-selected="true"] {
+      background: rgba(184, 58, 45, 0.14);
+      color: #B83A2D;
+      font-weight: 700;
+    }
+    .studio-tb-menu-item .tb-shortcut {
+      font-size: 0.65rem;
+      font-family: ui-monospace, SFMono-Regular, monospace;
+      color: var(--text-muted);
+      flex-shrink: 0;
     }
     .studio-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
     .studio-scroll::-webkit-scrollbar-thumb { background: rgba(120, 113, 108, 0.4); border-radius: 9999px; }
@@ -347,31 +416,61 @@
                 <div class="flex flex-wrap xl:flex-nowrap items-center justify-between gap-1 w-full">
                   <div class="flex flex-wrap xl:flex-nowrap items-center gap-1 min-w-0">
                     <div role="group" aria-label="Paragraph style and fonts" class="studio-tb-group">
-                      <select id="tb-block-format" aria-label="Text block style" class="studio-focusable studio-tb-select max-w-[92px]">
-                        <option value="P">Normal</option>
-                        <option value="H1">H1 Title</option>
-                        <option value="H2">H2 Section</option>
-                        <option value="H3">H3 Sub</option>
-                        <option value="H4">H4 Sub-sub</option>
-                        <option value="BLOCKQUOTE">Quote</option>
-                        <option value="PRE">Code</option>
-                      </select>
+                      <!-- Word-Style Block Format Dropdown (Safari-safe, always applies on click) -->
+                      <div id="tb-block-dropdown" class="studio-tb-dropdown">
+                        <button id="tb-block-btn" type="button" aria-haspopup="listbox" aria-expanded="false" aria-label="Text block style" title="Paragraph Style (⌥⌘0–4)" class="studio-focusable studio-tb-trigger min-w-[78px] justify-between">
+                          <span id="tb-block-label" class="truncate">Normal</span>
+                          <i class="ri-arrow-down-s-line text-[12px] opacity-70" aria-hidden="true"></i>
+                        </button>
+                        <div id="tb-block-menu" role="listbox" aria-label="Block styles" class="studio-tb-menu studio-scroll hidden">
+                          <button type="button" role="option" data-block="P" data-label="Normal" aria-selected="true" class="studio-tb-menu-item"><span>Normal</span><span class="tb-shortcut">⌥⌘0</span></button>
+                          <button type="button" role="option" data-block="H1" data-label="H1 Title" aria-selected="false" class="studio-tb-menu-item font-serif-editorial font-bold text-sm"><span>H1 Title</span><span class="tb-shortcut">⌥⌘1</span></button>
+                          <button type="button" role="option" data-block="H2" data-label="H2 Section" aria-selected="false" class="studio-tb-menu-item font-serif-editorial font-bold"><span>H2 Section</span><span class="tb-shortcut">⌥⌘2</span></button>
+                          <button type="button" role="option" data-block="H3" data-label="H3 Sub" aria-selected="false" class="studio-tb-menu-item font-semibold"><span>H3 Sub</span><span class="tb-shortcut">⌥⌘3</span></button>
+                          <button type="button" role="option" data-block="H4" data-label="H4 Sub-sub" aria-selected="false" class="studio-tb-menu-item font-medium"><span>H4 Sub-sub</span><span class="tb-shortcut">⌥⌘4</span></button>
+                          <button type="button" role="option" data-block="BLOCKQUOTE" data-label="Quote" aria-selected="false" class="studio-tb-menu-item italic"><span>Quote</span><span class="tb-shortcut">⌥⌘Q</span></button>
+                          <button type="button" role="option" data-block="PRE" data-label="Code" aria-selected="false" class="studio-tb-menu-item font-mono text-[11px]"><span>Code Block</span><span class="tb-shortcut">⌥⌘C</span></button>
+                        </div>
+                      </div>
                       <span class="studio-toolbar-sep !h-3.5 !mx-0"></span>
-                      <select id="tb-font-family" aria-label="Font family" class="studio-focusable studio-tb-select !font-medium max-w-[66px]">
-                        <option value="">Font</option>
-                        <option value="'Playfair Display', 'Pyidaungsu', serif">Editorial Serif</option>
-                        <option value="'Plus Jakarta Sans', 'Pyidaungsu', sans-serif">Clean Sans</option>
-                        <option value="ui-monospace, SFMono-Regular, monospace">Monospace</option>
-                      </select>
+                      <!-- Word-Style Font Family Dropdown -->
+                      <div id="tb-font-dropdown" class="studio-tb-dropdown">
+                        <button id="tb-font-btn" type="button" aria-haspopup="listbox" aria-expanded="false" aria-label="Font family" title="Font Family" class="studio-focusable studio-tb-trigger max-w-[76px] justify-between">
+                          <span id="tb-font-label" class="truncate">Font</span>
+                          <i class="ri-arrow-down-s-line text-[12px] opacity-70" aria-hidden="true"></i>
+                        </button>
+                        <div id="tb-font-menu" role="listbox" aria-label="Font families" class="studio-tb-menu studio-scroll hidden min-w-[186px]">
+                          <button type="button" role="option" data-font="" data-label="Font" aria-selected="true" class="studio-tb-menu-item"><span>Default Theme</span></button>
+                          <button type="button" role="option" data-font="'Playfair Display', 'Pyidaungsu', serif" data-label="Serif" aria-selected="false" class="studio-tb-menu-item font-serif-editorial"><span>Editorial Serif</span></button>
+                          <button type="button" role="option" data-font="'Plus Jakarta Sans', 'Pyidaungsu', sans-serif" data-label="Sans" aria-selected="false" class="studio-tb-menu-item font-sans-ui"><span>Clean Sans</span></button>
+                          <button type="button" role="option" data-font="'Pyidaungsu', sans-serif" data-label="Pyidaungsu" aria-selected="false" class="studio-tb-menu-item"><span>Pyidaungsu Myanmar</span></button>
+                          <button type="button" role="option" data-font="ui-monospace, SFMono-Regular, monospace" data-label="Mono" aria-selected="false" class="studio-tb-menu-item font-mono text-[11px]"><span>Monospace</span></button>
+                        </div>
+                      </div>
                       <span class="studio-toolbar-sep !h-3.5 !mx-0"></span>
-                      <select id="tb-font-size" aria-label="Font size" class="studio-focusable studio-tb-select !font-medium max-w-[58px]">
-                        <option value="">Size</option>
-                        <option value="2">Small</option>
-                        <option value="3">Normal</option>
-                        <option value="4">Medium</option>
-                        <option value="5">Large</option>
-                        <option value="6">XL</option>
-                      </select>
+                      <!-- Word-Style Font Size Stepper + Live pt Picker -->
+                      <button id="tb-font-dec" type="button" aria-label="Decrease Font Size" title="Decrease Size (⌘⇧&lt;)" class="studio-toolbar-btn !px-1 text-[10px] font-bold">A-</button>
+                      <div id="tb-size-dropdown" class="studio-tb-dropdown">
+                        <button id="tb-size-btn" type="button" aria-haspopup="listbox" aria-expanded="false" aria-label="Font size in points" title="Font Size (pt)" class="studio-focusable studio-tb-trigger min-w-[46px] justify-between font-mono text-[11px]">
+                          <span id="tb-size-label">12pt</span>
+                          <i class="ri-arrow-down-s-line text-[11px] opacity-70" aria-hidden="true"></i>
+                        </button>
+                        <div id="tb-size-menu" role="listbox" aria-label="Font sizes" class="studio-tb-menu studio-scroll hidden min-w-[104px]">
+                          <button type="button" role="option" data-size-pt="9" aria-selected="false" class="studio-tb-menu-item font-mono"><span>9pt</span><span class="tb-shortcut">XS</span></button>
+                          <button type="button" role="option" data-size-pt="10" aria-selected="false" class="studio-tb-menu-item font-mono"><span>10pt</span><span class="tb-shortcut">Small</span></button>
+                          <button type="button" role="option" data-size-pt="11" aria-selected="false" class="studio-tb-menu-item font-mono"><span>11pt</span></button>
+                          <button type="button" role="option" data-size-pt="12" aria-selected="true" class="studio-tb-menu-item font-mono"><span>12pt</span><span class="tb-shortcut">Body</span></button>
+                          <button type="button" role="option" data-size-pt="14" aria-selected="false" class="studio-tb-menu-item font-mono"><span>14pt</span></button>
+                          <button type="button" role="option" data-size-pt="16" aria-selected="false" class="studio-tb-menu-item font-mono"><span>16pt</span><span class="tb-shortcut">Sub</span></button>
+                          <button type="button" role="option" data-size-pt="18" aria-selected="false" class="studio-tb-menu-item font-mono"><span>18pt</span><span class="tb-shortcut">H3</span></button>
+                          <button type="button" role="option" data-size-pt="20" aria-selected="false" class="studio-tb-menu-item font-mono"><span>20pt</span></button>
+                          <button type="button" role="option" data-size-pt="24" aria-selected="false" class="studio-tb-menu-item font-mono"><span>24pt</span><span class="tb-shortcut">H2</span></button>
+                          <button type="button" role="option" data-size-pt="28" aria-selected="false" class="studio-tb-menu-item font-mono"><span>28pt</span></button>
+                          <button type="button" role="option" data-size-pt="32" aria-selected="false" class="studio-tb-menu-item font-mono"><span>32pt</span><span class="tb-shortcut">H1</span></button>
+                          <button type="button" role="option" data-size-pt="36" aria-selected="false" class="studio-tb-menu-item font-mono"><span>36pt</span><span class="tb-shortcut">XL</span></button>
+                        </div>
+                      </div>
+                      <button id="tb-font-inc" type="button" aria-label="Increase Font Size" title="Increase Size (⌘⇧&gt;)" class="studio-toolbar-btn !px-1 text-[11px] font-bold">A+</button>
                     </div>
 
                     <div role="group" aria-label="Inline formatting" class="studio-tb-group">
@@ -402,8 +501,9 @@
                     <button type="button" data-cmd="redo" aria-label="Redo" class="studio-toolbar-btn" title="Redo"><i class="ri-arrow-go-forward-line" aria-hidden="true"></i></button>
                     <button type="button" data-cmd="removeFormat" aria-label="Clear Formatting" class="studio-toolbar-btn" title="Clear Formatting"><i class="ri-format-clear" aria-hidden="true"></i></button>
                     <span class="studio-toolbar-sep !h-3.5 !mx-0"></span>
-                    <button id="btn-toggle-find-replace" type="button" aria-pressed="false" aria-label="Find and Replace" class="studio-toolbar-btn" title="Find &amp; Replace (Ctrl+H)"><i class="ri-find-replace-line" aria-hidden="true"></i></button>
+                    <button id="btn-toggle-find-replace" type="button" aria-pressed="false" aria-label="Find and Replace" class="studio-toolbar-btn" title="Find &amp; Replace (⌘F / ⌘H)"><i class="ri-find-replace-line" aria-hidden="true"></i></button>
                     <button id="btn-toggle-html-mode" type="button" aria-pressed="false" aria-label="Toggle HTML Source" class="studio-toolbar-btn px-1.5 text-[11px] font-mono" title="Toggle HTML Source">&lt;/&gt;</button>
+                    <button id="btn-shortcuts-help" type="button" aria-label="Keyboard Shortcuts" class="studio-toolbar-btn px-1.5 text-[11px] font-mono font-bold" title="Keyboard Shortcuts (⌥⌘/)">?</button>
                   </div>
                 </div>
 
@@ -500,9 +600,10 @@
               </div>
             </div>
 
-            <!-- Footer Bar: Word, Read Time & Academic Outline Status -->
+            <!-- Footer Bar: Live Cursor Status, Word, Read Time & Academic Outline Status -->
             <div class="px-5 py-2.5 border-t border-hairline bg-cream/60 rounded-b-3xl flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
-              <div class="flex flex-wrap items-center gap-4">
+              <div class="flex flex-wrap items-center gap-3 sm:gap-4">
+                <span id="editor-cursor-badge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-card border border-hairline text-charcoal font-semibold font-mono text-[11px]" title="Current element & font style at cursor">Normal · 12pt</span>
                 <span>စာလုံးအရေအတွက်: <strong id="stat-word-count" class="text-charcoal">0</strong></span>
                 <span>စာလုံး (Chars): <strong id="stat-char-count" class="text-charcoal">0</strong></span>
                 <span>ဖတ်ရှုချိန်: <strong id="stat-read-time" class="text-charcoal">1</strong> min</span>
@@ -562,11 +663,11 @@
             <div class="pt-3 mt-3 border-t border-hairline space-y-3">
               <div>
                 <label for="field-excerpt-mm" class="block text-[11px] font-semibold text-charcoal mb-1">အကျဉ်းချုပ် (Excerpt / Abstract MM)</label>
-                <textarea id="field-excerpt-mm" rows="2" placeholder="ဆောင်းပါးအကျဉ်းချုပ်..." class="studio-field studio-focusable w-full px-3 py-2 rounded-xl border border-hairline bg-cream text-charcoal text-xs"></textarea>
+                <textarea id="field-excerpt-mm" rows="3" placeholder="ဆောင်းပါးအကျဉ်းချုပ်..." class="studio-field studio-focusable w-full px-3 py-2.5 rounded-xl border border-hairline bg-cream text-charcoal text-xs leading-relaxed"></textarea>
               </div>
               <div id="wrap-excerpt-en">
                 <label for="field-excerpt-en" class="block text-[11px] font-semibold text-charcoal mb-1">Summary / Abstract (EN)</label>
-                <textarea id="field-excerpt-en" rows="2" placeholder="Optional English abstract..." class="studio-field studio-focusable w-full px-3 py-2 rounded-xl border border-hairline bg-cream text-charcoal text-xs"></textarea>
+                <textarea id="field-excerpt-en" rows="3" placeholder="Optional English abstract..." class="studio-field studio-focusable w-full px-3 py-2.5 rounded-xl border border-hairline bg-cream text-charcoal text-xs leading-relaxed"></textarea>
               </div>
 
               <div class="grid grid-cols-2 gap-2.5">
@@ -700,8 +801,13 @@
               </div>
 
               <div>
-                <label for="field-methodology-mm" class="block text-[11px] font-semibold text-charcoal mb-1">Research Methodology (Optional)</label>
-                <textarea id="field-methodology-mm" rows="2" placeholder="Qualitative feminist analysis, archival review..." class="studio-field studio-focusable w-full px-3 py-2 rounded-xl border border-hairline bg-cream text-xs text-charcoal"></textarea>
+                <label for="field-methodology-mm" class="block text-[11px] font-semibold text-charcoal mb-1">သုတေသန နည်းစနစ် (Research Methodology MM)</label>
+                <textarea id="field-methodology-mm" rows="3" placeholder="မြန်မာဘာသာ သုတေသနနည်းစနစ် (Qualitative analysis, survey...)" class="studio-field studio-focusable w-full px-3 py-2.5 rounded-xl border border-hairline bg-cream text-xs text-charcoal leading-relaxed"></textarea>
+              </div>
+
+              <div>
+                <label for="field-methodology-en" class="block text-[11px] font-semibold text-charcoal mb-1">Research Methodology (English)</label>
+                <textarea id="field-methodology-en" rows="3" placeholder="English research methodology (e.g. Literature synthesis, clinical sleep cohort data...)" class="studio-field studio-focusable w-full px-3 py-2.5 rounded-xl border border-hairline bg-cream text-xs text-charcoal leading-relaxed"></textarea>
               </div>
 
               <div>
@@ -710,8 +816,12 @@
               </div>
 
               <div>
-                <label for="field-references" class="block text-[11px] font-semibold text-charcoal mb-1">References List (တစ်ကြောင်းလျှင် ၁ ခု)</label>
-                <textarea id="field-references" rows="3" placeholder="Butler, J. (1990). Gender Trouble...&#10;Tronto, J. (1993). Moral Boundaries..." class="studio-field studio-focusable w-full px-3 py-2 rounded-xl border border-hairline bg-cream text-xs text-charcoal"></textarea>
+                <div class="flex items-center justify-between gap-2 mb-1">
+                  <label for="field-references" class="block text-[11px] font-semibold text-charcoal">References List (တစ်ကြောင်းလျှင် ၁ ခု)</label>
+                  <button id="btn-open-cite-from-refs" type="button" class="text-[11px] font-semibold text-vermilion hover:underline cursor-pointer">+ Add / DOI</button>
+                </div>
+                <textarea id="field-references" rows="6" placeholder="1. Butler, J. (1990). Gender Trouble...&#10;2. Tronto, J. (1993). Moral Boundaries..." class="studio-field studio-focusable w-full px-3 py-2.5 rounded-xl border border-hairline bg-cream text-xs text-charcoal leading-relaxed font-sans-ui min-h-[126px]"></textarea>
+                <div id="studio-refs-visual-list" class="mt-2.5 space-y-1.5 max-h-60 overflow-y-auto studio-scroll"></div>
               </div>
             </div>
           </details>
@@ -1108,11 +1218,20 @@
         <!-- BibTeX Import -->
         <div class="p-4 rounded-2xl bg-cream border border-hairline space-y-2">
           <label for="cite-bibtex-input" class="block font-bold">BibTeX Import / Parse</label>
-          <textarea id="cite-bibtex-input" rows="3" placeholder="@article{key, author={Tronto, Joan}, title={Moral Boundaries}, journal={Routledge}, year={1993}}" class="studio-field studio-focusable w-full px-3 py-2 rounded-xl border border-hairline bg-card font-mono"></textarea>
+          <textarea id="cite-bibtex-input" rows="4" placeholder="@article{key, author={Tronto, Joan}, title={Moral Boundaries}, journal={Routledge}, year={1993}}" class="studio-field studio-focusable w-full px-3 py-2.5 rounded-xl border border-hairline bg-card font-mono leading-relaxed"></textarea>
           <div class="flex gap-2">
             <button id="btn-parse-bibtex" type="button" class="studio-focusable px-3 py-1.5 rounded-xl bg-card border border-hairline font-semibold cursor-pointer">Import BibTeX</button>
             <button id="btn-export-bibtex" type="button" class="studio-focusable px-3 py-1.5 rounded-xl bg-card border border-hairline font-semibold cursor-pointer">Export References as .bib</button>
           </div>
+        </div>
+
+        <!-- Current References Live List -->
+        <div class="p-4 rounded-2xl bg-cream border border-hairline space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-bold">Current References List</span>
+            <span id="cite-modal-count" class="text-[11px] font-mono text-vermilion font-semibold">0 items</span>
+          </div>
+          <div id="cite-modal-refs-list" class="space-y-1.5 max-h-48 overflow-y-auto studio-scroll"></div>
         </div>
 
         <!-- Quick Manual Form -->
@@ -1172,10 +1291,55 @@
     </div>
   </dialog>
 
+  <!-- 5. Keyboard Shortcuts Cheat Sheet Dialog -->
+  <dialog id="studio-shortcuts-dialog" closedby="any" aria-labelledby="shortcuts-modal-title" class="studio-dialog w-full">
+    <div class="flex flex-col max-h-[85dvh]">
+      <div class="px-6 py-4 border-b border-hairline flex items-center justify-between gap-2">
+        <h1 id="shortcuts-modal-title" class="font-serif-editorial text-lg font-bold">Keyboard Shortcuts (Word &amp; macOS Style)</h1>
+        <form method="dialog">
+          <button type="submit" aria-label="Close Shortcuts" class="studio-focusable p-2 rounded-lg hover:bg-cream text-muted hover:text-charcoal cursor-pointer">
+            <i class="ri-close-line text-xl" aria-hidden="true"></i>
+          </button>
+        </form>
+      </div>
+      <div class="p-6 overflow-y-auto studio-scroll grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+        <div class="space-y-2 p-4 rounded-2xl bg-cream border border-hairline">
+          <h2 class="font-bold text-vermilion uppercase tracking-wider text-[11px] mb-2">Styles &amp; Headings</h2>
+          <div class="flex justify-between"><span>Normal Paragraph</span><kbd class="px-1.5 py-0.5 rounded bg-card border border-hairline font-mono">⌘/Ctrl + ⌥ + 0</kbd></div>
+          <div class="flex justify-between"><span>Heading 1..4</span><kbd class="px-1.5 py-0.5 rounded bg-card border border-hairline font-mono">⌘/Ctrl + ⌥ + 1..4</kbd></div>
+          <div class="flex justify-between"><span>Blockquote</span><kbd class="px-1.5 py-0.5 rounded bg-card border border-hairline font-mono">⌘/Ctrl + ⌥ + Q</kbd></div>
+          <div class="flex justify-between"><span>Code Block</span><kbd class="px-1.5 py-0.5 rounded bg-card border border-hairline font-mono">⌘/Ctrl + ⌥ + C</kbd></div>
+          <div class="flex justify-between"><span>Font Size ±1pt</span><kbd class="px-1.5 py-0.5 rounded bg-card border border-hairline font-mono">⌘/Ctrl + ⇧ + &gt; / &lt;</kbd></div>
+        </div>
+        <div class="space-y-2 p-4 rounded-2xl bg-cream border border-hairline">
+          <h2 class="font-bold text-vermilion uppercase tracking-wider text-[11px] mb-2">Text &amp; Formatting</h2>
+          <div class="flex justify-between"><span>Bold / Italic / Underline</span><kbd class="px-1.5 py-0.5 rounded bg-card border border-hairline font-mono">⌘/Ctrl + B / I / U</kbd></div>
+          <div class="flex justify-between"><span>Strikethrough</span><kbd class="px-1.5 py-0.5 rounded bg-card border border-hairline font-mono">⌘/Ctrl + ⇧ + X</kbd></div>
+          <div class="flex justify-between"><span>Highlight Mark</span><kbd class="px-1.5 py-0.5 rounded bg-card border border-hairline font-mono">⌘/Ctrl + ⇧ + H</kbd></div>
+          <div class="flex justify-between"><span>Inline Code</span><kbd class="px-1.5 py-0.5 rounded bg-card border border-hairline font-mono">⌘/Ctrl + E</kbd></div>
+          <div class="flex justify-between"><span>Clear Formatting</span><kbd class="px-1.5 py-0.5 rounded bg-card border border-hairline font-mono">⌘/Ctrl + \</kbd></div>
+        </div>
+        <div class="space-y-2 p-4 rounded-2xl bg-cream border border-hairline">
+          <h2 class="font-bold text-vermilion uppercase tracking-wider text-[11px] mb-2">Alignment &amp; Lists</h2>
+          <div class="flex justify-between"><span>Align Left / Center / Right / Justify</span><kbd class="px-1.5 py-0.5 rounded bg-card border border-hairline font-mono">⌘/Ctrl + ⇧ + L/E/R/J</kbd></div>
+          <div class="flex justify-between"><span>Numbered / Bullet List</span><kbd class="px-1.5 py-0.5 rounded bg-card border border-hairline font-mono">⌘/Ctrl + ⇧ + 7 / 8</kbd></div>
+          <div class="flex justify-between"><span>Next / Prev Table Cell</span><kbd class="px-1.5 py-0.5 rounded bg-card border border-hairline font-mono">Tab / ⇧ + Tab</kbd></div>
+        </div>
+        <div class="space-y-2 p-4 rounded-2xl bg-cream border border-hairline">
+          <h2 class="font-bold text-vermilion uppercase tracking-wider text-[11px] mb-2">Research &amp; Tools</h2>
+          <div class="flex justify-between"><span>Insert Hyperlink</span><kbd class="px-1.5 py-0.5 rounded bg-card border border-hairline font-mono">⌘/Ctrl + K</kbd></div>
+          <div class="flex justify-between"><span>Insert Footnote / Citations</span><kbd class="px-1.5 py-0.5 rounded bg-card border border-hairline font-mono">⌘/Ctrl + ⌥ + F / M</kbd></div>
+          <div class="flex justify-between"><span>Find &amp; Replace</span><kbd class="px-1.5 py-0.5 rounded bg-card border border-hairline font-mono">⌘/Ctrl + F or H</kbd></div>
+          <div class="flex justify-between"><span>Save Draft / Sync</span><kbd class="px-1.5 py-0.5 rounded bg-card border border-hairline font-mono">⌘/Ctrl + S</kbd></div>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
   <script src="js/theme.js"></script>
   <script src="js/data-loader.js?v=4.0"></script>
   <script src="js/studio-research.js?v=4.6"></script>
   <script src="js/studio-export.js?v=4.9"></script>
-  <script src="js/studio.js?v=4.9" defer></script>
+  <script src="js/studio.js?v=5.0" defer></script>
 </body>
 </html>

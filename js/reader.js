@@ -340,6 +340,10 @@
             if (langFlag) langFlag.textContent = '🇲🇲';
             if (langText) langText.textContent = 'မူရင်းစာမူ (မြန်မာ)';
             langToggleBtn.title = 'မူရင်းမြန်မာစာမူသို့ ပြန်သွားရန်';
+          } else if (!article.content_mm && article.content_en) {
+            if (langFlag) langFlag.textContent = '🇬🇧';
+            if (langText) langText.textContent = 'English Original';
+            langToggleBtn.title = 'English Original Article';
           } else if (article.content_en) {
             if (langFlag) langFlag.textContent = '🌐';
             if (langText) langText.textContent = 'English Translation';
@@ -457,7 +461,7 @@
       // Body Content
       const contentContainer = document.getElementById('article-content-body');
       if (contentContainer) {
-        let bodyHtml = (lang === 'mm') ? (article.content_mm || '') : (article.content_en || article.content_mm || '');
+        let bodyHtml = (lang === 'mm') ? (article.content_mm || article.content_en || '') : (article.content_en || article.content_mm || '');
         const methHtml = (lang === 'mm') ? (article.methodology_mm || article.methodology_en || '') : (article.methodology_en || article.methodology_mm || '');
         if (methHtml) {
           bodyHtml = `<div class="callout-card callout-editorial mb-6"><p><strong>${lang === 'mm' ? '🔬 သုတေသန နည်းစနစ် (Research Methodology)' : '🔬 Research Methodology'}</strong></p>${methHtml}</div>` + bodyHtml;
@@ -503,12 +507,20 @@
         // 1. Enhance Headings (Anchors, badges, reading time)
         this.enhanceHeadings(contentContainer);
 
+        const rawCitations = (Array.isArray(article.citations) && article.citations.length)
+          ? article.citations
+          : (Array.isArray(article.references) && article.references.length
+              ? article.references
+              : (typeof article.references === 'string' && article.references.trim()
+                  ? article.references.split(/\n+/).map(s => s.trim()).filter(Boolean)
+                  : []));
+
         // 2. Parse and Initialize Inline Citations + Footnotes/Endnotes
-        this.initInlineCitations(contentContainer, article.citations);
+        this.initInlineCitations(contentContainer, rawCitations);
         this.initFootnotesAndEndnotes(contentContainer);
 
         // 3. Render Bibliography List with Actions
-        this.renderCitationsList(article.citations);
+        this.renderCitationsList(rawCitations);
 
         // 4. Generate Table of Contents
         this.generateTOC(contentContainer);
@@ -745,7 +757,10 @@
     // 5. Interactive Inline Citations Engine
     // --------------------------------------------------------------------------
     initInlineCitations(container, rawCitations) {
-      if (!Array.isArray(rawCitations) || rawCitations.length === 0) return;
+      if (!Array.isArray(rawCitations) || rawCitations.length === 0) {
+        this.parsedCitations = [];
+        return;
+      }
 
       this.parsedCitations = this.parseAllCitations(rawCitations);
       const citeRegex = /\(([A-Za-z\s.,&'\-–]+?(?:\(\d{4}\))?),\s*(\d{4}(?:,\s*[A-Za-z]+)?)\)|\[(\d{1,3})\]/g;
@@ -1124,10 +1139,8 @@
         return;
       }
 
-      // Ensure citations are parsed even if inline walker didn't trigger
-      if (!Array.isArray(this.parsedCitations) || this.parsedCitations.length === 0) {
-        this.parsedCitations = this.parseAllCitations(rawCitations);
-      }
+      // Always recompute citations from the current article payload
+      this.parsedCitations = this.parseAllCitations(rawCitations);
 
       citationsContainer.classList.remove('hidden');
       const lang = window.I18n ? window.I18n.getLang() : 'mm';
