@@ -50,14 +50,15 @@ export default {
         return new Response(null, { status: 204, headers: corsHeaders(request) });
       }
       if (path.startsWith('/api/')) return await handleApi(request, url, env, ctx);
+      const isGetOrHead = request.method === 'GET' || request.method === 'HEAD';
       if (path.startsWith('/media/') && env.CDN_BUCKET) return await serveR2Media(request, url, env);
-      if ((path === '/rss.xml' || path === '/feed.xml') && request.method === 'GET') {
+      if ((path === '/rss.xml' || path === '/feed.xml') && isGetOrHead) {
         return await serveDynamicRss(request, url, env);
       }
-      if (path === '/sitemap.xml' && request.method === 'GET') {
+      if (path === '/sitemap.xml' && isGetOrHead) {
         return await serveDynamicSitemap(request, url, env);
       }
-      if ((path === '/data/articles.json' || path === '/data/posts.json' || path === '/data/publications.json') && request.method === 'GET') {
+      if ((path === '/data/articles.json' || path === '/data/posts.json' || path === '/data/publications.json') && isGetOrHead) {
         return await serveMergedDataJson(request, url, env);
       }
       if ((path === '/article.html' || path === '/article') && url.searchParams.has('id')) {
@@ -103,7 +104,7 @@ async function handleApi(request, url, env, ctx) {
   const path = url.pathname;
   const method = request.method.toUpperCase();
 
-  if (path === '/api/health' && method === 'GET') {
+  if (path === '/api/health' && (method === 'GET' || method === 'HEAD')) {
     let dbOk = false;
     if (env.DB) { try { await env.DB.prepare('SELECT 1').first(); dbOk = true; } catch {} }
     return jsonRes({
@@ -115,7 +116,7 @@ async function handleApi(request, url, env, ctx) {
     }, 200, request);
   }
 
-  if (path === '/api/public/feed' && method === 'GET') {
+  if (path === '/api/public/feed' && (method === 'GET' || method === 'HEAD')) {
     return jsonRes(await getPublicFeed(env), 200, request);
   }
 
