@@ -63,7 +63,11 @@ export default {
         const r2Res = await serveR2Asset(request, url, env);
         if (r2Res) return r2Res;
       }
-      if (path === '/studio' || path === '/studio/') {
+      if (path === '/studio' || path === '/studio/' || path === '/studio.html') {
+        try {
+          const ghStudio = await fetch('https://htetofficial.github.io/studio.html', { cf: { cacheTtl: 15, cacheEverything: true } });
+          if (ghStudio.ok) return decorateHtml(ghStudio, url, true);
+        } catch {}
         const resp = env.ASSETS ? await env.ASSETS.fetch(new Request(new URL('/studio.html', url), request)) : null;
         if (resp && resp.ok) return decorateHtml(resp, url, true);
       }
