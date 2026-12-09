@@ -190,6 +190,67 @@
     _glossaryPromise: null,
     _publicationsPromise: null,
     _booksPromise: null,
+    _liveFeedPromise: null,
+
+    getApiBase() {
+      if (typeof window === 'undefined' || !window.location) return 'https://htet.uk';
+      const host = (window.location.hostname || '').toLowerCase();
+      if (host === 'htet.uk' || host.endsWith('.htet.uk') || host.endsWith('.workers.dev') || host === 'localhost' || host === '127.0.0.1') {
+        return '';
+      }
+      return 'https://htet.uk';
+    },
+
+    async getLiveFeed() {
+      if (this._liveFeedPromise) return this._liveFeedPromise;
+      this._liveFeedPromise = (async () => {
+        if (typeof window !== 'undefined' && window.location && window.location.protocol === 'file:') {
+          return null;
+        }
+        try {
+          const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+          const tid = ctrl ? setTimeout(() => ctrl.abort(), 3000) : null;
+          const apiBase = this.getApiBase();
+          const res = await fetch(`${apiBase}/api/public/feed`, {
+            cache: 'no-store',
+            signal: ctrl ? ctrl.signal : undefined
+          });
+          if (tid) clearTimeout(tid);
+          if (!res.ok) return null;
+          return await res.json();
+        } catch {
+          return null;
+        }
+      })();
+      return this._liveFeedPromise;
+    },
+
+    mergeFeedItems(staticList, liveItems, deletedIds) {
+      const delSet = new Set(Array.isArray(deletedIds) ? deletedIds : []);
+      const byId = new Map();
+      (Array.isArray(liveItems) ? liveItems : []).forEach(item => {
+        if (item && item.id && !delSet.has(item.id)) byId.set(item.id, item);
+      });
+      (Array.isArray(staticList) ? staticList : []).forEach(item => {
+        if (item && item.id && !delSet.has(item.id) && !byId.has(item.id)) byId.set(item.id, item);
+      });
+      return Array.from(byId.values()).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+    },
+
+    trackVisit(itemId) {
+      if (typeof window === 'undefined' || !window.location || window.location.protocol === 'file:') return;
+      try {
+        const key = `htet_v_${window.location.pathname}_${itemId || ''}`;
+        if (sessionStorage.getItem(key)) return;
+        sessionStorage.setItem(key, '1');
+        fetch(`${this.getApiBase()}/api/analytics/visit`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ path: window.location.pathname, itemId: itemId || '' }),
+          keepalive: true
+        }).catch(() => {});
+      } catch {}
+    },
 
     /**
      * Fetch all articles with automatic fallback and in-memory memoization
@@ -205,10 +266,17 @@
           return window.HTET_ARTICLES_BACKUP || window.articlesData || [];
         }
         try {
-          const response = await fetch('data/articles.json');
-          if (!response.ok) throw new Error(`HTTP ${response.status}`);
-          const data = await response.json();
-          return Array.isArray(data) ? data : (window.HTET_ARTICLES_BACKUP || window.articlesData || []);
+          const [response, liveFeed] = await Promise.all([
+            fetch('data/articles.json'),
+            this.getLiveFeed()
+          ]);
+          let base = [];
+          if (response.ok) {
+            const data = await response.json();
+            if (Array.isArray(data)) base = data;
+          }
+          if (!base.length) base = window.HTET_ARTICLES_BACKUP || window.articlesData || [];
+          return this.mergeFeedItems(base, liveFeed?.articles, liveFeed?.deleted?.articles);
         } catch (err) {
           console.warn('[HtetData] fetch(data/articles.json) fallback triggered.', err);
           if (!window.HTET_ARTICLES_BACKUP && !window.articlesData) {
@@ -229,10 +297,12 @@
       const articles = await this.getArticles();
       if (!idOrSlug) return null;
       const lower = String(idOrSlug).toLowerCase().trim();
-      return articles.find(a => 
-        (a.id && a.id.toLowerCase() === lower) || 
+      const found = articles.find(a =>
+        (a.id && a.id.toLowerCase() === lower) ||
         (a.slug && a.slug.toLowerCase() === lower)
       ) || null;
+      if (found) this.trackVisit(found.id);
+      return found;
     },
 
     /**
@@ -249,10 +319,17 @@
           return window.HTET_POSTS_BACKUP || window.postsData || [];
         }
         try {
-          const response = await fetch('data/posts.json');
-          if (!response.ok) throw new Error(`HTTP ${response.status}`);
-          const data = await response.json();
-          return Array.isArray(data) ? data : (window.HTET_POSTS_BACKUP || window.postsData || []);
+          const [response, liveFeed] = await Promise.all([
+            fetch('data/posts.json'),
+            this.getLiveFeed()
+          ]);
+          let base = [];
+          if (response.ok) {
+            const data = await response.json();
+            if (Array.isArray(data)) base = data;
+          }
+          if (!base.length) base = window.HTET_POSTS_BACKUP || window.postsData || [];
+          return this.mergeFeedItems(base, liveFeed?.posts, liveFeed?.deleted?.posts);
         } catch (err) {
           console.warn('[HtetData] fetch(data/posts.json) fallback triggered.', err);
           if (!window.HTET_POSTS_BACKUP && !window.postsData) {
@@ -307,10 +384,17 @@
           return window.HTET_PUBLICATIONS_BACKUP || window.publicationsData || window.HtetPublicationsBackup || [];
         }
         try {
-          const response = await fetch('data/publications.json');
-          if (!response.ok) throw new Error(`HTTP ${response.status}`);
-          const data = await response.json();
-          return (Array.isArray(data) && data.length > 0) ? data : (window.HTET_PUBLICATIONS_BACKUP || window.publicationsData || window.HtetPublicationsBackup || []);
+          const [response, liveFeed] = await Promise.all([
+            fetch('data/publications.json'),
+            this.getLiveFeed()
+          ]);
+          let base = [];
+          if (response.ok) {
+            const data = await response.json();
+            if (Array.isArray(data) && data.length > 0) base = data;
+          }
+          if (!base.length) base = window.HTET_PUBLICATIONS_BACKUP || window.publicationsData || window.HtetPublicationsBackup || [];
+          return this.mergeFeedItems(base, liveFeed?.publications, liveFeed?.deleted?.publications);
         } catch (err) {
           console.warn('[HtetData] fetch(data/publications.json) fallback triggered.', err);
           if (!window.HTET_PUBLICATIONS_BACKUP && !window.publicationsData && !window.HtetPublicationsBackup) {

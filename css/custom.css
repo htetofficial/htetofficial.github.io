@@ -7427,3 +7427,55 @@ html[data-theme="amoled"] #article-up-next-toast {
   box-shadow: 0 24px 60px -10px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.08) inset;
 }
 
+
+/* ==========================================================================
+   Htet Official Studio — Rich Text Content Blocks & Callout Styles
+   ========================================================================== */
+.studio-prose h1 { font-size: 1.85rem; line-height: 1.35; font-weight: 700; margin: 1.4rem 0 0.75rem; font-family: 'Playfair Display', 'Pyidaungsu', Georgia, serif; }
+.studio-prose h2 { font-size: 1.4rem; line-height: 1.4; font-weight: 700; margin: 1.25rem 0 0.65rem; font-family: 'Playfair Display', 'Pyidaungsu', Georgia, serif; }
+.studio-prose h3 { font-size: 1.15rem; line-height: 1.45; font-weight: 600; margin: 1rem 0 0.5rem; }
+.studio-prose p { margin: 0.75rem 0; line-height: 1.9; }
+.studio-prose blockquote, .editorial-quote {
+  border-left: 4px solid #B83A2D;
+  background: rgba(184, 58, 45, 0.05);
+  padding: 0.9rem 1.15rem;
+  border-radius: 0 1rem 1rem 0;
+  margin: 1.1rem 0;
+  font-style: italic;
+}
+.studio-prose pre, .code-block {
+  background: #18181b;
+  color: #f4f4f5;
+  padding: 1rem 1.25rem;
+  border-radius: 0.85rem;
+  overflow-x: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.85rem;
+  margin: 1rem 0;
+}
+.studio-prose code {
+  background: rgba(184, 58, 45, 0.1);
+  color: #B83A2D;
+  padding: 0.12rem 0.38rem;
+  border-radius: 0.35rem;
+  font-size: 0.9em;
+}
+.studio-prose pre code { background: transparent; color: inherit; padding: 0; }
+.studio-prose mark {
+  background: #fef08a;
+  color: #1c1917;
+  padding: 0.08rem 0.3rem;
+  border-radius: 0.25rem;
+}
+.studio-prose table { width: 100%; border-collapse: collapse; margin: 1rem 0; font-size: 0.92rem; }
+.studio-prose th, .studio-prose td { border: 1px solid rgba(120, 113, 108, 0.28); padding: 0.6rem 0.8rem; text-align: left; }
+.studio-prose th { background: rgba(184, 58, 45, 0.08); font-weight: 600; }
+.studio-prose ul { list-style-type: disc; padding-left: 1.5rem; margin: 0.75rem 0; }
+.studio-prose ol { list-style-type: decimal; padding-left: 1.5rem; margin: 0.75rem 0; }
+.studio-prose hr { border: 0; border-top: 1px solid rgba(120, 113, 108, 0.25); margin: 1.5rem 0; }
+.studio-prose img { border-radius: 1rem; max-width: 100%; height: auto; margin: 1rem auto; }
+.callout-card { border-radius: 1rem; padding: 1rem 1.25rem; margin: 1.1rem 0; border-left: 4px solid; }
+.callout-rose { background: rgba(244, 63, 94, 0.08); border-color: #f43f5e; }
+.callout-amber { background: rgba(245, 158, 11, 0.1); border-color: #f59e0b; }
+.callout-emerald { background: rgba(16, 185, 129, 0.09); border-color: #10b981; }
+.callout-editorial { background: rgba(184, 58, 45, 0.07); border-color: #B83A2D; }

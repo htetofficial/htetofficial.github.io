@@ -4,9 +4,12 @@
 User-agent: *
 Allow: /
 
-# Prevent indexing error & fallback screens
+# Prevent indexing error, fallback & private author studio screens
 Disallow: /404.html
 Disallow: /offline.html
+Disallow: /studio.html
+Disallow: /studio
+Disallow: /api/
 
 # XML Sitemap
 Sitemap: https://htetofficial.github.io/sitemap.xml

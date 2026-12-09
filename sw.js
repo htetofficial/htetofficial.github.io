@@ -4,7 +4,7 @@
  * Supports Android, iOS, iPadOS, macOS, and Windows
  */
 
-const CACHE_NAME = 'htet-pwa-v7.7';
+const CACHE_NAME = 'htet-pwa-v7.8';
 const CORE_SHELL_ASSETS = [
   './',
   './index.html',
@@ -157,8 +157,33 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   const url = new URL(req.url);
 
-  // Ignore non-GET and cross-origin requests (e.g. Hugging Face model downloads / CDNs)
-  if (req.method !== 'GET' || url.origin !== self.location.origin) return;
+  // Ignore non-GET, cross-origin, Studio CMS, API, and dynamic media requests
+  if (
+    req.method !== 'GET' ||
+    url.origin !== self.location.origin ||
+    url.pathname.startsWith('/api/') ||
+    url.pathname.startsWith('/studio') ||
+    url.pathname.startsWith('/media/')
+  ) return;
+
+  // Dynamic editorial JSON & data-loader: always Network-First so new articles/posts show up immediately
+  if (
+    url.pathname === '/data/articles.json' ||
+    url.pathname === '/data/posts.json' ||
+    url.pathname === '/data/publications.json' ||
+    url.pathname.endsWith('/data-loader.js')
+  ) {
+    event.respondWith(
+      fetch(req).then((networkRes) => {
+        if (networkRes && networkRes.status === 200) {
+          const resClone = networkRes.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(req, resClone));
+        }
+        return networkRes;
+      }).catch(() => caches.match(req))
+    );
+    return;
+  }
 
   // 1. Navigation requests (HTML pages): Network-First with Cache fallback & Offline page
   if (req.mode === 'navigate') {

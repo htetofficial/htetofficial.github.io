@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="my" data-lang="mm">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <meta name="color-scheme" content="light dark">
+  <title>Htet Studio — Author CMS & Publishing Desk</title>
+
+  <script src="js/theme-init.js?v=2.1"></script>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <link rel="stylesheet" href="css/remixicon.css">
+  <link rel="stylesheet" href="css/custom.css">
+  <script src="js/tailwind-config.js"></script>
+  <script src="js/tailwind.min.js"></script>
+
+  <style>
+    .studio-editor-surface {
+      min-height: 360px;
+      outline: none;
+      line-height: 1.9;
+    }
+    .studio-editor-surface:empty::before {
+      content: attr(data-placeholder);
+      color: var(--text-faint, #8c857d);
+      pointer-events: none;
+    }
+    .studio-toolbar-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 2rem;
+      height: 2rem;
+      padding: 0 0.45rem;
+      border-radius: 0.5rem;
+      font-size: 0.85rem;
+      transition: all 0.15s ease;
+      cursor: pointer;
+    }
+    .studio-toolbar-btn:hover {
+      background: rgba(184, 58, 45, 0.12);
+      color: #B83A2D;
+    }
+    .studio-toolbar-btn[aria-pressed="true"] {
+      background: #B83A2D;
+      color: #ffffff;
+    }
+    .studio-color-dot {
+      width: 1.25rem;
+      height: 1.25rem;
+      border-radius: 9999px;
+      border: 2px solid rgba(120, 113, 108, 0.35);
+      cursor: pointer;
+      transition: transform 0.15s ease;
+    }
+    .studio-color-dot:hover { transform: scale(1.16); }
+    .studio-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+    .studio-scroll::-webkit-scrollbar-thumb { background: rgba(120, 113, 108, 0.35); border-radius: 9999px; }
+  </style>
+</head>
+<body class="bg-ivory text-charcoal min-h-screen font-sans-ui antialiased selection:bg-vermilion/20">
+
+  <!-- Top Utility Header -->
+  <header class="sticky top-0 z-40 border-b border-hairline bg-card/90 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <a href="index.html" class="flex items-center gap-2.5 group shrink-0" title="Back to Public Site">
+          <img src="assets/seal-stamp.svg" alt="Htet Seal" class="w-8 h-8 rounded-lg shadow-2xs group-hover:scale-105 transition-transform">
+          <div class="leading-tight">
+            <span class="font-serif-editorial font-bold text-base sm:text-lg tracking-tight block">Htet Studio</span>
+            <span class="text-[10px] uppercase tracking-widest text-muted block">Single-Owner CMS</span>
+          </div>
+        </a>
+        <span id="studio-env-badge" class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+          <span>Cloudflare D1 + R2</span>
+        </span>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <div id="studio-session-pill" class="hidden items-center gap-2 px-3 py-1.5 rounded-xl bg-cream border border-hairline text-xs">
+          <i class="ri-shield-check-fill text-emerald-600"></i>
+          <span id="studio-auth-method-label" class="font-medium">Owner Active</span>
+        </div>
+
+        <button id="studio-theme-cycle-btn" type="button" class="p-2 rounded-xl border border-hairline bg-cream hover:bg-taupe-light/40 text-charcoal transition-colors cursor-pointer" title="Switch Theme">
+          <i class="ri-contrast-2-line text-base"></i>
+        </button>
+
+        <a href="index.html" class="px-3 py-1.5 rounded-xl border border-hairline bg-cream hover:bg-taupe-light/40 text-xs font-medium flex items-center gap-1.5 transition-colors">
+          <i class="ri-external-link-line"></i>
+          <span class="hidden sm:inline">View Site</span>
+        </a>
+
+        <button id="studio-logout-btn" type="button" class="hidden px-3 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-500/25 text-xs font-semibold items-center gap-1.5 transition-colors cursor-pointer">
+          <i class="ri-logout-box-r-line"></i>
+          <span class="hidden sm:inline">Sign Out</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Toast Status Notification -->
+  <div id="studio-toast-container" aria-live="polite" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+
+  <!-- ========================================================================
+       1. SINGLE-AUTHOR SECURITY GATE (Locked State)
+       ====================================================================== -->
+  <main id="studio-auth-gate" class="max-w-lg mx-auto px-4 py-12 sm:py-20">
+    <section class="rounded-3xl border border-hairline bg-card p-6 sm:p-8 shadow-xl relative overflow-hidden">
+      <div class="absolute -top-20 -right-20 w-52 h-52 rounded-full bg-vermilion/10 blur-3xl pointer-events-none"></div>
+
+      <div class="relative z-10 text-center space-y-3 mb-7">
+        <div class="w-14 h-14 mx-auto rounded-2xl bg-vermilion/10 border border-vermilion/25 text-vermilion flex items-center justify-center text-2xl shadow-2xs">
+          <i class="ri-shield-keyhole-fill"></i>
+        </div>
+        <h1 class="font-serif-editorial text-2xl sm:text-3xl font-bold text-charcoal">
+          ထက် စတူဒီယို (Htet Studio)
+        </h1>
+        <p class="text-xs sm:text-sm text-muted leading-relaxed">
+          တစ်ဦးတည်းအသုံးပြုခွင့်ရှိသော ကိုယ်ပိုင်စာရေးသားထုတ်ဝေရေးနှင့် စီမံခန့်ခွဲမှုစနစ်<br>
+          <span class="opacity-75">Protected by WebAuthn Passkeys, PBKDF2-SHA256 &amp; Rate Limiting</span>
+        </p>
+      </div>
+
+      <!-- Rate limit / Error Alert -->
+      <div id="auth-error-box" role="alert" class="hidden mb-5 p-3.5 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs flex items-start gap-2.5">
+        <i class="ri-error-warning-fill text-base shrink-0 mt-0.5"></i>
+        <span id="auth-error-text"></span>
+      </div>
+
+      <!-- Passkey One-Tap Sign In -->
+      <div id="passkey-login-panel" class="mb-6">
+        <button id="btn-passkey-signin" type="button" class="w-full py-3.5 px-4 rounded-2xl bg-charcoal text-ivory hover:opacity-95 font-semibold text-sm flex items-center justify-center gap-2.5 shadow-md transition-all cursor-pointer">
+          <i class="ri-fingerprint-line text-lg"></i>
+          <span>Touch ID / Passkey ဖြင့် ဝင်ရောက်ရန်</span>
+        </button>
+        <p id="passkey-hint-text" class="text-[11px] text-muted text-center mt-2">
+          Apple iCloud Keychain နှင့် Google Passkey များကို အသုံးပြုနိုင်ပါသည်
+        </p>
+      </div>
+
+      <div class="relative flex items-center justify-center my-5">
+        <div class="border-t border-hairline w-full"></div>
+        <span class="px-3 text-[11px] uppercase tracking-wider text-faint bg-card shrink-0">OR PASSWORD + PIN</span>
+        <div class="border-t border-hairline w-full"></div>
+      </div>
+
+      <!-- Master Password + 6-Digit PIN Login Form -->
+      <form id="studio-login-form" class="space-y-4">
+        <div>
+          <label for="login-username" class="sr-only">Owner Account</label>
+          <input id="login-username" name="username" type="text" value="htet@htet.uk" autocomplete="username webauthn" readonly class="hidden">
+
+          <label for="login-password" class="block text-xs font-semibold text-charcoal mb-1.5">
+            Master Password (စကားဝှက်)
+          </label>
+          <div class="relative">
+            <input id="login-password" name="password" type="password" required autocomplete="current-password" placeholder="Enter your master password..." class="w-full px-4 py-3 pr-11 rounded-xl border border-hairline bg-cream text-charcoal text-sm focus:outline-none focus:ring-2 focus:ring-vermilion/40">
+            <button id="toggle-pw-vis" type="button" class="absolute right-3 top-1/2 -translate-y-1/2 text-muted hover:text-charcoal cursor-pointer" aria-label="Toggle password visibility">
+              <i class="ri-eye-line"></i>
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <label for="login-passcode" class="block text-xs font-semibold text-charcoal mb-1.5">
+            6-Digit Security PIN (လုံခြုံရေးဂဏန်း ၆ လုံး)
+          </label>
+          <input id="login-passcode" name="passcode" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="••••••" class="w-full px-4 py-3 rounded-xl border border-hairline bg-cream text-charcoal text-sm tracking-[0.4em] font-mono focus:outline-none focus:ring-2 focus:ring-vermilion/40">
+        </div>
+
+        <button id="btn-password-signin" type="submit" class="w-full py-3.5 px-4 rounded-2xl bg-vermilion hover:opacity-95 text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer">
+          <i class="ri-lock-unlock-line"></i>
+          <span>Studio ဖွင့်လှစ်ရန် (Unlock Studio)</span>
+        </button>
+      </form>
+    </section>
+  </main>
+
+  <!-- ========================================================================
+       2. STUDIO WORKSPACE (Authenticated Single-Owner CMS)
+       ====================================================================== -->
+  <main id="studio-workspace" class="hidden max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+    <!-- Top Mode Navigation -->
+    <div class="flex flex-wrap items-center justify-between gap-3 bg-card border border-hairline rounded-2xl p-2 shadow-xs">
+      <nav aria-label="Studio Sections" class="flex flex-wrap items-center gap-1.5">
+        <button type="button" data-studio-tab="compose" class="studio-tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-2 bg-vermilion text-white cursor-pointer">
+          <i class="ri-quill-pen-fill"></i>
+          <span>✍️ ရေးသားရန် (Compose)</span>
+        </button>
+        <button type="button" data-studio-tab="manage" class="studio-tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-2 text-muted hover:text-charcoal hover:bg-cream cursor-pointer">
+          <i class="ri-folder-open-line"></i>
+          <span>📚 စာမူစီမံခန့်ခွဲမှု (Library)</span>
+        </button>
+        <button type="button" data-studio-tab="analytics" class="studio-tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-2 text-muted hover:text-charcoal hover:bg-cream cursor-pointer">
+          <i class="ri-bar-chart-grouped-line"></i>
+          <span>📊 ကြည့်ရှုမှုများ (Analytics)</span>
+        </button>
+        <button type="button" data-studio-tab="security" class="studio-tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-2 text-muted hover:text-charcoal hover:bg-cream cursor-pointer">
+          <i class="ri-shield-user-line"></i>
+          <span>🔐 လုံခြုံရေး (Security &amp; Passkeys)</span>
+        </button>
+      </nav>
+
+      <div class="flex items-center gap-2 px-2 text-xs text-muted">
+        <span id="draft-autosave-status" class="italic">Draft Ready</span>
+      </div>
+    </div>
+
+    <!-- ======================================================================
+         TAB 1: COMPOSE (Articles, Posts, Publications + Full Rich Text)
+         ==================================================================== -->
+    <section id="tab-compose" class="studio-tab-panel space-y-5">
+      <!-- Content Type Selector Bar & Quick Import -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        <div class="lg:col-span-8 bg-card border border-hairline rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-xs font-semibold text-muted mr-1">အမျိုးအစား:</span>
+            <button type="button" data-kind="articles" class="kind-switch-btn px-3.5 py-2 rounded-xl text-xs font-semibold bg-vermilion text-white flex items-center gap-1.5 cursor-pointer">
+              <i class="ri-article-line"></i>
+              <span>ဆောင်းပါး / စာတမ်း</span>
+            </button>
+            <button type="button" data-kind="posts" class="kind-switch-btn px-3.5 py-2 rounded-xl text-xs font-semibold bg-cream text-charcoal border border-hairline hover:border-vermilion/40 flex items-center gap-1.5 cursor-pointer">
+              <i class="ri-chat-3-line"></i>
+              <span>ပို့စ် / ဂျာနယ်</span>
+            </button>
+            <button type="button" data-kind="publications" class="kind-switch-btn px-3.5 py-2 rounded-xl text-xs font-semibold bg-cream text-charcoal border border-hairline hover:border-vermilion/40 flex items-center gap-1.5 cursor-pointer">
+              <i class="ri-book-2-line"></i>
+              <span>စာအုပ် / စာတမ်းမှတ်တမ်း</span>
+            </button>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <label class="px-3 py-1.5 rounded-xl bg-cream border border-hairline hover:border-vermilion/40 text-xs font-medium flex items-center gap-1.5 cursor-pointer" title="Import Markdown or HTML file into editor">
+              <i class="ri-markdown-line text-vermilion"></i>
+              <span>Import .md/.html</span>
+              <input id="import-md-input" type="file" accept=".md,.txt,.html" class="hidden">
+            </label>
+            <button id="btn-reset-composer" type="button" class="px-3 py-1.5 rounded-xl bg-cream border border-hairline hover:bg-taupe-light/40 text-xs font-medium flex items-center gap-1 cursor-pointer">
+              <i class="ri-add-circle-line"></i>
+              <span>စာမူအသစ် (New)</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Primary Publish Actions -->
+        <div class="lg:col-span-4 bg-card border border-hairline rounded-2xl p-4 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <label class="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer select-none">
+              <input id="field-published" type="checkbox" checked class="w-4 h-4 accent-vermilion rounded">
+              <span>တိုက်ရိုက်လွှင့်မည် (Publish)</span>
+            </label>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="btn-preview-item" type="button" class="px-3.5 py-2 rounded-xl border border-hairline bg-cream hover:bg-taupe-light/50 text-xs font-semibold flex items-center gap-1.5 cursor-pointer">
+              <i class="ri-eye-line"></i>
+              <span>Preview</span>
+            </button>
+            <button id="btn-publish-item" type="button" class="px-4 py-2 rounded-xl bg-vermilion hover:opacity-95 text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow-sm cursor-pointer">
+              <i class="ri-send-plane-fill"></i>
+              <span id="btn-publish-label">Publish Live</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Editing Banner (when updating existing item) -->
+      <div id="editing-banner" class="hidden rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 flex items-center justify-between gap-3 text-xs">
+        <div class="flex items-center gap-2">
+          <i class="ri-edit-box-line text-amber-600 text-base"></i>
+          <span>လက်ရှိပြင်ဆင်နေသည့် စာမူ: <strong id="editing-item-id" class="font-mono"></strong></span>
+        </div>
+        <button id="btn-cancel-edit" type="button" class="px-2.5 py-1 rounded-lg bg-card border border-hairline text-xs font-medium cursor-pointer">Cancel Edit</button>
+      </div>
+
+      <!-- Main 2-Column Editor Layout -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+        <!-- Left / Main: Metadata & Full Rich-Text Editor -->
+        <div class="lg:col-span-8 space-y-5">
+          <!-- Titles & Summaries -->
+          <div class="bg-card border border-hairline rounded-3xl p-5 space-y-4 shadow-xs">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 bg-cream p-1 rounded-xl border border-hairline">
+                <button type="button" data-editor-lang="mm" class="editor-lang-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-vermilion text-white cursor-pointer">🇲🇲 မြန်မာ (Burmese)</button>
+                <button type="button" data-editor-lang="en" class="editor-lang-btn px-3 py-1.5 rounded-lg text-xs font-bold text-muted hover:text-charcoal cursor-pointer">🇬🇧 English (Optional)</button>
+              </div>
+              <span class="text-[11px] text-muted hidden sm:inline">မြန်မာဘာသာဖြင့် ရေးသားပြီး English တွဲဖက်ထည့်နိုင်ပါသည်</span>
+            </div>
+
+            <!-- Burmese Titles -->
+            <div id="lang-fields-mm" class="space-y-3">
+              <div>
+                <label for="field-title-mm" class="block text-xs font-semibold text-muted mb-1">ခေါင်းစဉ် — မြန်မာ (Title MM) *</label>
+                <input id="field-title-mm" type="text" placeholder="ဥပမာ — ဒီမိုကရေစီနှင့် နေ့စဉ်ဘဝ..." class="w-full px-4 py-2.5 rounded-xl border border-hairline bg-cream text-charcoal text-base font-serif-editorial font-bold focus:outline-none focus:ring-2 focus:ring-vermilion/40">
+              </div>
+              <div>
+                <label for="field-excerpt-mm" class="block text-xs font-semibold text-muted mb-1">အကျဉ်းချုပ် — မြန်မာ (Excerpt / Abstract MM)</label>
+                <textarea id="field-excerpt-mm" rows="2" placeholder="ဆောင်းပါးအကျဉ်းချုပ် (သို့မဟုတ်) SEO အဖွင့်စာ..." class="w-full px-4 py-2 rounded-xl border border-hairline bg-cream text-charcoal text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-vermilion/40"></textarea>
+              </div>
+            </div>
+
+            <!-- English Titles -->
+            <div id="lang-fields-en" class="hidden space-y-3">
+              <div>
+                <label for="field-title-en" class="block text-xs font-semibold text-muted mb-1">Title — English (Optional)</label>
+                <input id="field-title-en" type="text" placeholder="Example — Democracy and Everyday Life..." class="w-full px-4 py-2.5 rounded-xl border border-hairline bg-cream text-charcoal text-base font-serif-editorial font-bold focus:outline-none focus:ring-2 focus:ring-vermilion/40">
+              </div>
+              <div>
+                <label for="field-excerpt-en" class="block text-xs font-semibold text-muted mb-1">Summary / Abstract — English</label>
+                <textarea id="field-excerpt-en" rows="2" placeholder="Concise English abstract for bilingual readers..." class="w-full px-4 py-2 rounded-xl border border-hairline bg-cream text-charcoal text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-vermilion/40"></textarea>
+              </div>
+            </div>
+          </div>
+
+          <!-- Rich Text Editor Card -->
+          <div class="bg-card border border-hairline rounded-3xl overflow-hidden shadow-xs">
+            <!-- Accessible Full Rich Text Formatting Toolbar -->
+            <div id="rich-toolbar" role="toolbar" aria-label="Rich Text Formatting Toolbar" focusgroup="toolbar wrap" class="border-b border-hairline bg-cream/85 p-2.5 flex flex-wrap items-center gap-1 sticky top-16 z-20 backdrop-blur-md">
+
+              <!-- Group 1: Block & Heading Styles -->
+              <div role="group" aria-label="Paragraph style" class="flex items-center gap-1 pr-1.5 border-r border-hairline">
+                <select id="tb-block-format" aria-label="Text block style" class="px-2 py-1 rounded-lg bg-card border border-hairline text-xs font-semibold text-charcoal cursor-pointer">
+                  <option value="P">Normal Text</option>
+                  <option value="H1">H1 — Main Heading</option>
+                  <option value="H2">H2 — Section Heading</option>
+                  <option value="H3">H3 — Subsection</option>
+                  <option value="BLOCKQUOTE">Editorial Quote</option>
+                  <option value="PRE">Code Block</option>
+                </select>
+                <select id="tb-font-family" aria-label="Font family" class="px-2 py-1 rounded-lg bg-card border border-hairline text-xs font-medium text-charcoal cursor-pointer">
+                  <option value="">Default Font</option>
+                  <option value="'Playfair Display', 'Pyidaungsu', serif">Editorial Serif</option>
+                  <option value="'Plus Jakarta Sans', 'Pyidaungsu', sans-serif">Clean Sans</option>
+                  <option value="ui-monospace, SFMono-Regular, monospace">Monospace</option>
+                </select>
+                <select id="tb-font-size" aria-label="Font size" class="px-2 py-1 rounded-lg bg-card border border-hairline text-xs font-medium text-charcoal cursor-pointer">
+                  <option value="">Size</option>
+                  <option value="2">Small</option>
+                  <option value="3">Normal</option>
+                  <option value="4">Medium</option>
+                  <option value="5">Large</option>
+                  <option value="6">XL</option>
+                </select>
+              </div>
+
+              <!-- Group 2: Inline Marks -->
+              <div role="group" aria-label="Text styles" class="flex items-center gap-0.5 pr-1.5 border-r border-hairline">
+                <button type="button" data-cmd="bold" aria-pressed="false" class="studio-toolbar-btn font-bold" title="Bold (Ctrl+B)"><i class="ri-bold"></i></button>
+                <button type="button" data-cmd="italic" aria-pressed="false" class="studio-toolbar-btn italic" title="Italic (Ctrl+I)"><i class="ri-italic"></i></button>
+                <button type="button" data-cmd="underline" aria-pressed="false" class="studio-toolbar-btn underline" title="Underline (Ctrl+U)"><i class="ri-underline"></i></button>
+                <button type="button" data-cmd="strikeThrough" aria-pressed="false" class="studio-toolbar-btn" title="Strikethrough"><i class="ri-strikethrough"></i></button>
+                <button type="button" data-action="highlight" aria-pressed="false" class="studio-toolbar-btn" title="Yellow Highlight"><i class="ri-mark-pen-line"></i></button>
+                <button type="button" data-action="inlineCode" aria-pressed="false" class="studio-toolbar-btn" title="Inline Code"><i class="ri-code-s-slash-line"></i></button>
+                <button type="button" data-cmd="superscript" aria-pressed="false" class="studio-toolbar-btn" title="Superscript"><i class="ri-superscript"></i></button>
+                <button type="button" data-cmd="subscript" aria-pressed="false" class="studio-toolbar-btn" title="Subscript"><i class="ri-subscript"></i></button>
+              </div>
+
+              <!-- Group 3: Colors & Highlights -->
+              <div role="group" aria-label="Text and highlight colors" class="flex items-center gap-1 pr-1.5 border-r border-hairline">
+                <label class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg bg-card border border-hairline cursor-pointer text-[11px]" title="Text Color">
+                  <i class="ri-font-color"></i>
+                  <input id="tb-forecolor" type="color" value="#B83A2D" class="w-4 h-4 p-0 border-0 bg-transparent cursor-pointer">
+                </label>
+                <label class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg bg-card border border-hairline cursor-pointer text-[11px]" title="Highlight Color">
+                  <i class="ri-paint-fill"></i>
+                  <input id="tb-hilitecolor" type="color" value="#FEF08A" class="w-4 h-4 p-0 border-0 bg-transparent cursor-pointer">
+                </label>
+              </div>
+
+              <!-- Group 4: Alignment & Lists -->
+              <div role="group" aria-label="Alignment and lists" class="flex items-center gap-0.5 pr-1.5 border-r border-hairline">
+                <button type="button" data-cmd="justifyLeft" aria-pressed="false" class="studio-toolbar-btn" title="Align Left"><i class="ri-align-left"></i></button>
+                <button type="button" data-cmd="justifyCenter" aria-pressed="false" class="studio-toolbar-btn" title="Align Center"><i class="ri-align-center"></i></button>
+                <button type="button" data-cmd="justifyRight" aria-pressed="false" class="studio-toolbar-btn" title="Align Right"><i class="ri-align-right"></i></button>
+                <button type="button" data-cmd="justifyFull" aria-pressed="false" class="studio-toolbar-btn" title="Justify"><i class="ri-align-justify"></i></button>
+                <button type="button" data-cmd="insertUnorderedList" aria-pressed="false" class="studio-toolbar-btn" title="Bullet List"><i class="ri-list-unordered"></i></button>
+                <button type="button" data-cmd="insertOrderedList" aria-pressed="false" class="studio-toolbar-btn" title="Numbered List"><i class="ri-list-ordered"></i></button>
+              </div>
+
+              <!-- Group 5: Rich Components & Media -->
+              <div role="group" aria-label="Insert blocks and media" class="flex items-center gap-0.5 pr-1.5 border-r border-hairline">
+                <button type="button" data-action="insertLink" class="studio-toolbar-btn" title="Insert Hyperlink"><i class="ri-link"></i></button>
+                <label class="studio-toolbar-btn" title="Upload & Insert Inline Image">
+                  <i class="ri-image-add-line"></i>
+                  <input id="inline-image-upload-input" type="file" accept="image/*" class="hidden">
+                </label>
+                <button type="button" data-action="insertTable" class="studio-toolbar-btn" title="Insert Table"><i class="ri-table-2"></i></button>
+                <button type="button" data-action="calloutEditorial" class="studio-toolbar-btn text-vermilion" title="Editorial Callout Box"><i class="ri-chat-quote-line"></i></button>
+                <button type="button" data-action="calloutAmber" class="studio-toolbar-btn text-amber-600" title="Note / Highlight Box"><i class="ri-lightbulb-flash-line"></i></button>
+                <button type="button" data-action="calloutRose" class="studio-toolbar-btn text-rose-600" title="Activism / Warning Callout"><i class="ri-megaphone-line"></i></button>
+                <button type="button" data-action="calloutEmerald" class="studio-toolbar-btn text-emerald-600" title="Hope / Reflection Callout"><i class="ri-sparkling-line"></i></button>
+                <button type="button" data-action="insertYoutube" class="studio-toolbar-btn" title="Embed YouTube Video"><i class="ri-youtube-line"></i></button>
+                <button type="button" data-cmd="insertHorizontalRule" class="studio-toolbar-btn" title="Divider Line"><i class="ri-separator"></i></button>
+              </div>
+
+              <!-- Group 6: History & Mode -->
+              <div role="group" aria-label="Editor tools" class="flex items-center gap-0.5">
+                <button type="button" data-cmd="undo" class="studio-toolbar-btn" title="Undo"><i class="ri-arrow-go-back-line"></i></button>
+                <button type="button" data-cmd="redo" class="studio-toolbar-btn" title="Redo"><i class="ri-arrow-go-forward-line"></i></button>
+                <button type="button" data-cmd="removeFormat" class="studio-toolbar-btn" title="Clear Formatting"><i class="ri-format-clear"></i></button>
+                <button id="btn-toggle-html-mode" type="button" aria-pressed="false" class="studio-toolbar-btn px-2 text-xs font-mono" title="Toggle HTML Source">&lt;/&gt;</button>
+              </div>
+
+              <span id="toolbar-live-status" role="status" class="sr-only"></span>
+            </div>
+
+            <!-- Burmese Body Editor -->
+            <div id="editor-wrap-mm" class="p-5 sm:p-7">
+              <div id="editor-mm" contenteditable="true" spellcheck="true" class="studio-editor-surface studio-prose text-charcoal text-base sm:text-lg" data-placeholder="ဒီနေရာမှာ စာသား၊ ခေါင်းစဉ်၊ ကိုးကားချက်၊ ဇယား နဲ့ ပုံတွေကို စတင်ရေးသားနိုင်ပါပြီ..."></div>
+              <textarea id="html-source-mm" rows="16" class="hidden w-full p-4 rounded-xl border border-hairline bg-cream font-mono text-xs text-charcoal focus:outline-none"></textarea>
+            </div>
+
+            <!-- English Body Editor -->
+            <div id="editor-wrap-en" class="hidden p-5 sm:p-7">
+              <div id="editor-en" contenteditable="true" spellcheck="true" class="studio-editor-surface studio-prose text-charcoal text-base sm:text-lg" data-placeholder="Write or paste the optional English translation with rich styles here..."></div>
+              <textarea id="html-source-en" rows="16" class="hidden w-full p-4 rounded-xl border border-hairline bg-cream font-mono text-xs text-charcoal focus:outline-none"></textarea>
+            </div>
+
+            <!-- Footer Bar: Word & Read-Time Telemetry -->
+            <div class="px-5 py-2.5 border-t border-hairline bg-cream/50 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
+              <div class="flex items-center gap-4">
+                <span>စာလုံးအရေအတွက်: <strong id="stat-word-count">0</strong></span>
+                <span>ခန့်မှန်းဖတ်ရှုချိန်: <strong id="stat-read-time">1</strong> min</span>
+              </div>
+              <span>Auto-sanitized on publish for XSS safety</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Sidebar: Publishing Metadata, Cover Upload & Attachments -->
+        <aside class="lg:col-span-4 space-y-5">
+          <!-- Publishing Details Card -->
+          <div class="bg-card border border-hairline rounded-3xl p-5 space-y-4 shadow-xs">
+            <h2 class="font-serif-editorial text-lg font-bold flex items-center gap-2">
+              <i class="ri-settings-4-line text-vermilion"></i>
+              <span>ထုတ်ဝေမှု အချက်အလက်များ</span>
+            </h2>
+
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label for="field-date" class="block text-[11px] font-semibold text-muted mb-1">ရက်စွဲ (Date)</label>
+                <input id="field-date" type="date" class="w-full px-3 py-2 rounded-xl border border-hairline bg-cream text-xs text-charcoal">
+              </div>
+              <div>
+                <label for="field-slug" class="block text-[11px] font-semibold text-muted mb-1">Slug / URL ID</label>
+                <input id="field-slug" type="text" placeholder="auto-from-title" class="w-full px-3 py-2 rounded-xl border border-hairline bg-cream text-xs font-mono text-charcoal">
+              </div>
+            </div>
+
+            <!-- Category & Type Specific Fields -->
+            <div id="group-post-type" class="hidden">
+              <label for="field-post-type" class="block text-[11px] font-semibold text-muted mb-1">ပို့စ်အမျိုးအစား (Post Vibe)</label>
+              <select id="field-post-type" class="w-full px-3 py-2 rounded-xl border border-hairline bg-cream text-xs text-charcoal">
+                <option value="note">Micro-Note (အတွေးမှတ်စု)</option>
+                <option value="activism">Activism / Statement (လှုပ်ရှားမှု)</option>
+                <option value="poetry">Poetry &amp; Letters (ကဗျာ)</option>
+              </select>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="field-cat-mm" class="block text-[11px] font-semibold text-muted mb-1">ကဏ္ဍ (Category MM)</label>
+                <input id="field-cat-mm" type="text" placeholder="နိုင်ငံရေးနှင့် လူ့အခွင့်အရေး" class="w-full px-3 py-2 rounded-xl border border-hairline bg-cream text-xs text-charcoal">
+              </div>
+              <div>
+                <label for="field-cat-en" class="block text-[11px] font-semibold text-muted mb-1">Category (EN)</label>
+                <input id="field-cat-en" type="text" placeholder="Politics &amp; Rights" class="w-full px-3 py-2 rounded-xl border border-hairline bg-cream text-xs text-charcoal">
+              </div>
+            </div>
+
+            <div>
+              <label for="field-tags" class="block text-[11px] font-semibold text-muted mb-1">Tags (ကော်မာခံ၍ ထည့်ပါ)</label>
+              <input id="field-tags" type="text" placeholder="Htet, Feminism, Myanmar, Essay" class="w-full px-3 py-2 rounded-xl border border-hairline bg-cream text-xs text-charcoal">
+            </div>
+
+            <div id="group-article-meta" class="grid grid-cols-2 gap-3">
+              <div>
+                <label for="field-category-key" class="block text-[11px] font-semibold text-muted mb-1">Filter Key</label>
+                <select id="field-category-key" class="w-full px-3 py-2 rounded-xl border border-hairline bg-cream text-xs text-charcoal">
+                  <option value="research">Research / Essay</option>
+                  <option value="human-rights">Human Rights</option>
+                  <option value="philosophy">Philosophy</option>
+                  <option value="gender">Gender &amp; Queer</option>
+                  <option value="poetry">Poetry &amp; Literature</option>
+                </select>
+              </div>
+              <div>
+                <label for="field-read-mins" class="block text-[11px] font-semibold text-muted mb-1">Reading Time (min)</label>
+                <input id="field-read-mins" type="number" min="1" max="120" placeholder="5" class="w-full px-3 py-2 rounded-xl border border-hairline bg-cream text-xs text-charcoal">
+              </div>
+            </div>
+
+            <div id="group-pub-meta" class="hidden space-y-3">
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label for="field-publisher" class="block text-[11px] font-semibold text-muted mb-1">Publisher / Status</label>
+                  <input id="field-publisher" type="text" placeholder="Htet Official Archive" class="w-full px-3 py-2 rounded-xl border border-hairline bg-cream text-xs text-charcoal">
+                </div>
+                <div>
+                  <label for="field-pages" class="block text-[11px] font-semibold text-muted mb-1">Pages Info</label>
+                  <input id="field-pages" type="text" placeholder="12 pages • PDF" class="w-full px-3 py-2 rounded-xl border border-hairline bg-cream text-xs text-charcoal">
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <label for="field-source-url" class="block text-[11px] font-semibold text-muted mb-1">External / Source Link (Optional)</label>
+              <input id="field-source-url" type="url" placeholder="https://htet.uk/..." class="w-full px-3 py-2 rounded-xl border border-hairline bg-cream text-xs text-charcoal">
+            </div>
+          </div>
+
+          <!-- Cover Image & File Upload (Cloudflare R2) -->
+          <div class="bg-card border border-hairline rounded-3xl p-5 space-y-4 shadow-xs">
+            <h2 class="font-serif-editorial text-lg font-bold flex items-center gap-2">
+              <i class="ri-image-2-line text-vermilion"></i>
+              <span>မျက်နှာဖုံးပုံနှင့် PDF ဖိုင်တင်ရန်</span>
+            </h2>
+
+            <!-- Cover Image -->
+            <div class="space-y-2">
+              <div id="cover-preview-box" class="hidden rounded-2xl overflow-hidden border border-hairline bg-cream">
+                <img id="cover-preview-img" src="" alt="Cover Preview" class="w-full h-40 object-cover">
+              </div>
+              <input id="field-cover-url" type="text" placeholder="assets/images/... or /media/images/..." class="w-full px-3 py-2 rounded-xl border border-hairline bg-cream text-xs font-mono text-charcoal">
+              <label class="w-full py-2.5 px-3 rounded-xl border border-dashed border-vermilion/40 bg-vermilion/5 hover:bg-vermilion/10 text-vermilion text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors">
+                <i class="ri-upload-cloud-2-line text-base"></i>
+                <span>မျက်နှာဖုံးပုံ Upload တင်မည် (R2 CDN)</span>
+                <input id="cover-upload-input" type="file" accept="image/*" class="hidden">
+              </label>
+            </div>
+
+            <!-- PDF / Markdown File -->
+            <div class="pt-3 border-t border-hairline space-y-2">
+              <label for="field-pdf-url" class="block text-[11px] font-semibold text-muted">PDF / Download File URL</label>
+              <input id="field-pdf-url" type="text" placeholder="/downloads/uploads/..." class="w-full px-3 py-2 rounded-xl border border-hairline bg-cream text-xs font-mono text-charcoal">
+              <label class="w-full py-2 px-3 rounded-xl border border-hairline bg-cream hover:bg-taupe-light/40 text-charcoal text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors">
+                <i class="ri-file-pdf-2-line text-rose-600"></i>
+                <span>PDF (သို့) Markdown ဖိုင်တင်မည်</span>
+                <input id="doc-upload-input" type="file" accept=".pdf,.md" class="hidden">
+              </label>
+            </div>
+          </div>
+
+          <!-- References Box -->
+          <div class="bg-card border border-hairline rounded-3xl p-5 space-y-2 shadow-xs">
+            <label for="field-references" class="font-serif-editorial text-base font-bold flex items-center gap-2">
+              <i class="ri-book-mark-line text-vermilion"></i>
+              <span>ကိုးကားချက်များ (References)</span>
+            </label>
+            <p class="text-[11px] text-muted">တစ်ကြောင်းလျှင် ကိုးကားချက်တစ်ခုစီ ရိုက်ထည့်ပါ</p>
+            <textarea id="field-references" rows="3" placeholder="Butler, J. (1990). Gender Trouble...&#10;Tronto, J. (1993). Moral Boundaries..." class="w-full px-3 py-2 rounded-xl border border-hairline bg-cream text-xs text-charcoal"></textarea>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         TAB 2: CONTENT LIBRARY & MANAGEMENT
+         ==================================================================== -->
+    <section id="tab-manage" class="studio-tab-panel hidden bg-card border border-hairline rounded-3xl p-5 sm:p-6 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="font-serif-editorial text-xl font-bold">စာမူများ စီမံခန့်ခွဲမှု (Library &amp; Cloud Sync)</h2>
+          <p class="text-xs text-muted">Cloudflare D1 နှင့် ဝဘ်ဆိုက်ပေါ်ရှိ ဆောင်းပါး၊ ပို့စ်နှင့် စာတမ်းများကို ပြင်ဆင် သို့မဟုတ် ဖျက်သိမ်းနိုင်ပါသည်</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="library-filter-kind" class="px-3 py-2 rounded-xl border border-hairline bg-cream text-xs font-semibold">
+            <option value="articles">ဆောင်းပါးများ (Articles)</option>
+            <option value="posts">ပို့စ် / ဂျာနယ် (Posts)</option>
+            <option value="publications">စာတမ်းမှတ်တမ်း (Publications)</option>
+            <option value="deleted">ဖျက်ထားသည့်စာရင်း (Trash / Restore)</option>
+          </select>
+          <input id="library-search-input" type="search" placeholder="Search title or ID..." class="px-3 py-2 rounded-xl border border-hairline bg-cream text-xs w-48 sm:w-64">
+          <button id="btn-refresh-library" type="button" class="px-3 py-2 rounded-xl bg-cream border border-hairline hover:bg-taupe-light/40 text-xs font-semibold cursor-pointer">
+            <i class="ri-refresh-line"></i>
+          </button>
+        </div>
+      </div>
+
+      <div id="library-list-container" class="divide-y divide-hairline"></div>
+    </section>
+
+    <!-- ======================================================================
+         TAB 3: ANALYTICS DASHBOARD
+         ==================================================================== -->
+    <section id="tab-analytics" class="studio-tab-panel hidden space-y-5">
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="bg-card border border-hairline rounded-3xl p-5">
+          <span class="text-xs text-muted">စုစုပေါင်း ဝင်ရောက်ကြည့်ရှုမှု (D1 Live)</span>
+          <div id="ana-total-views" class="text-3xl font-serif-editorial font-bold text-vermilion mt-1">0</div>
+        </div>
+        <div class="bg-card border border-hairline rounded-3xl p-5">
+          <span class="text-xs text-muted">Cloud D1 စာမူစုစုပေါင်း</span>
+          <div id="ana-cloud-items" class="text-3xl font-serif-editorial font-bold text-charcoal mt-1">0</div>
+        </div>
+        <div class="bg-card border border-hairline rounded-3xl p-5">
+          <span class="text-xs text-muted">စာရင်းသွင်းထားသည့် Passkeys</span>
+          <div id="ana-passkey-count" class="text-3xl font-serif-editorial font-bold text-emerald-600 mt-1">0</div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div class="bg-card border border-hairline rounded-3xl p-5">
+          <h3 class="font-serif-editorial text-lg font-bold mb-3">လူကြည့်အများဆုံး စာမျက်နှာနှင့် ဆောင်းပါးများ</h3>
+          <div id="ana-top-list" class="space-y-2 text-xs"></div>
+        </div>
+        <div class="bg-card border border-hairline rounded-3xl p-5">
+          <h3 class="font-serif-editorial text-lg font-bold mb-3">နေ့စဉ် ကြည့်ရှုမှုမှတ်တမ်း</h3>
+          <div id="ana-daily-list" class="space-y-2 text-xs"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         TAB 4: SECURITY, PASSKEYS & AUDIT LOGS
+         ==================================================================== -->
+    <section id="tab-security" class="studio-tab-panel hidden space-y-5">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+
+        <!-- Passkeys Manager (Apple Touch ID / iCloud Keychain / Google Passkey) -->
+        <div class="bg-card border border-hairline rounded-3xl p-5 sm:p-6 space-y-4">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <h2 class="font-serif-editorial text-lg font-bold flex items-center gap-2">
+                <i class="ri-fingerprint-fill text-vermilion"></i>
+                <span>Apple &amp; Google Passkeys (WebAuthn)</span>
+              </h2>
+              <p class="text-xs text-muted mt-1">
+                Mac Touch ID, iPhone Face ID, Chrome / Google Passkey များကို ထည့်သွင်းပြီး စကားဝှက်မလိုဘဲ လုံခြုံစွာ ဝင်ရောက်နိုင်ပါသည်
+              </p>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <input id="passkey-label-input" type="text" placeholder="Device name (e.g. MacBook Air Touch ID)" class="flex-1 min-w-[180px] px-3.5 py-2.5 rounded-xl border border-hairline bg-cream text-xs text-charcoal">
+            <button id="btn-register-passkey" type="button" class="px-4 py-2.5 rounded-xl bg-charcoal text-ivory text-xs font-bold flex items-center gap-2 hover:opacity-90 cursor-pointer">
+              <i class="ri-key-2-fill"></i>
+              <span>Passkey အသစ်ထည့်ရန်</span>
+            </button>
+          </div>
+
+          <div id="passkeys-list" class="space-y-2 pt-2"></div>
+        </div>
+
+        <!-- Master Password & 6-Digit PIN Rotation -->
+        <div class="bg-card border border-hairline rounded-3xl p-5 sm:p-6 space-y-4">
+          <h2 class="font-serif-editorial text-lg font-bold flex items-center gap-2">
+            <i class="ri-lock-password-line text-vermilion"></i>
+            <span>Master Password နှင့် PIN ပြောင်းလဲရန်</span>
+          </h2>
+
+          <form id="change-credentials-form" class="space-y-3">
+            <div>
+              <label for="sec-current-pw" class="block text-[11px] font-semibold text-muted mb-1">လက်ရှိ Master Password *</label>
+              <input id="sec-current-pw" type="password" required class="w-full px-3.5 py-2.5 rounded-xl border border-hairline bg-cream text-xs text-charcoal">
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="sec-new-pw" class="block text-[11px] font-semibold text-muted mb-1">Password အသစ် (Min 10 chars)</label>
+                <input id="sec-new-pw" type="password" minlength="10" placeholder="Leave blank to keep" class="w-full px-3.5 py-2.5 rounded-xl border border-hairline bg-cream text-xs text-charcoal">
+              </div>
+              <div>
+                <label for="sec-new-pin" class="block text-[11px] font-semibold text-muted mb-1">6-Digit PIN အသစ်</label>
+                <input id="sec-new-pin" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="123456" class="w-full px-3.5 py-2.5 rounded-xl border border-hairline bg-cream text-xs font-mono text-charcoal">
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-2">
+              <button type="submit" class="px-4 py-2.5 rounded-xl bg-vermilion text-white text-xs font-bold cursor-pointer hover:opacity-95">
+                စကားဝှက်/PIN အသစ်သိမ်းမည်
+              </button>
+              <button id="btn-revoke-sessions" type="button" class="px-3.5 py-2.5 rounded-xl border border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300 text-xs font-semibold cursor-pointer">
+                <i class="ri-shield-flash-line"></i> အခြား Session များအားလုံး ဖြုတ်ချမည်
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <!-- Live Security Audit Log -->
+      <div class="bg-card border border-hairline rounded-3xl p-5 sm:p-6">
+        <div class="flex items-center justify-between gap-2 mb-4">
+          <h3 class="font-serif-editorial text-lg font-bold flex items-center gap-2">
+            <i class="ri-history-line text-vermilion"></i>
+            <span>လုံခြုံရေးမှတ်တမ်း (Security Audit Log)</span>
+          </h3>
+          <button id="btn-refresh-audit" type="button" class="px-3 py-1.5 rounded-xl bg-cream border border-hairline text-xs font-semibold cursor-pointer">Refresh</button>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="border-b border-hairline text-muted">
+              <tr>
+                <th class="py-2 pr-3">Time</th>
+                <th class="py-2 pr-3">Event</th>
+                <th class="py-2 pr-3">Details</th>
+                <th class="py-2">Client IP Hash</th>
+              </tr>
+            </thead>
+            <tbody id="audit-log-tbody" class="divide-y divide-hairline"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Preview Modal -->
+  <div id="studio-preview-modal" role="dialog" aria-modal="true" aria-labelledby="preview-modal-title" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+    <div class="bg-card text-charcoal border border-hairline rounded-3xl max-w-3xl w-full max-h-[88vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-6 py-4 border-b border-hairline flex items-center justify-between">
+        <span class="text-xs font-bold uppercase tracking-wider text-vermilion">Live Reader Preview</span>
+        <button id="btn-close-preview" type="button" class="p-1.5 rounded-lg hover:bg-cream text-muted hover:text-charcoal cursor-pointer">
+          <i class="ri-close-line text-xl"></i>
+        </button>
+      </div>
+      <div class="p-6 sm:p-8 overflow-y-auto studio-scroll space-y-4">
+        <img id="preview-cover" src="" alt="" class="hidden w-full max-h-64 object-cover rounded-2xl border border-hairline">
+        <h2 id="preview-modal-title" class="font-serif-editorial text-2xl sm:text-3xl font-bold"></h2>
+        <div id="preview-body" class="studio-prose text-base leading-relaxed"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/theme.js"></script>
+  <script src="js/data-loader.js"></script>
+  <script src="js/studio.js" defer></script>
+</body>
+</html>
