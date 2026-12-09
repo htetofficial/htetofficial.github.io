@@ -237,16 +237,32 @@
       return Array.from(byId.values()).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
     },
 
-    trackVisit(itemId) {
+    trackVisit(itemId, extra = {}) {
       if (typeof window === 'undefined' || !window.location || window.location.protocol === 'file:') return;
       try {
         const key = `htet_v_${window.location.pathname}_${itemId || ''}`;
-        if (sessionStorage.getItem(key)) return;
+        if (!extra.force && sessionStorage.getItem(key)) return;
         sessionStorage.setItem(key, '1');
+        let source = extra.source || 'direct';
+        if (!extra.source && typeof document !== 'undefined' && document.referrer) {
+          try {
+            const refHost = new URL(document.referrer).hostname.toLowerCase();
+            if (refHost && refHost !== window.location.hostname.toLowerCase()) source = refHost;
+          } catch {}
+        }
+        const params = new URLSearchParams(window.location.search || '');
+        const keyword = extra.keyword || params.get('q') || '';
         fetch(`${this.getApiBase()}/api/analytics/visit`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ path: window.location.pathname, itemId: itemId || '' }),
+          body: JSON.stringify({
+            path: window.location.pathname,
+            itemId: itemId || '',
+            source,
+            keyword,
+            engagedSec: extra.engagedSec || 0,
+            scrollPct: extra.scrollPct || 0
+          }),
           keepalive: true
         }).catch(() => {});
       } catch {}
@@ -294,6 +310,18 @@
      * @returns {Promise<Object|null>}
      */
     async getArticleById(idOrSlug) {
+      if (typeof window !== 'undefined' && window.location && window.location.search) {
+        const token = new URLSearchParams(window.location.search).get('preview');
+        if (token) {
+          try {
+            const pr = await fetch(`${this.getApiBase()}/api/public/preview?token=${encodeURIComponent(token)}`, { cache: 'no-store' });
+            if (pr.ok) {
+              const pj = await pr.json();
+              if (pj?.item) return { ...pj.item, _isPreview: true };
+            }
+          } catch {}
+        }
+      }
       const articles = await this.getArticles();
       if (!idOrSlug) return null;
       const lower = String(idOrSlug).toLowerCase().trim();

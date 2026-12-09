@@ -1,6 +1,7 @@
 /**
- * Htet Official — Single-Author Studio Client Controller
- * Supports: WebAuthn Passkeys, PBKDF2 Password+PIN, Full Rich Text Styles, R2 Uploads, D1 CRUD.
+ * Htet Official — Single-Author Studio v4.0 Client Controller
+ * Modular editorial CMS: Focus Mode, Bilingual Split, Editorial Workflow, Version Diff,
+ * Research Citations (DOI/BibTeX), R2 Media Library, Calendar, P0 Audit, Backup & Export.
  */
 (function () {
   'use strict';
@@ -13,25 +14,33 @@
     return 'https://htet.uk';
   })();
 
-  const DRAFT_KEY = 'htet_studio_draft_v1';
+  const DRAFT_KEY = 'htet_studio_draft_v2';
 
   const state = {
     authenticated: false,
     method: null,
     activeTab: 'compose',
     kind: 'articles',
+    writingMode: 'essay',
     editorLang: 'mm',
+    focusMode: false,
     htmlMode: false,
     editingId: null,
+    libraryView: 'list',
+    calDate: new Date(),
     adminItems: { articles: [], posts: [], publications: [], deleted: [] },
-    siteItems: { articles: [], posts: [], publications: [] }
+    siteItems: { articles: [], posts: [], publications: [] },
+    mediaItems: [],
+    viewCounts: {},
+    pickerTarget: 'inline'
   };
 
-  /* ========================================================================
-   * DOM Helpers & Toast
-   * ====================================================================== */
   const $ = (sel) => document.querySelector(sel);
   const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+  function escapeHtml(s) {
+    return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
 
   function toast(msg, type = 'info') {
     const box = $('#studio-toast-container');
@@ -42,7 +51,7 @@
       error: 'bg-rose-600 text-white border-rose-500',
       info: 'bg-charcoal text-ivory border-hairline'
     };
-    el.className = `pointer-events-auto px-4 py-3 rounded-2xl border shadow-lg text-xs font-semibold flex items-center gap-2 transition-all ${colors[type] || colors.info}`;
+    el.className = `pointer-events-auto px-4 py-3 rounded-2xl border shadow-lg text-xs font-semibold flex items-center gap-2 transition-opacity ${colors[type] || colors.info}`;
     el.textContent = msg;
     box.appendChild(el);
     setTimeout(() => {
@@ -55,13 +64,8 @@
     const box = $('#auth-error-box');
     const txt = $('#auth-error-text');
     if (!box || !txt) return;
-    if (!msg) {
-      box.classList.add('hidden');
-      txt.textContent = '';
-    } else {
-      txt.textContent = msg;
-      box.classList.remove('hidden');
-    }
+    box.classList.toggle('hidden', !msg);
+    txt.textContent = msg || '';
   }
 
   async function apiFetch(path, options = {}) {
@@ -70,11 +74,7 @@
     if (options.body && !(options.body instanceof FormData) && !headers.has('Content-Type')) {
       headers.set('Content-Type', 'application/json');
     }
-    const res = await fetch(`${API_BASE}${path}`, {
-      credentials: 'include',
-      ...options,
-      headers
-    });
+    const res = await fetch(`${API_BASE}${path}`, { credentials: 'include', ...options, headers });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       const err = new Error(data.error || `HTTP ${res.status}`);
@@ -86,12 +86,11 @@
   }
 
   /* ========================================================================
-   * Base64URL Utilities for WebAuthn
+   * WebAuthn Utilities & Auth
    * ====================================================================== */
   function b64UrlToBuf(str) {
     const pad = str.length % 4 === 0 ? '' : '='.repeat(4 - (str.length % 4));
-    const b64 = (str + pad).replace(/-/g, '+').replace(/_/g, '/');
-    const bin = atob(b64);
+    const bin = atob((str + pad).replace(/-/g, '+').replace(/_/g, '/'));
     const out = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
     return out.buffer;
@@ -105,63 +104,40 @@
     return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
   }
 
-  function formatPasskeyCredential(cred, isRegistration) {
-    const resp = cred.response;
-    const base = {
-      id: cred.id,
-      rawId: bufToB64Url(cred.rawId),
-      type: cred.type,
-      response: {
-        clientDataJSON: bufToB64Url(resp.clientDataJSON)
-      }
-    };
-    if (isRegistration) {
-      base.response.attestationObject = bufToB64Url(resp.attestationObject);
-      if (typeof resp.getPublicKey === 'function') {
-        const pk = resp.getPublicKey();
-        if (pk) base.response.publicKey = bufToB64Url(pk);
-      }
-      if (typeof resp.getPublicKeyAlgorithm === 'function') {
-        base.response.publicKeyAlgorithm = resp.getPublicKeyAlgorithm();
-      }
-      if (typeof resp.getTransports === 'function') {
-        base.response.transports = resp.getTransports();
-      }
+  function formatPasskeyCredential(cred, isReg) {
+    const r = cred.response;
+    const base = { id: cred.id, rawId: bufToB64Url(cred.rawId), type: cred.type, response: { clientDataJSON: bufToB64Url(r.clientDataJSON) } };
+    if (isReg) {
+      base.response.attestationObject = bufToB64Url(r.attestationObject);
+      if (typeof r.getPublicKey === 'function' && r.getPublicKey()) base.response.publicKey = bufToB64Url(r.getPublicKey());
+      if (typeof r.getPublicKeyAlgorithm === 'function') base.response.publicKeyAlgorithm = r.getPublicKeyAlgorithm();
+      if (typeof r.getTransports === 'function') base.response.transports = r.getTransports();
     } else {
-      base.response.authenticatorData = bufToB64Url(resp.authenticatorData);
-      base.response.signature = bufToB64Url(resp.signature);
-      if (resp.userHandle) base.response.userHandle = bufToB64Url(resp.userHandle);
+      base.response.authenticatorData = bufToB64Url(r.authenticatorData);
+      base.response.signature = bufToB64Url(r.signature);
+      if (r.userHandle) base.response.userHandle = bufToB64Url(r.userHandle);
     }
     return base;
   }
 
-  /* ========================================================================
-   * Authentication & Passkey Flows
-   * ====================================================================== */
   async function checkSession() {
     try {
       const s = await apiFetch('/api/auth/session');
       state.authenticated = Boolean(s.authenticated);
       state.method = s.method || null;
-
       if (s.security?.locked && s.security.lockedUntil) {
-        const mins = Math.ceil((s.security.lockedUntil * 1000 - Date.now()) / 60000);
-        showAuthError(`လုံခြုံရေးအရ ${Math.max(1, mins)} မိနစ် ခေတ္တပိတ်ထားပါသည်။`);
+        const mins = Math.max(1, Math.ceil((s.security.lockedUntil * 1000 - Date.now()) / 60000));
+        showAuthError(`လုံခြုံရေးအရ ${mins} မိနစ် ခေတ္တပိတ်ထားပါသည်။`);
       }
-
-      const passkeyPanel = $('#passkey-login-panel');
-      if (passkeyPanel && !window.PublicKeyCredential) {
-        passkeyPanel.classList.add('hidden');
-      } else if ($('#passkey-hint-text')) {
+      const pkPanel = $('#passkey-login-panel');
+      if (pkPanel && !window.PublicKeyCredential) pkPanel.classList.add('hidden');
+      else if ($('#passkey-hint-text')) {
         $('#passkey-hint-text').textContent = s.passkeyCount > 0
           ? `စာရင်းသွင်းထားသော Passkey ${s.passkeyCount} ခု အသင့်ရှိနေပါသည်`
           : 'ဝင်ရောက်ပြီးပါက Security tab တွင် Touch ID / Passkey ထည့်သွင်းနိုင်ပါသည်';
       }
-
       renderAuthState();
-      if (state.authenticated) {
-        await loadWorkspaceData();
-      }
+      if (state.authenticated) await loadWorkspaceData();
     } catch (err) {
       console.error('Session check failed:', err);
       renderAuthState();
@@ -169,42 +145,27 @@
   }
 
   function renderAuthState() {
-    const gate = $('#studio-auth-gate');
-    const ws = $('#studio-workspace');
-    const logoutBtn = $('#studio-logout-btn');
-    const pill = $('#studio-session-pill');
-    const methodLabel = $('#studio-auth-method-label');
-
-    if (state.authenticated) {
-      gate.classList.add('hidden');
-      ws.classList.remove('hidden');
-      logoutBtn.classList.remove('hidden');
-      logoutBtn.classList.add('flex');
-      pill.classList.remove('hidden');
-      pill.classList.add('flex');
-      if (methodLabel) methodLabel.textContent = state.method ? `Owner (${state.method})` : 'Owner Active';
-    } else {
-      gate.classList.remove('hidden');
-      ws.classList.add('hidden');
-      logoutBtn.classList.add('hidden');
-      logoutBtn.classList.remove('flex');
-      pill.classList.add('hidden');
-      pill.classList.remove('flex');
+    const auth = state.authenticated;
+    $('#studio-auth-gate').classList.toggle('hidden', auth);
+    $('#studio-workspace').classList.toggle('hidden', !auth);
+    $('#studio-logout-btn').classList.toggle('hidden', !auth);
+    $('#studio-logout-btn').classList.toggle('flex', auth);
+    $('#studio-session-pill').classList.toggle('hidden', !auth);
+    $('#studio-session-pill').classList.toggle('flex', auth);
+    if (auth && $('#studio-auth-method-label')) {
+      $('#studio-auth-method-label').textContent = state.method ? `Owner (${state.method})` : 'Owner Active';
     }
   }
 
   async function handlePasswordSignIn(e) {
     e.preventDefault();
     showAuthError('');
-    const password = $('#login-password').value;
-    const passcode = $('#login-passcode').value.trim();
     const btn = $('#btn-password-signin');
     btn.disabled = true;
-
     try {
       const res = await apiFetch('/api/auth/login', {
         method: 'POST',
-        body: JSON.stringify({ password, passcode })
+        body: JSON.stringify({ password: $('#login-password').value, passcode: $('#login-passcode').value.trim() })
       });
       state.authenticated = true;
       state.method = res.method || 'password+pin';
@@ -223,89 +184,52 @@
 
   async function handlePasskeySignIn() {
     showAuthError('');
-    if (!window.PublicKeyCredential) {
-      showAuthError('ဤ Browser သည် Passkey / WebAuthn ကို မပံ့ပိုးသေးပါ။');
-      return;
-    }
+    if (!window.PublicKeyCredential) return showAuthError('ဤ Browser သည် Passkey ကို မပံ့ပိုးသေးပါ။');
     const btn = $('#btn-passkey-signin');
     btn.disabled = true;
-
     try {
       const optRes = await apiFetch('/api/auth/passkey/login-options', { method: 'POST', body: '{}' });
       if (!optRes.hasPasskeys) {
-        showAuthError('Passkey မထည့်သွင်းရသေးပါ။ Password + PIN ဖြင့်အရင်ဝင်၍ Security Tab တွင် Passkey ထည့်ပါ။');
-        return;
+        return showAuthError('Passkey မထည့်သွင်းရသေးပါ။ Password + PIN ဖြင့်ဝင်၍ Security Tab တွင် Passkey ထည့်ပါ။');
       }
-
       const pk = optRes.options;
       pk.challenge = b64UrlToBuf(pk.challenge);
-      if (Array.isArray(pk.allowCredentials)) {
-        pk.allowCredentials = pk.allowCredentials.map(c => ({
-          ...c,
-          id: b64UrlToBuf(c.id)
-        }));
-      }
-
+      if (Array.isArray(pk.allowCredentials)) pk.allowCredentials = pk.allowCredentials.map(c => ({ ...c, id: b64UrlToBuf(c.id) }));
       const cred = await navigator.credentials.get({ publicKey: pk });
-      if (!cred) throw new Error('Passkey cancelled');
-
-      const verifyRes = await apiFetch('/api/auth/passkey/login-verify', {
+      if (!cred) throw new Error('Cancelled');
+      const v = await apiFetch('/api/auth/passkey/login-verify', {
         method: 'POST',
-        body: JSON.stringify({
-          challengeId: optRes.challengeId,
-          credential: formatPasskeyCredential(cred, false)
-        })
+        body: JSON.stringify({ challengeId: optRes.challengeId, credential: formatPasskeyCredential(cred, false) })
       });
-
       state.authenticated = true;
-      state.method = verifyRes.method || 'passkey';
-      toast('Passkey ဖြင့် လုံခြုံစွာ ဝင်ရောက်ပြီးပါပြီ ✓', 'ok');
+      state.method = v.method || 'passkey';
+      toast('Passkey ဖြင့် ဝင်ရောက်ပြီးပါပြီ ✓', 'ok');
       renderAuthState();
       await loadWorkspaceData();
     } catch (err) {
-      if (err.name === 'NotAllowedError') {
-        showAuthError('Touch ID / Passkey စစ်ဆေးမှုကို ပယ်ဖျက်လိုက်ပါသည်။');
-      } else {
-        showAuthError(err.message || 'Passkey sign-in failed');
-      }
+      showAuthError(err.name === 'NotAllowedError' ? 'Passkey စစ်ဆေးမှုကို ပယ်ဖျက်လိုက်ပါသည်။' : (err.message || 'Passkey sign-in failed'));
     } finally {
       btn.disabled = false;
     }
   }
 
   async function handleRegisterPasskey() {
-    if (!window.PublicKeyCredential) {
-      toast('WebAuthn Passkeys are not supported in this browser.', 'error');
-      return;
-    }
+    if (!window.PublicKeyCredential) return toast('Passkeys not supported.', 'error');
     const label = ($('#passkey-label-input').value || '').trim() || `${navigator.platform || 'Device'} Passkey`;
     try {
-      const optRes = await apiFetch('/api/auth/passkey/register-options', {
-        method: 'POST',
-        body: JSON.stringify({ label })
-      });
-
+      const optRes = await apiFetch('/api/auth/passkey/register-options', { method: 'POST', body: JSON.stringify({ label }) });
       const pk = optRes.options;
       pk.challenge = b64UrlToBuf(pk.challenge);
       pk.user.id = b64UrlToBuf(pk.user.id);
-      if (Array.isArray(pk.excludeCredentials)) {
-        pk.excludeCredentials = pk.excludeCredentials.map(c => ({ ...c, id: b64UrlToBuf(c.id) }));
-      }
-
+      if (Array.isArray(pk.excludeCredentials)) pk.excludeCredentials = pk.excludeCredentials.map(c => ({ ...c, id: b64UrlToBuf(c.id) }));
       const cred = await navigator.credentials.create({ publicKey: pk });
       if (!cred) throw new Error('Cancelled');
-
       await apiFetch('/api/auth/passkey/register-verify', {
         method: 'POST',
-        body: JSON.stringify({
-          challengeId: optRes.challengeId,
-          label,
-          credential: formatPasskeyCredential(cred, true)
-        })
+        body: JSON.stringify({ challengeId: optRes.challengeId, label, credential: formatPasskeyCredential(cred, true) })
       });
-
       $('#passkey-label-input').value = '';
-      toast(`Passkey "${label}" ကို စာရင်းသွင်းပြီးပါပြီ ✓`, 'ok');
+      toast(`Passkey "${label}" စာရင်းသွင်းပြီးပါပြီ ✓`, 'ok');
       await refreshSecurityTab();
     } catch (err) {
       toast(err.message || 'Passkey registration failed', 'error');
@@ -313,29 +237,23 @@
   }
 
   async function handleLogout() {
-    try {
-      await apiFetch('/api/auth/logout', { method: 'POST', body: '{}' });
-    } catch {}
+    try { await apiFetch('/api/auth/logout', { method: 'POST', body: '{}' }); } catch {}
     state.authenticated = false;
     state.method = null;
+    document.body.classList.remove('studio-focus-mode');
     renderAuthState();
     toast('Studio မှ ထွက်ခွာပြီးပါပြီ');
   }
 
   /* ========================================================================
-   * Rich Text Editor Toolbar & Styles Engine
+   * Writing Interface: Focus Mode, Writing Modes, Bilingual Split & Toolbar
    * ====================================================================== */
   function activeEditor() {
-    return state.editorLang === 'mm' ? $('#editor-mm') : $('#editor-en');
-  }
-
-  function activeSource() {
-    return state.editorLang === 'mm' ? $('#html-source-mm') : $('#html-source-en');
+    return state.editorLang === 'en' ? $('#editor-en') : $('#editor-mm');
   }
 
   function syncHtmlToVisual() {
-    const srcMm = $('#html-source-mm');
-    const srcEn = $('#html-source-en');
+    const srcMm = $('#html-source-mm'), srcEn = $('#html-source-en');
     if (state.htmlMode) {
       $('#editor-mm').innerHTML = srcMm.value;
       $('#editor-en').innerHTML = srcEn.value;
@@ -363,14 +281,13 @@
     updateWordStats();
   }
 
-  function wrapSelectionWithTag(tagName, className = '') {
+  function wrapSelectionWithTag(tagName) {
     const ed = activeEditor();
     ed.focus();
     const sel = window.getSelection();
     if (!sel || sel.rangeCount === 0) return;
     const text = sel.toString() || (tagName === 'mark' ? 'highlighted text' : 'code');
-    const clsAttr = className ? ` class="${className}"` : '';
-    insertHtmlAtCursor(`<${tagName}${clsAttr}>${escapeHtml(text)}</${tagName}>&nbsp;`);
+    insertHtmlAtCursor(`<${tagName}>${escapeHtml(text)}</${tagName}>&nbsp;`);
   }
 
   function insertCallout(variant) {
@@ -382,72 +299,105 @@
     };
     const cfg = map[variant] || map.editorial;
     const selText = window.getSelection()?.toString()?.trim() || 'ဤနေရာတွင် အရေးကြီးသော စာသား သို့မဟုတ် ကိုးကားချက်ကို ရေးသားပါ...';
-    insertHtmlAtCursor(
-      `<div class="${cfg.cls}"><p><strong>${cfg.label}</strong></p><p>${escapeHtml(selText)}</p></div><p><br></p>`
-    );
+    insertHtmlAtCursor(`<div class="${cfg.cls}"><p><strong>${cfg.label}</strong></p><p>${escapeHtml(selText)}</p></div><p><br></p>`);
+  }
+
+  function insertFootnoteAtCursor() {
+    const ed = activeEditor();
+    const existing = ed.querySelectorAll('.footnote-ref').length;
+    const num = existing + 1;
+    const noteText = window.prompt(`Footnote [${num}] စာသား ထည့်ပါ:`, '') || 'Footnote reference detail.';
+    insertHtmlAtCursor(`<sup class="footnote-ref" id="fnref-${num}"><a href="#fn-${num}">[${num}]</a></sup>&nbsp;`);
+    let sec = ed.querySelector('.studio-footnotes');
+    if (!sec) {
+      sec = document.createElement('section');
+      sec.className = 'studio-footnotes';
+      sec.innerHTML = '<h3>Footnotes &amp; Endnotes</h3><ol></ol>';
+      ed.appendChild(sec);
+    }
+    const ol = sec.querySelector('ol');
+    const li = document.createElement('li');
+    li.id = `fn-${num}`;
+    li.innerHTML = `${escapeHtml(noteText)} <a href="#fnref-${num}" aria-label="Back to text">↩</a>`;
+    ol.appendChild(li);
+    scheduleDraftSave();
+    updateWordStats();
   }
 
   function updateToolbarStates() {
     const statusEl = $('#toolbar-live-status');
-    $$('#rich-toolbar button[data-cmd]').forEach(btn => {
+    $$('#rich-toolbar button[data-cmd][aria-pressed]').forEach(btn => {
       const cmd = btn.getAttribute('data-cmd');
-      if (['bold', 'italic', 'underline', 'strikeThrough', 'justifyLeft', 'justifyCenter', 'justifyRight', 'justifyFull', 'insertUnorderedList', 'insertOrderedList', 'superscript', 'subscript'].includes(cmd)) {
-        try {
-          const active = document.queryCommandState(cmd);
-          btn.setAttribute('aria-pressed', active ? 'true' : 'false');
-        } catch {}
-      }
+      try {
+        btn.setAttribute('aria-pressed', document.queryCommandState(cmd) ? 'true' : 'false');
+      } catch {}
     });
-    if (statusEl) statusEl.textContent = 'Formatting updated';
+    if (statusEl) statusEl.textContent = 'Formatting state updated';
   }
 
-  function bindToolbarEvents() {
+  function bindToolbarAndSticky() {
     const toolbar = $('#rich-toolbar');
+    const sticky = $('#rich-toolbar-sticky');
+    if (sticky && !CSS.supports('container-type', 'scroll-state')) {
+      const sentinel = document.createElement('div');
+      sentinel.style.cssText = 'height:1px;width:100%;pointer-events:none;';
+      sticky.parentNode.insertBefore(sentinel, sticky);
+      new IntersectionObserver(([e]) => {
+        sticky.classList.toggle('is-stuck', !e.isIntersecting && e.boundingClientRect.top < 80);
+      }, { threshold: [0] }).observe(sentinel);
+    }
     if (!toolbar) return;
 
-    // Roving tabindex keyboard navigation fallback
-    const items = Array.from(toolbar.querySelectorAll('button, select, input[type="color"]'));
-    items.forEach((item, idx) => {
-      item.setAttribute('tabindex', idx === 0 ? '0' : '-1');
-    });
-    toolbar.addEventListener('keydown', (e) => {
-      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-      const curIdx = items.indexOf(document.activeElement);
-      if (curIdx === -1) return;
-      e.preventDefault();
-      const nextIdx = e.key === 'ArrowRight'
-        ? (curIdx + 1) % items.length
-        : (curIdx - 1 + items.length) % items.length;
-      items[curIdx].setAttribute('tabindex', '-1');
-      items[nextIdx].setAttribute('tabindex', '0');
-      items[nextIdx].focus();
-    });
+    // Roving-tabindex fallback ONLY when native focusgroup is unavailable
+    if (!('focusGroup' in HTMLElement.prototype)) {
+      const items = Array.from(toolbar.querySelectorAll('button, select, input[type="color"]'));
+      items.forEach((it, idx) => it.setAttribute('tabindex', idx === 0 ? '0' : '-1'));
+      toolbar.addEventListener('focusin', ({ target }) => {
+        if (items.includes(target)) items.forEach(b => b.setAttribute('tabindex', b === target ? '0' : '-1'));
+      });
+      toolbar.addEventListener('keydown', (e) => {
+        if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'Home' && e.key !== 'End') return;
+        const curIdx = items.indexOf(document.activeElement);
+        if (curIdx === -1) return;
+        e.preventDefault();
+        const rtl = getComputedStyle(toolbar).direction === 'rtl';
+        let next = curIdx;
+        if (e.key === 'Home') next = 0;
+        else if (e.key === 'End') next = items.length - 1;
+        else if (e.key === 'ArrowRight') next = (curIdx + (rtl ? -1 : 1) + items.length) % items.length;
+        else if (e.key === 'ArrowLeft') next = (curIdx + (rtl ? 1 : -1) + items.length) % items.length;
+        items[curIdx].setAttribute('tabindex', '-1');
+        items[next].setAttribute('tabindex', '0');
+        items[next].focus();
+      });
+    }
 
     toolbar.addEventListener('click', (e) => {
       const btn = e.target.closest('button');
       if (!btn) return;
       const cmd = btn.getAttribute('data-cmd');
       const action = btn.getAttribute('data-action');
-      if (cmd) {
-        execFormat(cmd);
-        return;
-      }
+      if (cmd) return execFormat(cmd);
       if (action === 'highlight') wrapSelectionWithTag('mark');
       else if (action === 'inlineCode') wrapSelectionWithTag('code');
       else if (action === 'calloutEditorial') insertCallout('editorial');
       else if (action === 'calloutAmber') insertCallout('amber');
       else if (action === 'calloutRose') insertCallout('rose');
       else if (action === 'calloutEmerald') insertCallout('emerald');
+      else if (action === 'insertFootnote') insertFootnoteAtCursor();
+      else if (action === 'openCitations') openDialog('studio-citation-dialog');
+      else if (action === 'pickMedia') { state.pickerTarget = 'inline'; openMediaPickerDialog(); }
       else if (action === 'insertLink') {
         const url = window.prompt('လင့်ခ် URL ထည့်ပါ (https://...)');
-        if (url && /^https?:\/\//i.test(url.trim())) {
-          execFormat('createLink', url.trim());
-        }
+        if (url && /^https?:\/\//i.test(url.trim())) execFormat('createLink', url.trim());
       } else if (action === 'insertTable') {
-        const rows = Math.min(10, Math.max(1, Number(window.prompt('Rows (အတန်းအရေအတွက်):', '3') || 3)));
-        const cols = Math.min(8, Math.max(1, Number(window.prompt('Columns (ကော်လံအရေအတွက်):', '3') || 3)));
-        let html = '<table><thead><tr>';
-        for (let c = 1; c <= cols; c++) html += `<th>ခေါင်းစဉ် ${c}</th>`;
+        const rows = Math.min(12, Math.max(1, Number(window.prompt('Rows:', '3') || 3)));
+        const cols = Math.min(8, Math.max(1, Number(window.prompt('Columns:', '3') || 3)));
+        const caption = window.prompt('Table Caption (optional):', 'Data Overview') || '';
+        let html = '<table>';
+        if (caption) html += `<caption>${escapeHtml(caption)}</caption>`;
+        html += '<thead><tr>';
+        for (let c = 1; c <= cols; c++) html += `<th scope="col">ခေါင်းစဉ် ${c}</th>`;
         html += '</tr></thead><tbody>';
         for (let r = 1; r < rows; r++) {
           html += '<tr>';
@@ -460,25 +410,14 @@
         const raw = window.prompt('YouTube URL ထည့်ပါ:');
         if (!raw) return;
         const m = raw.match(/(?:v=|youtu\.be\/|embed\/)([a-zA-Z0-9_-]{6,})/);
-        if (!m) {
-          toast('YouTube Link မှန်ကန်မှုမရှိပါ', 'error');
-          return;
-        }
-        insertHtmlAtCursor(
-          `<iframe src="https://www.youtube-nocookie.com/embed/${m[1]}" loading="lazy" allowfullscreen class="w-full aspect-video rounded-2xl border border-hairline my-4"></iframe><p><br></p>`
-        );
+        if (!m) return toast('YouTube Link မှန်ကန်မှုမရှိပါ', 'error');
+        insertHtmlAtCursor(`<iframe src="https://www.youtube-nocookie.com/embed/${m[1]}" title="Embedded YouTube Video" loading="lazy" allowfullscreen class="w-full aspect-video rounded-2xl border border-hairline my-4"></iframe><p><br></p>`);
       }
     });
 
-    $('#tb-block-format').addEventListener('change', (e) => {
-      if (e.target.value) execFormat('formatBlock', e.target.value);
-    });
-    $('#tb-font-family').addEventListener('change', (e) => {
-      if (e.target.value) execFormat('fontName', e.target.value);
-    });
-    $('#tb-font-size').addEventListener('change', (e) => {
-      if (e.target.value) execFormat('fontSize', e.target.value);
-    });
+    $('#tb-block-format').addEventListener('change', (e) => { if (e.target.value) execFormat('formatBlock', e.target.value); });
+    $('#tb-font-family').addEventListener('change', (e) => { if (e.target.value) execFormat('fontName', e.target.value); });
+    $('#tb-font-size').addEventListener('change', (e) => { if (e.target.value) execFormat('fontSize', e.target.value); });
     $('#tb-forecolor').addEventListener('input', (e) => execFormat('foreColor', e.target.value));
     $('#tb-hilitecolor').addEventListener('input', (e) => execFormat('hiliteColor', e.target.value));
 
@@ -487,96 +426,42 @@
       state.htmlMode = !state.htmlMode;
       $('#btn-toggle-html-mode').setAttribute('aria-pressed', state.htmlMode ? 'true' : 'false');
       ['mm', 'en'].forEach(l => {
-        const ed = $(`#editor-${l}`);
-        const src = $(`#html-source-${l}`);
-        if (state.htmlMode) {
-          src.value = ed.innerHTML;
-          ed.classList.add('hidden');
-          src.classList.remove('hidden');
-        } else {
-          ed.innerHTML = src.value;
-          src.classList.add('hidden');
-          ed.classList.remove('hidden');
-        }
+        const ed = $(`#editor-${l}`), src = $(`#html-source-${l}`);
+        ed.classList.toggle('hidden', state.htmlMode);
+        src.classList.toggle('hidden', !state.htmlMode);
       });
     });
 
     [$('#editor-mm'), $('#editor-en')].forEach(ed => {
       ed.addEventListener('keyup', updateToolbarStates);
       ed.addEventListener('mouseup', updateToolbarStates);
-      ed.addEventListener('input', () => {
-        updateWordStats();
-        scheduleDraftSave();
-      });
+      ed.addEventListener('input', () => { updateWordStats(); scheduleDraftSave(); });
     });
   }
 
   function updateWordStats() {
-    const ed = activeEditor();
-    const text = (ed?.innerText || '').trim();
+    const html = activeEditor()?.innerHTML || '';
+    const text = (activeEditor()?.innerText || '').trim();
     const words = text ? text.split(/\s+/).length : 0;
     const mins = Math.max(1, Math.ceil(words / 180));
+    const outline = window.HtetStudioResearch ? window.HtetStudioResearch.extractOutline(html) : [];
     $('#stat-word-count').textContent = String(words);
     $('#stat-read-time').textContent = String(mins);
+    $('#stat-heading-count').textContent = String(outline.length);
+    if ($('#toc-quick-count')) $('#toc-quick-count').textContent = outline.length ? `${outline.length} sections` : '';
   }
 
-  /* ========================================================================
-   * Markdown Import Utility
-   * ====================================================================== */
-  function simpleMarkdownToHtml(md) {
-    const lines = md.replace(/\r\n/g, '\n').split('\n');
-    let html = '';
-    for (const line of lines) {
-      const t = line.trim();
-      if (!t) { html += '<p><br></p>'; continue; }
-      if (t.startsWith('### ')) html += `<h3>${formatInlineMd(t.slice(4))}</h3>`;
-      else if (t.startsWith('## ')) html += `<h2>${formatInlineMd(t.slice(3))}</h2>`;
-      else if (t.startsWith('# ')) html += `<h1>${formatInlineMd(t.slice(2))}</h1>`;
-      else if (t.startsWith('> ')) html += `<blockquote>${formatInlineMd(t.slice(2))}</blockquote>`;
-      else if (t === '---') html += '<hr>';
-      else html += `<p>${formatInlineMd(t)}</p>`;
-    }
-    return html;
-  }
+  function applyWritingMode(mode) {
+    state.writingMode = mode;
+    if (mode === 'journal') state.kind = 'posts';
+    else if (mode === 'manuscript') state.kind = 'publications';
+    else state.kind = 'articles';
 
-  function formatInlineMd(s) {
-    return escapeHtml(s)
-      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-      .replace(/\*(.+?)\*/g, '<em>$1</em>')
-      .replace(/`(.+?)`/g, '<code>$1</code>');
-  }
-
-  /* ========================================================================
-   * Media Upload to Cloudflare R2
-   * ====================================================================== */
-  async function uploadFileToR2(file, folder = 'media') {
-    const form = new FormData();
-    form.append('file', file);
-    form.append('folder', folder);
-    toast(`Uploading ${file.name} to Cloudflare R2...`, 'info');
-    const res = await apiFetch('/api/admin/upload', {
-      method: 'POST',
-      body: form
-    });
-    toast(`Uploaded ${file.name} ✓`, 'ok');
-    return res;
-  }
-
-  /* ========================================================================
-   * Compose Form Serialization, Save & Delete
-   * ====================================================================== */
-  function setKind(kind) {
-    state.kind = kind;
-    $$('.kind-switch-btn').forEach(b => {
-      const active = b.getAttribute('data-kind') === kind;
-      b.className = active
-        ? 'kind-switch-btn px-3.5 py-2 rounded-xl text-xs font-semibold bg-vermilion text-white flex items-center gap-1.5 cursor-pointer'
-        : 'kind-switch-btn px-3.5 py-2 rounded-xl text-xs font-semibold bg-cream text-charcoal border border-hairline hover:border-vermilion/40 flex items-center gap-1.5 cursor-pointer';
-    });
-
-    $('#group-post-type').classList.toggle('hidden', kind !== 'posts');
-    $('#group-article-meta').classList.toggle('hidden', kind !== 'articles');
-    $('#group-pub-meta').classList.toggle('hidden', kind !== 'publications');
+    $('#group-post-type').classList.toggle('hidden', state.kind !== 'posts');
+    $('#group-article-meta').classList.toggle('hidden', state.kind !== 'articles');
+    $('#group-pub-meta').classList.toggle('hidden', state.kind !== 'publications');
+    if (mode === 'research' && $('#details-research-panel')) $('#details-research-panel').open = true;
+    if (mode === 'journal' && !state.editingId) setWorkflowStatus('draft');
     scheduleDraftSave();
   }
 
@@ -585,41 +470,152 @@
     $$('.editor-lang-btn').forEach(b => {
       const active = b.getAttribute('data-editor-lang') === lang;
       b.className = active
-        ? 'editor-lang-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-vermilion text-white cursor-pointer'
-        : 'editor-lang-btn px-3 py-1.5 rounded-lg text-xs font-bold text-muted hover:text-charcoal cursor-pointer';
+        ? 'editor-lang-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-vermilion text-white cursor-pointer'
+        : 'editor-lang-btn px-2.5 py-1 rounded-lg text-xs font-bold text-muted hover:text-charcoal cursor-pointer';
     });
-    $('#lang-fields-mm').classList.toggle('hidden', lang !== 'mm');
-    $('#lang-fields-en').classList.toggle('hidden', lang !== 'en');
-    $('#editor-wrap-mm').classList.toggle('hidden', lang !== 'mm');
-    $('#editor-wrap-en').classList.toggle('hidden', lang !== 'en');
+    const split = lang === 'split';
+    $('#lang-fields-mm').classList.toggle('hidden', lang === 'en');
+    $('#lang-fields-en').classList.toggle('hidden', lang === 'mm');
+    $('#editor-wrap-mm').classList.toggle('hidden', lang === 'en');
+    $('#editor-wrap-en').classList.toggle('hidden', lang === 'mm');
+    $('#editors-grid').classList.toggle('lg:grid-cols-2', split);
     updateWordStats();
   }
 
+  function toggleFocusMode(force) {
+    state.focusMode = typeof force === 'boolean' ? force : !state.focusMode;
+    document.body.classList.toggle('studio-focus-mode', state.focusMode);
+    $('#btn-focus-mode')?.setAttribute('aria-pressed', state.focusMode ? 'true' : 'false');
+    toast(state.focusMode ? 'Focus Mode ဖွင့်ထားသည် (Ctrl+Shift+F ဖြင့် ပိတ်နိုင်သည်)' : 'Full Workspace သို့ ပြန်လည်ရောက်ရှိပါပြီ');
+  }
+
+  function setWorkflowStatus(status) {
+    const sel = $('#field-workflow-status');
+    if (sel) sel.value = status;
+    $('#field-scheduled-at')?.classList.toggle('hidden', status !== 'scheduled');
+    const labels = {
+      draft: 'Save Draft',
+      in_review: 'Save In Review',
+      scheduled: 'Schedule Post',
+      published: 'Publish Live',
+      archived: 'Archive Item'
+    };
+    if ($('#btn-publish-label')) $('#btn-publish-label').textContent = labels[status] || 'Save';
+  }
+
+  /* ========================================================================
+   * Native <dialog> Helpers
+   * ====================================================================== */
+  function openDialog(id) {
+    const dlg = document.getElementById(id);
+    if (dlg && typeof dlg.showModal === 'function') dlg.showModal();
+  }
+
+  function initDialogFallbacks() {
+    if (!('closedBy' in HTMLDialogElement.prototype)) {
+      const outside = (e, dlg) => {
+        const r = dlg.getBoundingClientRect();
+        return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+      };
+      $$('dialog[closedby="any"]').forEach(dlg => {
+        let downOut = false;
+        dlg.addEventListener('pointerdown', (e) => { downOut = outside(e, dlg); });
+        dlg.addEventListener('pointerup', (e) => { if (downOut && outside(e, dlg)) dlg.close(); });
+      });
+    }
+  }
+
+  /* ========================================================================
+   * Media Upload, Media Library & Media Picker
+   * ====================================================================== */
+  async function uploadFileToR2(file, folder = 'media') {
+    const form = new FormData();
+    form.append('file', file);
+    form.append('folder', folder);
+    toast(`Uploading ${file.name} to R2...`, 'info');
+    const res = await apiFetch('/api/admin/upload', { method: 'POST', body: form });
+    toast(`Uploaded ${file.name} ✓`, 'ok');
+    return res;
+  }
+
+  async function refreshMediaLibrary() {
+    try {
+      const res = await apiFetch('/api/admin/media');
+      state.mediaItems = res.items || [];
+      renderMediaGrid();
+    } catch {}
+  }
+
+  function renderMediaGrid() {
+    const grid = $('#media-library-grid');
+    if (!grid) return;
+    const filter = $('#media-filter-type')?.value || 'all';
+    const items = state.mediaItems.filter(m => filter === 'all' || m.media_kind === filter);
+    if (!items.length) {
+      grid.innerHTML = '<div class="col-span-full py-10 text-center text-xs text-muted">Media ဖိုင်များ မရှိသေးပါ။</div>';
+      return;
+    }
+    grid.innerHTML = items.map(m => {
+      const preview = m.media_kind === 'image'
+        ? `<img src="${escapeHtml(m.url)}" alt="${escapeHtml(m.alt_text || m.filename)}" class="w-full h-32 object-cover">`
+        : `<div class="w-full h-32 flex flex-col items-center justify-center bg-cream text-muted"><i class="${m.media_kind === 'audio' ? 'ri-music-2-line' : m.media_kind === 'video' ? 'ri-video-line' : 'ri-file-text-line'} text-3xl text-vermilion"></i><span class="text-[10px] mt-1 font-mono uppercase">${escapeHtml(m.media_kind)}</span></div>`;
+      const canDel = m.key.startsWith('media/') || m.key.startsWith('downloads/uploads/');
+      return `
+        <article class="rounded-2xl border border-hairline bg-card overflow-hidden flex flex-col justify-between text-xs">
+          ${preview}
+          <div class="p-3 space-y-2">
+            <div class="font-semibold truncate" title="${escapeHtml(m.filename)}">${escapeHtml(m.filename)}</div>
+            <div class="text-[10px] text-muted font-mono">${(Number(m.size || 0) / 1024).toFixed(1)} KB</div>
+            <input type="text" data-alt-key="${escapeHtml(m.key)}" value="${escapeHtml(m.alt_text || '')}" placeholder="Alt text..." class="media-alt-input studio-field w-full px-2 py-1 rounded-lg border border-hairline bg-cream text-[11px]">
+            <div class="flex flex-wrap gap-1 pt-1">
+              <button type="button" data-copy-url="${escapeHtml(m.url)}" class="px-2 py-1 rounded-lg bg-cream border border-hairline font-semibold cursor-pointer">Copy URL</button>
+              <button type="button" data-insert-media="${escapeHtml(m.url)}" data-kind="${escapeHtml(m.media_kind)}" class="px-2 py-1 rounded-lg bg-vermilion/10 text-vermilion font-semibold cursor-pointer">Insert</button>
+              ${canDel ? `<button type="button" data-del-media="${escapeHtml(m.key)}" class="px-2 py-1 rounded-lg bg-rose-500/10 text-rose-700 cursor-pointer">Del</button>` : ''}
+            </div>
+          </div>
+        </article>`;
+    }).join('');
+  }
+
+  function openMediaPickerDialog() {
+    const grid = $('#media-picker-grid');
+    if (!grid) return;
+    if (!state.mediaItems.length) refreshMediaLibrary();
+    grid.innerHTML = state.mediaItems.slice(0, 48).map(m => `
+      <button type="button" data-pick-url="${escapeHtml(m.url)}" data-pick-kind="${escapeHtml(m.media_kind)}" data-pick-alt="${escapeHtml(m.alt_text || m.filename)}" class="text-left rounded-2xl border border-hairline bg-cream hover:border-vermilion overflow-hidden p-2 space-y-1.5 cursor-pointer">
+        ${m.media_kind === 'image' ? `<img src="${escapeHtml(m.url)}" alt="" class="w-full h-24 object-cover rounded-xl">` : `<div class="h-24 flex items-center justify-center font-mono uppercase text-vermilion">${escapeHtml(m.media_kind)}</div>`}
+        <div class="truncate font-semibold">${escapeHtml(m.filename)}</div>
+      </button>`).join('') || '<p class="text-muted col-span-full">No uploaded media found.</p>';
+    openDialog('studio-media-picker-dialog');
+  }
+
+  /* ========================================================================
+   * Serialize, Publish, Revisions, Cloud Drafts, Preview Link & Link Check
+   * ====================================================================== */
   function collectPayload() {
     if (state.htmlMode) syncHtmlToVisual();
-
     const titleMm = $('#field-title-mm').value.trim();
     const titleEn = $('#field-title-en').value.trim();
     const contentMm = $('#editor-mm').innerHTML.trim();
     const contentEn = $('#editor-en').innerHTML.trim();
     const excerptMm = $('#field-excerpt-mm').value.trim();
     const excerptEn = $('#field-excerpt-en').value.trim();
-    const date = $('#field-date').value || new Date().toISOString().slice(0, 10);
+    const status = $('#field-workflow-status').value || 'draft';
+    const scheduledAt = status === 'scheduled' ? $('#field-scheduled-at').value : '';
+    const date = $('#field-date').value || (scheduledAt ? scheduledAt.slice(0, 10) : new Date().toISOString().slice(0, 10));
     const slug = $('#field-slug').value.trim();
-    const catMm = $('#field-cat-mm').value.trim();
-    const catEn = $('#field-cat-en').value.trim();
-    const tags = $('#field-tags').value.split(',').map(s => s.trim()).filter(Boolean);
     const refs = $('#field-references').value.split('\n').map(s => s.trim()).filter(Boolean);
+    const readMins = Math.max(1, Number($('#field-read-mins').value || $('#stat-read-time').textContent || 3));
     const image = $('#field-cover-url').value.trim();
     const pdf = $('#field-pdf-url').value.trim();
-    const sourceUrl = $('#field-source-url').value.trim();
-    const published = $('#field-published').checked;
-
-    const readMins = Math.max(1, Number($('#field-read-mins').value || $('#stat-read-time').textContent || 3));
 
     const payload = {
       id: state.editingId || slug || undefined,
       slug: slug || state.editingId || undefined,
+      writing_mode: state.writingMode,
+      status,
+      scheduled_at: scheduledAt || undefined,
+      published: status === 'published',
       title_mm: titleMm || titleEn,
       title_en: titleEn || titleMm,
       content_mm: contentMm,
@@ -628,13 +624,17 @@
       author: 'ထက် (Htet)',
       author_mm: 'ထက်',
       author_en: 'Htet',
-      category_mm: catMm || 'ဆောင်းပါးနှင့် မှတ်စု',
-      category_en: catEn || 'Essay & Notes',
-      tags,
+      category_mm: $('#field-cat-mm').value.trim() || 'ဆောင်းပါးနှင့် မှတ်စု',
+      category_en: $('#field-cat-en').value.trim() || 'Essay & Notes',
+      tags: $('#field-tags').value.split(',').map(s => s.trim()).filter(Boolean),
       image: image || undefined,
       cover_image: image || undefined,
-      source_url: sourceUrl || undefined,
-      published
+      source_url: $('#field-source-url').value.trim() || undefined,
+      methodology_mm: $('#field-methodology-mm')?.value.trim() || undefined,
+      publication_history: $('#field-pub-history')?.value.trim() || undefined,
+      seo_title: $('#field-seo-title')?.value.trim() || undefined,
+      seo_description: $('#field-seo-desc')?.value.trim() || undefined,
+      canonical_url: $('#field-canonical-url')?.value.trim() || undefined
     };
 
     if (state.kind === 'articles') {
@@ -645,7 +645,8 @@
       payload.read_time_mm = `${readMins} မိနစ်`;
       payload.read_time_en = `${readMins} min read`;
       payload.references = refs;
-      if (pdf) payload.pdf_download = pdf;
+      payload.citations = refs;
+      if (pdf) { payload.pdf_download = pdf; payload.pdf_file = pdf; }
     } else if (state.kind === 'posts') {
       payload.type = $('#field-post-type').value || 'note';
       payload.tag_mm = payload.category_mm;
@@ -654,8 +655,8 @@
       payload.location_en = 'Yangon, Myanmar';
       payload.read_time_mm = `${readMins} မိနစ်`;
       payload.read_time_en = `${readMins} min`;
-      if (pdf) payload.pdf_download = pdf;
-    } else if (state.kind === 'publications') {
+      if (pdf) { payload.pdf_download = pdf; payload.pdf_file = pdf; }
+    } else {
       payload.category = 'monograph';
       payload.publisher = $('#field-publisher').value.trim() || 'Htet Official Archive';
       payload.publisher_mm = payload.publisher;
@@ -664,40 +665,36 @@
       payload.abstract_mm = excerptMm || contentMm.replace(/<[^>]*>/g, '').slice(0, 260);
       payload.abstract_en = excerptEn || contentEn.replace(/<[^>]*>/g, '').slice(0, 260);
       payload.references = refs;
-      if (pdf) payload.pdf_url = pdf;
+      payload.citations = refs;
+      if (pdf) { payload.pdf_url = pdf; payload.pdf_file = pdf; }
     }
-
     return payload;
   }
 
   async function publishCurrentItem() {
     const payload = collectPayload();
-    if (!payload.title_mm) {
-      toast('ခေါင်းစဉ် (Title) ထည့်သွင်းပေးပါ', 'error');
-      return;
+    if (!payload.title_mm) return toast('ခေါင်းစဉ် (Title) ထည့်သွင်းပေးပါ', 'error');
+    if (payload.status === 'scheduled' && !payload.scheduled_at) {
+      return toast('Scheduled အတွက် ရက်စွဲနှင့် အချိန် ရွေးချယ်ပေးပါ', 'error');
     }
     const btn = $('#btn-publish-item');
     btn.disabled = true;
     $('#btn-publish-label').textContent = 'Saving...';
-
     try {
-      const endpoint = `/api/admin/${state.kind}`;
-      const res = await apiFetch(endpoint, {
-        method: 'POST',
-        body: JSON.stringify(payload)
-      });
+      const res = await apiFetch(`/api/admin/${state.kind}`, { method: 'POST', body: JSON.stringify(payload) });
       localStorage.removeItem(DRAFT_KEY);
-      $('#draft-autosave-status').textContent = 'Published ✓';
-      toast(`"${payload.title_mm.slice(0, 32)}" ကို တင်ပြီးပါပြီ ✓`, 'ok');
+      $('#draft-autosave-status').textContent = `Saved (${res.status}) ✓`;
+      toast(`"${payload.title_mm.slice(0, 28)}" ကို ${res.status} အဖြစ် သိမ်းဆည်းပြီးပါပြီ ✓`, 'ok');
       state.editingId = res.id;
       $('#editing-banner').classList.remove('hidden');
       $('#editing-item-id').textContent = res.id;
+      $('#editing-status-pill').textContent = res.status;
       await loadLibraryAndSiteItems();
     } catch (err) {
-      toast(err.message || 'Publish failed', 'error');
+      toast(err.message || 'Save failed', 'error');
     } finally {
       btn.disabled = false;
-      $('#btn-publish-label').textContent = 'Publish Live';
+      setWorkflowStatus($('#field-workflow-status').value);
     }
   }
 
@@ -705,20 +702,12 @@
     state.editingId = null;
     $('#editing-banner').classList.add('hidden');
     $('#editing-item-id').textContent = '';
-    $('#field-title-mm').value = '';
-    $('#field-title-en').value = '';
-    $('#field-excerpt-mm').value = '';
-    $('#field-excerpt-en').value = '';
-    $('#field-slug').value = '';
-    $('#field-cat-mm').value = '';
-    $('#field-cat-en').value = '';
-    $('#field-tags').value = '';
-    $('#field-cover-url').value = '';
-    $('#field-pdf-url').value = '';
-    $('#field-source-url').value = '';
-    $('#field-references').value = '';
+    ['#field-title-mm', '#field-title-en', '#field-excerpt-mm', '#field-excerpt-en', '#field-slug', '#field-cat-mm', '#field-cat-en', '#field-tags', '#field-cover-url', '#field-pdf-url', '#field-source-url', '#field-references', '#field-methodology-mm', '#field-pub-history', '#field-seo-title', '#field-seo-desc', '#field-canonical-url', '#field-scheduled-at', '#private-preview-url-out'].forEach(sel => {
+      if ($(sel)) $(sel).value = '';
+    });
+    $('#private-preview-url-out')?.classList.add('hidden');
     $('#field-date').value = new Date().toISOString().slice(0, 10);
-    $('#field-published').checked = true;
+    setWorkflowStatus('draft'); // Draft by default!
     $('#editor-mm').innerHTML = '';
     $('#editor-en').innerHTML = '';
     $('#html-source-mm').value = '';
@@ -728,25 +717,37 @@
     localStorage.removeItem(DRAFT_KEY);
   }
 
-  function loadItemIntoComposer(kind, item) {
-    setKind(kind);
-    state.editingId = item.id;
-    $('#editing-banner').classList.remove('hidden');
-    $('#editing-item-id').textContent = item.id;
-    $('#field-title-mm').value = item.title_mm || '';
-    $('#field-title-en').value = item.title_en || '';
+  function loadItemIntoComposer(kind, item, asDuplicate = false) {
+    const mode = item.writing_mode || (kind === 'posts' ? 'journal' : kind === 'publications' ? 'manuscript' : 'essay');
+    $('#compose-writing-mode').value = mode;
+    applyWritingMode(mode);
+    state.kind = kind;
+    state.editingId = asDuplicate ? null : item.id;
+    $('#editing-banner').classList.toggle('hidden', asDuplicate);
+    $('#editing-item-id').textContent = asDuplicate ? '' : item.id;
+    const status = asDuplicate ? 'draft' : (item.status || (item.published === false ? 'draft' : 'published'));
+    $('#editing-status-pill').textContent = status;
+    setWorkflowStatus(status);
+    if (item.scheduled_at) $('#field-scheduled-at').value = String(item.scheduled_at).slice(0, 16);
+
+    $('#field-title-mm').value = asDuplicate ? `${item.title_mm || ''} (Copy)` : (item.title_mm || '');
+    $('#field-title-en').value = asDuplicate ? `${item.title_en || ''} (Copy)` : (item.title_en || '');
     $('#field-excerpt-mm').value = item.excerpt_mm || item.abstract_mm || '';
     $('#field-excerpt-en').value = item.excerpt_en || item.abstract_en || '';
-    $('#field-slug').value = item.slug || item.id || '';
+    $('#field-slug').value = asDuplicate ? '' : (item.slug || item.id || '');
     $('#field-date').value = (item.date || '').slice(0, 10) || new Date().toISOString().slice(0, 10);
     $('#field-cat-mm').value = item.category_mm || item.tag_mm || '';
     $('#field-cat-en').value = item.category_en || item.tag_en || '';
     $('#field-tags').value = Array.isArray(item.tags) ? item.tags.join(', ') : '';
     $('#field-cover-url').value = item.image || item.cover_image || '';
-    $('#field-pdf-url').value = item.pdf_download || item.pdf_url || '';
+    $('#field-pdf-url').value = item.pdf_file || item.pdf_download || item.pdf_url || '';
     $('#field-source-url').value = item.source_url || '';
-    $('#field-references').value = Array.isArray(item.references) ? item.references.join('\n') : '';
-    $('#field-published').checked = item.published !== false;
+    $('#field-references').value = Array.isArray(item.references || item.citations) ? (item.references || item.citations).join('\n') : '';
+    $('#field-methodology-mm').value = item.methodology_mm || '';
+    $('#field-pub-history').value = item.publication_history || '';
+    $('#field-seo-title').value = item.seo_title || '';
+    $('#field-seo-desc').value = item.seo_description || '';
+    $('#field-canonical-url').value = item.canonical_url || '';
     if (item.reading_time) $('#field-read-mins').value = String(item.reading_time);
     if (kind === 'posts' && item.type) $('#field-post-type').value = item.type;
     if (kind === 'articles' && item.category) $('#field-category-key').value = item.category;
@@ -754,14 +755,9 @@
       $('#field-publisher').value = item.publisher || '';
       $('#field-pages').value = item.pages || '';
     }
-
     const cover = item.image || item.cover_image || '';
-    if (cover) {
-      $('#cover-preview-img').src = cover;
-      $('#cover-preview-box').classList.remove('hidden');
-    } else {
-      $('#cover-preview-box').classList.add('hidden');
-    }
+    $('#cover-preview-box').classList.toggle('hidden', !cover);
+    if (cover) $('#cover-preview-img').src = cover;
 
     $('#editor-mm').innerHTML = item.content_mm || item.abstract_mm || '';
     $('#editor-en').innerHTML = item.content_en || item.abstract_en || '';
@@ -780,7 +776,7 @@
       if (state.editingId) return;
       try {
         const draft = collectPayload();
-        localStorage.setItem(DRAFT_KEY, JSON.stringify({ kind: state.kind, payload: draft }));
+        localStorage.setItem(DRAFT_KEY, JSON.stringify({ kind: state.kind, writingMode: state.writingMode, payload: draft }));
         $('#draft-autosave-status').textContent = `Draft saved ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
       } catch {}
     }, 800);
@@ -788,13 +784,10 @@
 
   function restoreLocalDraft() {
     try {
-      const raw = localStorage.getItem(DRAFT_KEY);
-      if (!raw) return;
-      const parsed = JSON.parse(raw);
-      if (!parsed?.payload) return;
+      const parsed = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null');
+      if (!parsed?.payload || (!parsed.payload.title_mm && !parsed.payload.content_mm)) return;
       const p = parsed.payload;
-      if (!p.title_mm && !p.content_mm) return;
-      setKind(parsed.kind || 'articles');
+      if (parsed.writingMode) { $('#compose-writing-mode').value = parsed.writingMode; applyWritingMode(parsed.writingMode); }
       $('#field-title-mm').value = p.title_mm || '';
       $('#field-title-en').value = p.title_en || '';
       $('#field-excerpt-mm').value = p.excerpt_mm || p.abstract_mm || '';
@@ -805,16 +798,112 @@
     } catch {}
   }
 
+  async function syncDraftToCloud() {
+    const p = collectPayload();
+    if (!p.title_mm && !p.content_mm) return toast('Draft အလွတ်ဖြစ်နေပါသည်', 'error');
+    const id = state.editingId || p.slug || 'working-draft';
+    await apiFetch('/api/admin/drafts', {
+      method: 'POST',
+      body: JSON.stringify({ id, kind: state.kind, title: p.title_mm || 'Untitled Draft', payload: p, device_label: navigator.platform || 'Browser' })
+    });
+    $('#draft-autosave-status').textContent = 'Cloud Draft Synced ✓';
+    toast('Draft ကို Cloud တွင် သိမ်းဆည်းပြီးပါပြီ (Device စုံမှ ဖွင့်နိုင်သည်)', 'ok');
+    await refreshCloudDrafts();
+  }
+
+  async function refreshCloudDrafts() {
+    const list = $('#cloud-drafts-list');
+    if (!list) return;
+    try {
+      const res = await apiFetch('/api/admin/drafts');
+      const drafts = res.drafts || [];
+      if (!drafts.length) {
+        list.innerHTML = '<p class="text-[11px] text-muted">Cloud draft မရှိသေးပါ။</p>';
+        return;
+      }
+      list.innerHTML = drafts.map(d => `
+        <div class="flex items-center justify-between gap-2 p-2 rounded-xl bg-cream border border-hairline">
+          <div class="min-w-0">
+            <div class="font-semibold truncate">${escapeHtml(d.title)}</div>
+            <div class="text-[10px] text-muted">${escapeHtml(d.device_label)} · ${new Date(d.updated_at).toLocaleString()}</div>
+          </div>
+          <div class="flex gap-1 shrink-0">
+            <button type="button" data-load-draft="${escapeHtml(d.id)}" class="px-2 py-1 rounded-lg bg-card border border-hairline text-[10px] font-bold cursor-pointer">Load</button>
+            <button type="button" data-del-draft="${escapeHtml(d.id)}" class="px-2 py-1 rounded-lg bg-rose-500/10 text-rose-700 text-[10px] font-bold cursor-pointer">×</button>
+          </div>
+        </div>`).join('');
+      list.querySelectorAll('[data-load-draft]').forEach(b => b.addEventListener('click', () => {
+        const found = drafts.find(x => x.id === b.getAttribute('data-load-draft'));
+        if (found?.payload) loadItemIntoComposer(found.kind || 'articles', found.payload, false);
+      }));
+      list.querySelectorAll('[data-del-draft]').forEach(b => b.addEventListener('click', async () => {
+        await apiFetch(`/api/admin/drafts/${encodeURIComponent(b.getAttribute('data-del-draft'))}`, { method: 'DELETE' });
+        refreshCloudDrafts();
+      }));
+    } catch {}
+  }
+
+  async function openVersionHistoryModal(kind = state.kind, id = state.editingId) {
+    if (!id) return toast('Save the item first to view version history.', 'error');
+    const listCol = $('#revisions-list-col'), diffCol = $('#revisions-diff-col');
+    listCol.innerHTML = '<p class="text-muted">Loading revisions...</p>';
+    diffCol.innerHTML = '<p class="text-muted">Select a revision to compare against current body.</p>';
+    openDialog('studio-revisions-dialog');
+    try {
+      const res = await apiFetch(`/api/admin/revisions/${encodeURIComponent(kind)}/${encodeURIComponent(id)}`);
+      const revs = res.revisions || [];
+      if (!revs.length) {
+        listCol.innerHTML = '<p class="text-muted">Version မှတ်တမ်း မရှိသေးပါ။</p>';
+        return;
+      }
+      listCol.innerHTML = '';
+      const curBody = $('#editor-mm')?.innerHTML || '';
+      revs.forEach((rev, i) => {
+        const el = document.createElement('div');
+        el.className = 'p-3 rounded-2xl border border-hairline bg-cream space-y-1.5';
+        el.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <strong>v${rev.version_num} · ${escapeHtml(rev.status || 'draft')}</strong>
+            <span class="text-[10px] text-muted">${new Date(rev.created_at).toLocaleString()}</span>
+          </div>
+          <div class="text-[11px] text-muted">${escapeHtml(rev.note || '')}</div>
+          <div class="flex gap-2 pt-1">
+            <button type="button" class="diff-rev-btn px-2.5 py-1 rounded-lg bg-card border border-hairline font-semibold cursor-pointer">Compare Diff</button>
+            <button type="button" class="restore-rev-btn px-2.5 py-1 rounded-lg bg-vermilion text-white font-semibold cursor-pointer">Restore</button>
+          </div>`;
+        el.querySelector('.diff-rev-btn').addEventListener('click', () => {
+          const oldHtml = rev.payload?.content_mm || '';
+          const nextHtml = i === 0 ? curBody : (revs[i - 1]?.payload?.content_mm || curBody);
+          const diff = window.HtetStudioResearch.wordDiffHtml(oldHtml, nextHtml);
+          diffCol.innerHTML = `<div class="font-bold">Comparing v${rev.version_num} → Current</div><div class="p-3 rounded-xl bg-cream border border-hairline leading-relaxed max-h-[55vh] overflow-y-auto">${diff || '<em>No text differences.</em>'}</div>`;
+        });
+        el.querySelector('.restore-rev-btn').addEventListener('click', async () => {
+          const r = await apiFetch(`/api/admin/revisions/restore/${encodeURIComponent(rev.id)}`, { method: 'POST', body: '{}' });
+          toast(`Restored to v${rev.version_num} ✓`, 'ok');
+          $('#studio-revisions-dialog').close();
+          if (r.item) loadItemIntoComposer(r.kind, r.item, false);
+          await loadLibraryAndSiteItems();
+        });
+        listCol.appendChild(el);
+      });
+    } catch (err) {
+      listCol.innerHTML = `<p class="text-rose-600">${escapeHtml(err.message)}</p>`;
+    }
+  }
+
   /* ========================================================================
-   * Library, Analytics & Security Tabs Data Loading
+   * Library (3 Display Modes + Filters + Sorting + Duplicate + Bulk Export)
    * ====================================================================== */
   async function loadWorkspaceData() {
     $('#field-date').value = new Date().toISOString().slice(0, 10);
+    setWorkflowStatus('draft');
     restoreLocalDraft();
     await Promise.all([
       loadLibraryAndSiteItems(),
+      refreshMediaLibrary(),
       refreshAnalyticsTab(),
-      refreshSecurityTab()
+      refreshSecurityTab(),
+      refreshCloudDrafts()
     ]);
   }
 
@@ -827,39 +916,60 @@
         window.HtetData ? window.HtetData.getPublications() : Promise.resolve([])
       ]);
       state.adminItems = adminRes;
-      state.siteItems = {
-        articles: siteArticles || [],
-        posts: sitePosts || [],
-        publications: sitePubs || []
-      };
+      state.siteItems = { articles: siteArticles || [], posts: sitePosts || [], publications: sitePubs || [] };
+      populateYearFilter();
       renderLibraryList();
+      renderCalendar();
     } catch (err) {
       toast(err.message || 'Could not load items', 'error');
     }
   }
 
+  function getMergedKindList(kind) {
+    const d1Map = new Map((state.adminItems[kind] || []).map(i => [i.id, { ...i, _cloud: true }]));
+    const combinedMap = new Map(d1Map);
+    (state.siteItems[kind] || []).forEach(i => { if (i?.id && !combinedMap.has(i.id)) combinedMap.set(i.id, i); });
+    return Array.from(combinedMap.values());
+  }
+
+  function populateYearFilter() {
+    const sel = $('#library-filter-year');
+    if (!sel) return;
+    const years = new Set();
+    ['articles', 'posts', 'publications'].forEach(k => getMergedKindList(k).forEach(i => {
+      const y = String(i.date || '').slice(0, 4);
+      if (/^\d{4}$/.test(y)) years.add(y);
+    }));
+    const cur = sel.value;
+    sel.innerHTML = '<option value="all">All Years</option>' + Array.from(years).sort().reverse().map(y => `<option value="${y}">${y}</option>`).join('');
+    if (years.has(cur)) sel.value = cur;
+  }
+
+  function itemStatusOf(item) {
+    return item.status || (item.published === false ? 'draft' : 'published');
+  }
+
   function renderLibraryList() {
     const kind = $('#library-filter-kind').value;
+    const stFilter = $('#library-filter-status')?.value || 'all';
+    const yrFilter = $('#library-filter-year')?.value || 'all';
+    const syncFilter = $('#library-filter-sync')?.value || 'all';
+    const sortBy = $('#library-sort-by')?.value || 'newest';
     const query = ($('#library-search-input').value || '').trim().toLowerCase();
     const container = $('#library-list-container');
     container.innerHTML = '';
 
     if (kind === 'deleted') {
+      container.className = 'divide-y divide-hairline';
       const deleted = state.adminItems.deleted || [];
-      if (!deleted.length) {
-        container.innerHTML = '<div class="py-10 text-center text-xs text-muted">ဖျက်ထားသော စာမူများ မရှိပါ။</div>';
-        return;
-      }
+      if (!deleted.length) return (container.innerHTML = '<div class="py-10 text-center text-xs text-muted">ဖျက်ထားသော စာမူများ မရှိပါ။</div>');
       deleted.forEach(d => {
         const row = document.createElement('div');
         row.className = 'py-3.5 flex items-center justify-between gap-3';
         row.innerHTML = `
-          <div>
-            <span class="px-2 py-0.5 rounded bg-cream border border-hairline text-[10px] font-mono uppercase">${escapeHtml(d.kind)}</span>
-            <strong class="text-xs sm:text-sm ml-2 font-mono">${escapeHtml(d.id)}</strong>
-          </div>
-          <button type="button" class="px-3 py-1.5 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 text-xs font-semibold cursor-pointer">Restore</button>
-        `;
+          <div><span class="px-2 py-0.5 rounded bg-cream border border-hairline text-[10px] font-mono uppercase">${escapeHtml(d.kind)}</span>
+          <strong class="text-xs sm:text-sm ml-2 font-mono">${escapeHtml(d.id)}</strong></div>
+          <button type="button" class="px-3 py-1.5 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 text-xs font-semibold cursor-pointer">Restore</button>`;
         row.querySelector('button').addEventListener('click', async () => {
           await apiFetch(`/api/admin/restore/${encodeURIComponent(d.kind)}/${encodeURIComponent(d.id)}`, { method: 'POST', body: '{}' });
           toast('Restored ✓', 'ok');
@@ -870,79 +980,169 @@
       return;
     }
 
-    const d1Map = new Map((state.adminItems[kind] || []).map(i => [i.id, { ...i, _cloud: true }]));
-    const combinedMap = new Map(d1Map);
-    (state.siteItems[kind] || []).forEach(i => {
-      if (i && i.id && !combinedMap.has(i.id)) combinedMap.set(i.id, i);
+    let items = getMergedKindList(kind).filter(i => {
+      const st = itemStatusOf(i);
+      if (stFilter !== 'all' && st !== stFilter) return false;
+      if (yrFilter !== 'all' && !String(i.date || '').startsWith(yrFilter)) return false;
+      if (syncFilter === 'cloud' && !i._cloud) return false;
+      if (syncFilter === 'static' && i._cloud) return false;
+      if (query) {
+        const hay = `${i.title_mm || ''} ${i.title_en || ''} ${i.id || ''} ${(i.tags || []).join(' ')}`.toLowerCase();
+        if (!hay.includes(query)) return false;
+      }
+      return true;
     });
 
-    const items = Array.from(combinedMap.values())
-      .filter(i => {
-        if (!query) return true;
-        return `${i.title_mm || ''} ${i.title_en || ''} ${i.id || ''}`.toLowerCase().includes(query);
-      })
-      .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+    items.sort((a, b) => {
+      if (sortBy === 'oldest') return String(a.date || '').localeCompare(String(b.date || ''));
+      if (sortBy === 'title') return String(a.title_mm || a.title_en || '').localeCompare(String(b.title_mm || b.title_en || ''));
+      if (sortBy === 'views') return (state.viewCounts[b.id] || 0) - (state.viewCounts[a.id] || 0);
+      return String(b.date || '').localeCompare(String(a.date || ''));
+    });
 
-    if (!items.length) {
-      container.innerHTML = '<div class="py-10 text-center text-xs text-muted">စာမူများ မတွေ့ရှိပါ။</div>';
-      return;
-    }
+    if (!items.length) return (container.innerHTML = '<div class="py-10 text-center text-xs text-muted">စာမူများ မတွေ့ရှိပါ။</div>');
 
-    items.slice(0, 80).forEach(item => {
-      const row = document.createElement('div');
-      row.className = 'py-3.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3';
+    const statusBadge = {
+      draft: 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
+      in_review: 'bg-purple-500/15 text-purple-700 dark:text-purple-300',
+      scheduled: 'bg-sky-500/15 text-sky-700 dark:text-sky-300',
+      published: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
+      archived: 'bg-stone-500/15 text-stone-600 dark:text-stone-300'
+    };
+
+    const isCard = state.libraryView === 'card';
+    const isCompact = state.libraryView === 'compact';
+    container.className = isCard ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 pt-2' : 'divide-y divide-hairline';
+
+    items.slice(0, 100).forEach(item => {
       const title = item.title_mm || item.title_en || item.id;
-      const badge = item._cloud
-        ? '<span class="px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 text-[10px] font-semibold">Cloud D1</span>'
-        : '<span class="px-2 py-0.5 rounded-md bg-cream text-muted border border-hairline text-[10px]">Static</span>';
-      const draftBadge = item.published === false
-        ? '<span class="px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-700 text-[10px] font-semibold">Draft</span>'
-        : '';
+      const st = itemStatusOf(item);
+      const syncTag = item._cloud
+        ? '<span class="px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-[10px] font-semibold">Cloud D1</span>'
+        : '<span class="px-2 py-0.5 rounded bg-cream text-muted border border-hairline text-[10px]">Static</span>';
+      const stTag = `<span class="px-2 py-0.5 rounded text-[10px] font-semibold ${statusBadge[st] || statusBadge.draft}">${escapeHtml(st)}</span>`;
+      const views = state.viewCounts[item.id] ? `<span class="text-[10px] text-muted">${state.viewCounts[item.id]} views</span>` : '';
 
-      row.innerHTML = `
-        <div class="min-w-0 flex-1 space-y-1">
-          <div class="flex flex-wrap items-center gap-2">
-            ${badge} ${draftBadge}
-            <span class="text-[11px] text-muted font-mono">${escapeHtml(item.date || '')}</span>
+      const row = document.createElement('div');
+      if (isCard) {
+        const cover = item.image || item.cover_image || '';
+        row.className = 'rounded-2xl border border-hairline bg-cream/60 overflow-hidden flex flex-col justify-between';
+        row.innerHTML = `
+          <div>
+            ${cover ? `<img src="${escapeHtml(cover)}" alt="" class="w-full h-32 object-cover">` : ''}
+            <div class="p-4 space-y-1.5">
+              <div class="flex flex-wrap items-center gap-1.5">${syncTag} ${stTag} <span class="text-[10px] text-muted font-mono">${escapeHtml(item.date || '')}</span></div>
+              <div class="font-serif-editorial font-bold text-sm text-charcoal line-clamp-2">${escapeHtml(title)}</div>
+              <div class="text-[10px] font-mono text-muted truncate">${escapeHtml(item.id)}</div>
+            </div>
           </div>
-          <div class="font-serif-editorial font-bold text-sm sm:text-base text-charcoal truncate">${escapeHtml(title)}</div>
-          <div class="text-[11px] font-mono text-faint truncate">${escapeHtml(item.id)}</div>
-        </div>
-        <div class="flex items-center gap-2 shrink-0">
-          ${kind === 'articles' ? `<a href="article.html?id=${encodeURIComponent(item.id)}" target="_blank" class="px-2.5 py-1.5 rounded-xl border border-hairline bg-cream text-xs hover:bg-taupe-light/40" title="Open"><i class="ri-external-link-line"></i></a>` : ''}
-          <button type="button" class="edit-btn px-3 py-1.5 rounded-xl bg-cream border border-hairline hover:border-vermilion/40 text-xs font-semibold cursor-pointer">Edit</button>
-          <button type="button" class="del-btn px-3 py-1.5 rounded-xl bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-500/25 text-xs font-semibold cursor-pointer">Delete</button>
-        </div>
-      `;
+          <div class="px-4 py-2.5 border-t border-hairline flex flex-wrap gap-1.5 bg-card/70">
+            <button type="button" class="edit-btn px-2.5 py-1 rounded-lg bg-cream border border-hairline text-xs font-semibold cursor-pointer">Edit</button>
+            <button type="button" class="dup-btn px-2.5 py-1 rounded-lg bg-cream border border-hairline text-xs cursor-pointer" title="Duplicate as template">Clone</button>
+            ${item._cloud ? '<button type="button" class="rev-btn px-2.5 py-1 rounded-lg bg-cream border border-hairline text-xs cursor-pointer">History</button>' : ''}
+            <button type="button" class="del-btn px-2.5 py-1 rounded-lg bg-rose-500/10 text-rose-700 text-xs font-semibold cursor-pointer ml-auto">Delete</button>
+          </div>`;
+      } else {
+        row.className = `${isCompact ? 'py-2' : 'py-3.5'} flex flex-wrap sm:flex-nowrap items-center justify-between gap-3`;
+        row.innerHTML = `
+          <div class="min-w-0 flex-1 ${isCompact ? 'flex flex-wrap items-center gap-2' : 'space-y-1'}">
+            <div class="flex flex-wrap items-center gap-1.5">${syncTag} ${stTag} <span class="text-[11px] text-muted font-mono">${escapeHtml(item.date || '')}</span> ${views}</div>
+            <div class="font-serif-editorial font-bold ${isCompact ? 'text-xs sm:text-sm' : 'text-sm sm:text-base'} text-charcoal truncate">${escapeHtml(title)}</div>
+            ${isCompact ? '' : `<div class="text-[11px] font-mono text-muted truncate">${escapeHtml(item.id)}</div>`}
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            ${kind === 'articles' ? `<a href="article.html?id=${encodeURIComponent(item.id)}" target="_blank" aria-label="Open article" class="px-2 py-1.5 rounded-xl border border-hairline bg-cream text-xs"><i class="ri-external-link-line" aria-hidden="true"></i></a>` : ''}
+            <button type="button" class="edit-btn px-2.5 py-1.5 rounded-xl bg-cream border border-hairline hover:border-vermilion/40 text-xs font-semibold cursor-pointer">Edit</button>
+            <button type="button" class="dup-btn px-2.5 py-1.5 rounded-xl bg-cream border border-hairline text-xs cursor-pointer" title="Duplicate as template">Clone</button>
+            ${item._cloud ? '<button type="button" class="rev-btn px-2.5 py-1.5 rounded-xl bg-cream border border-hairline text-xs cursor-pointer">History</button>' : ''}
+            <button type="button" class="del-btn px-2.5 py-1.5 rounded-xl bg-rose-500/10 text-rose-700 border border-rose-500/25 text-xs font-semibold cursor-pointer">Delete</button>
+          </div>`;
+      }
 
-      row.querySelector('.edit-btn').addEventListener('click', () => loadItemIntoComposer(kind, item));
+      row.querySelector('.edit-btn').addEventListener('click', () => loadItemIntoComposer(kind, item, false));
+      row.querySelector('.dup-btn').addEventListener('click', () => loadItemIntoComposer(kind, item, true));
+      row.querySelector('.rev-btn')?.addEventListener('click', () => openVersionHistoryModal(kind, item.id));
       row.querySelector('.del-btn').addEventListener('click', async () => {
         if (!window.confirm(`"${title}" ကို ဖျက်သိမ်းရန် သေချာပါသလား?`)) return;
         await apiFetch(`/api/admin/${kind}/${encodeURIComponent(item.id)}`, { method: 'DELETE' });
-        toast('ဖျက်သိမ်းပြီးပါပြီ ✓', 'ok');
+        toast('ဖျက်သိမ်းပြီးပါပြီ (Trash မှ ပြန်ယူနိုင်သည်) ✓', 'ok');
         await loadLibraryAndSiteItems();
       });
-
       container.appendChild(row);
     });
   }
 
+  /* ========================================================================
+   * Content Calendar
+   * ====================================================================== */
+  function renderCalendar() {
+    const gridEl = $('#calendar-grid-container');
+    if (!gridEl) return;
+    const d = new Date(state.calDate.getFullYear(), state.calDate.getMonth(), 1);
+    const y = d.getFullYear(), m = d.getMonth();
+    $('#cal-month-label').textContent = d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+
+    const itemsByDay = {};
+    ['articles', 'posts', 'publications'].forEach(k => {
+      getMergedKindList(k).forEach(it => {
+        const ds = String(it.scheduled_at || it.date || '').slice(0, 10);
+        if (ds.startsWith(`${y}-${String(m + 1).padStart(2, '0')}`)) {
+          itemsByDay[ds] = itemsByDay[ds] || [];
+          itemsByDay[ds].push({ kind: k, item: it });
+        }
+      });
+    });
+
+    const firstDay = d.getDay();
+    const daysInMonth = new Date(y, m + 1, 0).getDate();
+    let html = '<div class="grid grid-cols-7 gap-1.5 min-w-[640px] text-xs">';
+    ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].forEach(wd => {
+      html += `<div class="text-center font-bold text-muted py-1">${wd}</div>`;
+    });
+    for (let i = 0; i < firstDay; i++) html += '<div class="min-h-[84px] rounded-xl bg-cream/30"></div>';
+    for (let day = 1; day <= daysInMonth; day++) {
+      const ds = `${y}-${String(m + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      const entries = itemsByDay[ds] || [];
+      html += `<div class="min-h-[84px] rounded-xl border border-hairline bg-cream/70 p-1.5 space-y-1">
+        <div class="text-[11px] font-mono font-bold text-muted">${day}</div>
+        ${entries.slice(0, 3).map(e => `<button type="button" data-cal-kind="${e.kind}" data-cal-id="${escapeHtml(e.item.id)}" class="block w-full text-left truncate px-1.5 py-0.5 rounded bg-card border border-hairline hover:border-vermilion text-[10px] font-semibold cursor-pointer">${escapeHtml(e.item.title_mm || e.item.title_en || e.item.id)}</button>`).join('')}
+      </div>`;
+    }
+    html += '</div>';
+    gridEl.innerHTML = html;
+    gridEl.querySelectorAll('[data-cal-id]').forEach(b => b.addEventListener('click', () => {
+      const k = b.getAttribute('data-cal-kind'), id = b.getAttribute('data-cal-id');
+      const found = getMergedKindList(k).find(x => x.id === id);
+      if (found) loadItemIntoComposer(k, found, false);
+    }));
+  }
+
+  /* ========================================================================
+   * Analytics, Security Self-Audit & Backup/Restore
+   * ====================================================================== */
   async function refreshAnalyticsTab() {
     try {
       const data = await apiFetch('/api/admin/analytics');
+      state.viewCounts = {};
+      (data.top || []).forEach(r => { if (r.item_id) state.viewCounts[r.item_id] = r.views; });
       $('#ana-total-views').textContent = String(data.totalViews || 0);
       const totalCloud = (state.adminItems.articles?.length || 0) + (state.adminItems.posts?.length || 0) + (state.adminItems.publications?.length || 0);
       $('#ana-cloud-items').textContent = String(totalCloud);
+      const eng = data.engagement || {};
+      if ($('#ana-engagement')) $('#ana-engagement').textContent = `${eng.avgEngagedSec || 0}s · ${eng.avgScrollPct || 0}%`;
 
-      const topEl = $('#ana-top-list');
-      topEl.innerHTML = (data.top || []).length
+      $('#ana-top-list').innerHTML = (data.top || []).length
         ? data.top.map(r => `<div class="flex justify-between py-1.5 border-b border-hairline/60"><span class="font-mono truncate pr-3">${escapeHtml(r.path)}${r.item_id ? ` · ${escapeHtml(r.item_id)}` : ''}</span><strong>${r.views}</strong></div>`).join('')
         : '<p class="text-muted">မှတ်တမ်းမရှိသေးပါ။</p>';
-
-      const dailyEl = $('#ana-daily-list');
-      dailyEl.innerHTML = (data.daily || []).length
+      $('#ana-daily-list').innerHTML = (data.daily || []).length
         ? data.daily.map(r => `<div class="flex justify-between py-1.5 border-b border-hairline/60"><span class="font-mono">${escapeHtml(r.day)}</span><strong>${r.views} views</strong></div>`).join('')
         : '<p class="text-muted">နေ့စဉ်မှတ်တမ်း မရှိသေးပါ။</p>';
+      $('#ana-sources-list').innerHTML = (data.sources || []).length
+        ? data.sources.map(r => `<div class="flex justify-between py-1.5 border-b border-hairline/60"><span>${escapeHtml(r.source)}</span><strong>${r.views}</strong></div>`).join('')
+        : '<p class="text-muted">Traffic source မှတ်တမ်း မရှိသေးပါ။</p>';
+      $('#ana-keywords-list').innerHTML = (data.keywords || []).length
+        ? data.keywords.map(r => `<div class="flex justify-between py-1.5 border-b border-hairline/60"><span>#${escapeHtml(r.keyword)}</span><strong>${r.views}</strong></div>`).join('')
+        : '<p class="text-muted">Search keyword မှတ်တမ်း မရှိသေးပါ။</p>';
     } catch {}
   }
 
@@ -952,26 +1152,15 @@
         apiFetch('/api/admin/passkeys'),
         apiFetch('/api/admin/security/audit')
       ]);
-
       const passkeys = pkRes.passkeys || [];
       $('#ana-passkey-count').textContent = String(passkeys.length);
-
       const pkList = $('#passkeys-list');
       pkList.innerHTML = passkeys.length ? '' : '<p class="text-xs text-muted py-2">Passkey မထည့်သွင်းရသေးပါ။</p>';
       passkeys.forEach(pk => {
         const div = document.createElement('div');
         div.className = 'flex items-center justify-between gap-3 p-3 rounded-2xl border border-hairline bg-cream';
         const used = pk.last_used_at ? new Date(pk.last_used_at).toLocaleString() : 'Never used yet';
-        div.innerHTML = `
-          <div class="min-w-0">
-            <div class="font-semibold text-xs sm:text-sm flex items-center gap-1.5">
-              <i class="ri-key-fill text-emerald-600"></i>
-              <span class="truncate">${escapeHtml(pk.label)}</span>
-            </div>
-            <div class="text-[11px] text-muted">Created ${new Date(pk.created_at).toLocaleDateString()} • Last used: ${escapeHtml(used)}</div>
-          </div>
-          <button type="button" class="px-2.5 py-1.5 rounded-xl bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-500/25 text-xs font-semibold cursor-pointer">Remove</button>
-        `;
+        div.innerHTML = `<div class="min-w-0"><div class="font-semibold text-xs sm:text-sm flex items-center gap-1.5"><i class="ri-key-fill text-emerald-600" aria-hidden="true"></i><span class="truncate">${escapeHtml(pk.label)}</span></div><div class="text-[11px] text-muted">Created ${new Date(pk.created_at).toLocaleDateString()} • Last used: ${escapeHtml(used)}</div></div><button type="button" class="px-2.5 py-1.5 rounded-xl bg-rose-500/10 text-rose-700 border border-rose-500/25 text-xs font-semibold cursor-pointer">Remove</button>`;
         div.querySelector('button').addEventListener('click', async () => {
           await apiFetch(`/api/admin/passkeys/${encodeURIComponent(pk.id)}`, { method: 'DELETE' });
           toast('Passkey removed', 'ok');
@@ -979,18 +1168,28 @@
         });
         pkList.appendChild(div);
       });
-
-      const tbody = $('#audit-log-tbody');
-      tbody.innerHTML = (auditRes.logs || []).map(l => `
-        <tr>
-          <td class="py-2 pr-3 font-mono whitespace-nowrap text-muted">${new Date(l.created_at).toLocaleString()}</td>
-          <td class="py-2 pr-3 font-semibold">${escapeHtml(l.event)}</td>
-          <td class="py-2 pr-3 text-muted">${escapeHtml(l.details || '')}</td>
-          <td class="py-2 font-mono text-faint">${escapeHtml(l.ip_hash || '')}</td>
-        </tr>
-      `).join('');
+      $('#audit-log-tbody').innerHTML = (auditRes.logs || []).map(l => `<tr><td class="py-2 pr-3 font-mono whitespace-nowrap text-muted">${new Date(l.created_at).toLocaleString()}</td><td class="py-2 pr-3 font-semibold">${escapeHtml(l.event)}</td><td class="py-2 pr-3 text-muted">${escapeHtml(l.details || '')}</td><td class="py-2 font-mono text-muted">${escapeHtml(l.ip_hash || '')}</td></tr>`).join('');
     } catch (err) {
       console.error('Security refresh error:', err);
+    }
+  }
+
+  async function runSelfAudit() {
+    const box = $('#self-audit-results');
+    if (!box) return;
+    box.innerHTML = '<p class="text-muted">Running live P0 domain, database &amp; sanitizer checks...</p>';
+    try {
+      const res = await apiFetch('/api/admin/security/self-audit');
+      box.innerHTML = (res.checks || []).map(c => `
+        <div class="flex items-start justify-between gap-2 p-2.5 rounded-xl bg-cream border border-hairline">
+          <div>
+            <div class="font-semibold">${c.ok ? (c.warn ? '⚠️' : '✅') : '❌'} ${escapeHtml(c.name)}</div>
+            <div class="text-[11px] text-muted">${escapeHtml(c.detail)}</div>
+          </div>
+          <span class="text-[10px] font-mono font-bold uppercase ${c.ok ? (c.warn ? 'text-amber-600' : 'text-emerald-600') : 'text-rose-600'}">${c.ok ? (c.warn ? 'Action Suggested' : 'Pass') : 'Fail'}</span>
+        </div>`).join('');
+    } catch (err) {
+      box.innerHTML = `<p class="text-rose-600">${escapeHtml(err.message)}</p>`;
     }
   }
 
@@ -999,133 +1198,334 @@
     $$('.studio-tab-btn').forEach(btn => {
       const active = btn.getAttribute('data-studio-tab') === tabName;
       btn.className = active
-        ? 'studio-tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-2 bg-vermilion text-white cursor-pointer'
-        : 'studio-tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-2 text-muted hover:text-charcoal hover:bg-cream cursor-pointer';
+        ? 'studio-tab-btn px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 bg-vermilion text-white cursor-pointer'
+        : 'studio-tab-btn px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 text-muted hover:text-charcoal hover:bg-cream cursor-pointer';
     });
     $$('.studio-tab-panel').forEach(p => p.classList.add('hidden'));
     $(`#tab-${tabName}`)?.classList.remove('hidden');
-
     if (tabName === 'manage') renderLibraryList();
+    if (tabName === 'media') refreshMediaLibrary();
+    if (tabName === 'calendar') renderCalendar();
     if (tabName === 'analytics') refreshAnalyticsTab();
-    if (tabName === 'security') refreshSecurityTab();
-  }
-
-  function escapeHtml(s) {
-    return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    if (tabName === 'security') { refreshSecurityTab(); runSelfAudit(); }
   }
 
   /* ========================================================================
    * Event Wiring & Bootstrap
    * ====================================================================== */
   function init() {
+    initDialogFallbacks();
+    bindToolbarAndSticky();
+
     $('#studio-login-form')?.addEventListener('submit', handlePasswordSignIn);
     $('#btn-passkey-signin')?.addEventListener('click', handlePasskeySignIn);
     $('#studio-logout-btn')?.addEventListener('click', handleLogout);
-
     $('#toggle-pw-vis')?.addEventListener('click', () => {
-      const inp = $('#login-password');
-      inp.type = inp.type === 'password' ? 'text' : 'password';
+      const inp = $('#login-password'); inp.type = inp.type === 'password' ? 'text' : 'password';
     });
-
     $('#studio-theme-cycle-btn')?.addEventListener('click', () => {
-      if (window.HtetTheme && typeof window.HtetTheme.cycleTheme === 'function') {
-        window.HtetTheme.cycleTheme();
-      } else {
-        const cur = document.documentElement.getAttribute('data-theme') || 'light';
-        const next = cur === 'dark' ? 'light' : 'dark';
+      if (window.HtetTheme?.cycleTheme) window.HtetTheme.cycleTheme();
+      else {
+        const next = (document.documentElement.getAttribute('data-theme') || 'light') === 'dark' ? 'light' : 'dark';
         document.documentElement.setAttribute('data-theme', next);
         document.documentElement.classList.toggle('dark', next === 'dark');
-        try { localStorage.setItem('htet-theme', next); } catch {}
       }
     });
 
-    $$('.studio-tab-btn').forEach(btn => {
-      btn.addEventListener('click', () => switchStudioTab(btn.getAttribute('data-studio-tab')));
-    });
+    $$('.studio-tab-btn').forEach(b => b.addEventListener('click', () => switchStudioTab(b.getAttribute('data-studio-tab'))));
+    $$('.editor-lang-btn').forEach(b => b.addEventListener('click', () => switchEditorLang(b.getAttribute('data-editor-lang'))));
 
-    $$('.kind-switch-btn').forEach(btn => {
-      btn.addEventListener('click', () => setKind(btn.getAttribute('data-kind')));
-    });
-
-    $$('.editor-lang-btn').forEach(btn => {
-      btn.addEventListener('click', () => switchEditorLang(btn.getAttribute('data-editor-lang')));
+    $('#compose-writing-mode')?.addEventListener('change', (e) => applyWritingMode(e.target.value));
+    $('#field-workflow-status')?.addEventListener('change', (e) => setWorkflowStatus(e.target.value));
+    $('#btn-focus-mode')?.addEventListener('click', () => toggleFocusMode());
+    document.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'f') { e.preventDefault(); toggleFocusMode(); }
     });
 
     $('#btn-publish-item')?.addEventListener('click', publishCurrentItem);
+    $('#btn-save-cloud-draft')?.addEventListener('click', () => syncDraftToCloud().catch(e => toast(e.message, 'error')));
+    $('#btn-refresh-drafts')?.addEventListener('click', refreshCloudDrafts);
     $('#btn-reset-composer')?.addEventListener('click', resetComposer);
     $('#btn-cancel-edit')?.addEventListener('click', resetComposer);
+    $('#btn-open-revisions')?.addEventListener('click', () => openVersionHistoryModal());
+    $('#btn-open-citation-modal')?.addEventListener('click', () => openDialog('studio-citation-dialog'));
 
     $('#btn-preview-item')?.addEventListener('click', () => {
       const p = collectPayload();
-      $('#preview-modal-title').textContent = state.editorLang === 'mm' ? p.title_mm : (p.title_en || p.title_mm);
-      $('#preview-body').innerHTML = state.editorLang === 'mm' ? p.content_mm : (p.content_en || p.content_mm);
-      if (p.image) {
-        $('#preview-cover').src = p.image;
-        $('#preview-cover').classList.remove('hidden');
-      } else {
-        $('#preview-cover').classList.add('hidden');
-      }
-      $('#studio-preview-modal').classList.remove('hidden');
-    });
-    $('#btn-close-preview')?.addEventListener('click', () => $('#studio-preview-modal').classList.add('hidden'));
+      const bodyHtml = state.editorLang === 'en' ? (p.content_en || p.content_mm) : p.content_mm;
+      $('#preview-modal-title').textContent = state.editorLang === 'en' ? (p.title_en || p.title_mm) : p.title_mm;
+      $('#preview-body').innerHTML = bodyHtml;
+      $('#preview-cover').classList.toggle('hidden', !p.image);
+      if (p.image) $('#preview-cover').src = p.image;
 
-    // File uploads
-    $('#cover-upload-input')?.addEventListener('change', async (e) => {
+      const outline = window.HtetStudioResearch ? window.HtetStudioResearch.extractOutline(bodyHtml) : [];
+      const tocEl = $('#preview-toc');
+      tocEl.classList.toggle('hidden', !outline.length);
+      if (outline.length) {
+        tocEl.innerHTML = '<strong>Table of Contents</strong>' + outline.map(o => `<div style="padding-left:${(o.level - 1) * 12}px">• ${escapeHtml(o.text)}</div>`).join('');
+      }
+      const refsEl = $('#preview-refs');
+      const refs = p.references || [];
+      refsEl.classList.toggle('hidden', !refs.length);
+      if (refs.length) refsEl.innerHTML = '<strong>Bibliography / References</strong><ol class="list-decimal pl-5">' + refs.map(r => `<li>${escapeHtml(r)}</li>`).join('') + '</ol>';
+      openDialog('studio-preview-dialog');
+    });
+
+    // Citations & DOI & BibTeX
+    $('#btn-fetch-doi')?.addEventListener('click', async () => {
+      const doi = $('#cite-doi-input').value.trim();
+      if (!doi) return;
+      try {
+        const res = await apiFetch(`/api/admin/doi?doi=${encodeURIComponent(doi)}`);
+        const c = res.citation;
+        $('#cite-author').value = (c.authors || []).map(a => a.given ? `${a.family}, ${a.given[0]}.` : a.family).join(', ');
+        $('#cite-year').value = c.year || '';
+        $('#cite-title').value = c.title || '';
+        $('#cite-venue').value = c.journal || c.publisher || '';
+        $('#cite-url').value = c.url || '';
+        toast('DOI metadata loaded ✓', 'ok');
+      } catch (err) { toast(err.message, 'error'); }
+    });
+
+    $('#btn-add-formatted-cite')?.addEventListener('click', () => {
+      const style = $('#cite-style').value;
+      const formatted = window.HtetStudioResearch.formatCitation({
+        author: $('#cite-author').value,
+        year: $('#cite-year').value,
+        title: $('#cite-title').value,
+        venue: $('#cite-venue').value,
+        url: $('#cite-url').value
+      }, style);
+      const cur = $('#field-references').value.split('\n').map(s => s.trim()).filter(Boolean);
+      cur.push(formatted);
+      $('#field-references').value = cur.join('\n');
+      insertHtmlAtCursor(` [${cur.length}] `);
+      $('#studio-citation-dialog').close();
+      toast(`Added [${cur.length}] (${style.toUpperCase()}) ✓`, 'ok');
+    });
+
+    $('#btn-parse-bibtex')?.addEventListener('click', () => {
+      const parsed = window.HtetStudioResearch.parseBibtex($('#cite-bibtex-input').value);
+      if (!parsed.length) return toast('No valid BibTeX entries found', 'error');
+      const style = $('#cite-style').value;
+      const lines = parsed.map(c => window.HtetStudioResearch.formatCitation(c, style === 'bibtex' ? 'apa' : style));
+      const existing = $('#field-references').value.split('\n').map(s => s.trim()).filter(Boolean);
+      $('#field-references').value = [...existing, ...lines].join('\n');
+      $('#cite-bibtex-input').value = '';
+      toast(`Imported ${lines.length} citation(s) ✓`, 'ok');
+    });
+
+    $('#btn-export-bibtex')?.addEventListener('click', () => {
+      const lines = $('#field-references').value.split('\n').map(s => s.trim()).filter(Boolean);
+      const bib = window.HtetStudioResearch.exportBibtexFromLines(lines);
+      window.HtetStudioExport.downloadBlob(new Blob([bib], { type: 'application/x-bibtex' }), 'references.bib');
+    });
+
+    $('#btn-generate-bib')?.addEventListener('click', () => {
+      const lines = $('#field-references').value.split('\n').map(s => s.trim()).filter(Boolean);
+      if (!lines.length) return openDialog('studio-citation-dialog');
+      insertHtmlAtCursor(`<section class="studio-footnotes"><h2>References &amp; Bibliography</h2><ol>${lines.map(l => `<li>${escapeHtml(l)}</li>`).join('')}</ol></section><p><br></p>`);
+    });
+
+    // Export Formats & Link Checker & Private Preview
+    $$('.export-btn').forEach(btn => btn.addEventListener('click', () => {
+      const fmt = btn.getAttribute('data-export-fmt');
+      const p = collectPayload();
+      const lang = state.editorLang === 'en' ? 'en' : 'mm';
+      try {
+        if (fmt === 'docx') window.HtetStudioExport.exportDocx(p, lang);
+        else if (fmt === 'epub') window.HtetStudioExport.exportEpub(p, lang);
+        else if (fmt === 'pdf') window.HtetStudioExport.exportPrintPdf(p, lang);
+        else if (fmt === 'md') {
+          const md = window.HtetStudioExport.htmlToMarkdown(p.title_mm, p.content_mm);
+          window.HtetStudioExport.downloadBlob(new Blob([md], { type: 'text/markdown' }), `${p.slug || p.id || 'draft'}.md`);
+        }
+      } catch (err) { toast(err.message, 'error'); }
+    }));
+
+    $('#btn-check-links')?.addEventListener('click', async () => {
+      const outEl = $('#link-check-results');
+      const p = collectPayload();
+      const urls = window.HtetStudioResearch.extractLinks(`${p.content_mm} ${p.content_en}`);
+      if (!urls.length) return toast('No links found in manuscript', 'info');
+      outEl.classList.remove('hidden');
+      outEl.innerHTML = `<span class="text-muted">Checking ${urls.length} link(s)...</span>`;
+      try {
+        const res = await apiFetch('/api/admin/check-links', { method: 'POST', body: JSON.stringify({ urls }) });
+        outEl.innerHTML = (res.results || []).map(r => `<div>${r.ok ? '✅' : '❌'} <span class="font-mono break-all">${escapeHtml(r.url)}</span> — <strong>${escapeHtml(r.note)}</strong></div>`).join('');
+      } catch (err) { outEl.innerHTML = `<span class="text-rose-600">${escapeHtml(err.message)}</span>`; }
+    });
+
+    $('#btn-create-preview-link')?.addEventListener('click', async () => {
+      if (!state.editingId) return toast('Save the draft to Cloud first before creating a preview link.', 'error');
+      try {
+        const res = await apiFetch('/api/admin/preview-link', { method: 'POST', body: JSON.stringify({ kind: state.kind, id: state.editingId }) });
+        const inp = $('#private-preview-url-out');
+        inp.value = res.previewUrl;
+        inp.classList.remove('hidden');
+        try { await navigator.clipboard.writeText(res.previewUrl); } catch {}
+        toast('7-day Private Preview URL copied to clipboard ✓', 'ok');
+      } catch (err) { toast(err.message, 'error'); }
+    });
+
+    // File Imports & R2 Uploads
+    $('#import-md-input')?.addEventListener('change', async (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
+      try {
+        const lower = file.name.toLowerCase();
+        if (lower.endsWith('.docx')) {
+          activeEditor().innerHTML = await window.HtetStudioExport.importDocx(file);
+        } else {
+          const text = await file.text();
+          if (lower.endsWith('.html')) activeEditor().innerHTML = text;
+          else {
+            const lines = text.replace(/\r\n/g, '\n').split('\n');
+            activeEditor().innerHTML = lines.map(l => {
+              const t = l.trim();
+              if (!t) return '<p><br></p>';
+              if (t.startsWith('### ')) return `<h3>${escapeHtml(t.slice(4))}</h3>`;
+              if (t.startsWith('## ')) return `<h2>${escapeHtml(t.slice(3))}</h2>`;
+              if (t.startsWith('# ')) return `<h1>${escapeHtml(t.slice(2))}</h1>`;
+              if (t.startsWith('> ')) return `<blockquote>${escapeHtml(t.slice(2))}</blockquote>`;
+              return `<p>${escapeHtml(t)}</p>`;
+            }).join('');
+          }
+        }
+        updateWordStats();
+        scheduleDraftSave();
+        toast(`Imported ${file.name} ✓`, 'ok');
+      } catch (err) { toast(err.message, 'error'); }
+      e.target.value = '';
+    });
+
+    $('#cover-upload-input')?.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0]; if (!file) return;
       try {
         const res = await uploadFileToR2(file, 'media');
         $('#field-cover-url').value = res.url;
         $('#cover-preview-img').src = res.url;
         $('#cover-preview-box').classList.remove('hidden');
-      } catch (err) {
-        toast(err.message, 'error');
-      }
+        refreshMediaLibrary();
+      } catch (err) { toast(err.message, 'error'); }
       e.target.value = '';
     });
 
     $('#inline-image-upload-input')?.addEventListener('change', async (e) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
+      const file = e.target.files?.[0]; if (!file) return;
       try {
         const res = await uploadFileToR2(file, 'media');
-        insertHtmlAtCursor(`<figure class="my-5 text-center"><img src="${escapeHtml(res.url)}" alt="${escapeHtml(file.name)}" class="rounded-2xl shadow-sm mx-auto max-w-full"></figure><p><br></p>`);
-      } catch (err) {
-        toast(err.message, 'error');
-      }
+        const cap = window.prompt('Figure caption (optional):', '') || '';
+        insertHtmlAtCursor(`<figure class="my-5 text-center"><img src="${escapeHtml(res.url)}" alt="${escapeHtml(cap || file.name)}" class="rounded-2xl shadow-sm mx-auto max-w-full">${cap ? `<figcaption class="text-xs text-muted mt-2">${escapeHtml(cap)}</figcaption>` : ''}</figure><p><br></p>`);
+        refreshMediaLibrary();
+      } catch (err) { toast(err.message, 'error'); }
       e.target.value = '';
     });
 
     $('#doc-upload-input')?.addEventListener('change', async (e) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
+      const file = e.target.files?.[0]; if (!file) return;
       try {
         const res = await uploadFileToR2(file, 'downloads');
         $('#field-pdf-url').value = res.url;
-      } catch (err) {
-        toast(err.message, 'error');
+        refreshMediaLibrary();
+      } catch (err) { toast(err.message, 'error'); }
+      e.target.value = '';
+    });
+
+    // Media Tab & Picker
+    $('#btn-pick-cover-media')?.addEventListener('click', () => { state.pickerTarget = 'cover'; openMediaPickerDialog(); });
+    $('#media-filter-type')?.addEventListener('change', renderMediaGrid);
+    $('#btn-refresh-media')?.addEventListener('click', refreshMediaLibrary);
+    $('#media-lib-upload-input')?.addEventListener('change', async (e) => {
+      for (const file of Array.from(e.target.files || [])) {
+        try { await uploadFileToR2(file, 'media'); } catch (err) { toast(err.message, 'error'); }
       }
       e.target.value = '';
+      refreshMediaLibrary();
+    });
+    $('#media-library-grid')?.addEventListener('click', async (e) => {
+      const cp = e.target.closest('[data-copy-url]');
+      if (cp) { navigator.clipboard?.writeText(cp.getAttribute('data-copy-url')); return toast('URL copied ✓', 'ok'); }
+      const ins = e.target.closest('[data-insert-media]');
+      if (ins) {
+        const u = ins.getAttribute('data-insert-media'), k = ins.getAttribute('data-kind');
+        switchStudioTab('compose');
+        if (k === 'image') insertHtmlAtCursor(`<figure class="my-4 text-center"><img src="${escapeHtml(u)}" alt="" class="rounded-2xl mx-auto"></figure><p><br></p>`);
+        else if (k === 'audio') insertHtmlAtCursor(`<audio controls src="${escapeHtml(u)}" class="w-full my-4"></audio><p><br></p>`);
+        else if (k === 'video') insertHtmlAtCursor(`<video controls src="${escapeHtml(u)}" class="w-full rounded-2xl my-4"></video><p><br></p>`);
+        else insertHtmlAtCursor(`<p><a href="${escapeHtml(u)}" target="_blank" rel="noopener">📄 Download Attachment</a></p>`);
+        return;
+      }
+      const del = e.target.closest('[data-del-media]');
+      if (del && window.confirm('Delete this media file permanently from R2?')) {
+        await apiFetch(`/api/admin/media/${encodeURIComponent(del.getAttribute('data-del-media'))}`, { method: 'DELETE' });
+        toast('Deleted from R2 ✓', 'ok');
+        refreshMediaLibrary();
+      }
+    });
+    $('#media-library-grid')?.addEventListener('change', async (e) => {
+      const inp = e.target.closest('.media-alt-input');
+      if (inp) {
+        await apiFetch('/api/admin/media/meta', { method: 'POST', body: JSON.stringify({ key: inp.getAttribute('data-alt-key'), alt_text: inp.value }) });
+        toast('Alt text updated ✓', 'ok');
+      }
+    });
+    $('#media-picker-grid')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-pick-url]');
+      if (!btn) return;
+      const u = btn.getAttribute('data-pick-url'), k = btn.getAttribute('data-pick-kind'), alt = btn.getAttribute('data-pick-alt');
+      if (state.pickerTarget === 'cover') {
+        $('#field-cover-url').value = u;
+        $('#cover-preview-img').src = u;
+        $('#cover-preview-box').classList.remove('hidden');
+      } else {
+        if (k === 'image') insertHtmlAtCursor(`<figure class="my-4 text-center"><img src="${escapeHtml(u)}" alt="${escapeHtml(alt)}" class="rounded-2xl mx-auto"></figure><p><br></p>`);
+        else if (k === 'audio') insertHtmlAtCursor(`<audio controls src="${escapeHtml(u)}" class="w-full my-4"></audio>`);
+        else if (k === 'video') insertHtmlAtCursor(`<video controls src="${escapeHtml(u)}" class="w-full rounded-2xl my-4"></video>`);
+        else insertHtmlAtCursor(`<p><a href="${escapeHtml(u)}" target="_blank" rel="noopener">${escapeHtml(alt)}</a></p>`);
+      }
+      $('#studio-media-picker-dialog').close();
     });
 
-    $('#import-md-input')?.addEventListener('change', async (e) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      const text = await file.text();
-      const html = file.name.toLowerCase().endsWith('.html') ? text : simpleMarkdownToHtml(text);
-      activeEditor().innerHTML = html;
-      updateWordStats();
-      scheduleDraftSave();
-      toast(`Imported ${file.name} ✓`, 'ok');
+    // Library Views & Filters & Calendar
+    $$('.lib-view-btn').forEach(btn => btn.addEventListener('click', () => {
+      state.libraryView = btn.getAttribute('data-lib-view');
+      $$('.lib-view-btn').forEach(b => {
+        const on = b === btn;
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        b.className = on ? 'lib-view-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-vermilion text-white cursor-pointer' : 'lib-view-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold text-muted cursor-pointer';
+      });
+      renderLibraryList();
+    }));
+    ['#library-filter-kind', '#library-filter-status', '#library-filter-year', '#library-filter-sync', '#library-sort-by'].forEach(sel => {
+      $(sel)?.addEventListener('change', renderLibraryList);
+    });
+    $('#library-search-input')?.addEventListener('input', renderLibraryList);
+    $('#btn-refresh-library')?.addEventListener('click', loadLibraryAndSiteItems);
+    $('#cal-prev-month')?.addEventListener('click', () => { state.calDate.setMonth(state.calDate.getMonth() - 1); renderCalendar(); });
+    $('#cal-next-month')?.addEventListener('click', () => { state.calDate.setMonth(state.calDate.getMonth() + 1); renderCalendar(); });
+
+    // Backup, Restore & P0 Self-Audit
+    const doBackup = async (saveToR2 = false) => {
+      const snap = await apiFetch(`/api/admin/backup${saveToR2 ? '?saveToR2=1' : ''}`);
+      window.HtetStudioExport.downloadBlob(new Blob([JSON.stringify(snap, null, 2)], { type: 'application/json' }), `htet-studio-backup-${new Date().toISOString().slice(0, 10)}.json`);
+      toast(saveToR2 ? 'Backup saved to R2 & downloaded ✓' : 'Full database backup downloaded ✓', 'ok');
+    };
+    $('#btn-bulk-export-json')?.addEventListener('click', () => doBackup(false).catch(e => toast(e.message, 'error')));
+    $('#btn-download-backup')?.addEventListener('click', () => doBackup(false).catch(e => toast(e.message, 'error')));
+    $('#btn-r2-backup')?.addEventListener('click', () => doBackup(true).catch(e => toast(e.message, 'error')));
+    $('#restore-backup-input')?.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0]; if (!file) return;
+      try {
+        const json = JSON.parse(await file.text());
+        const r = await apiFetch('/api/admin/backup/restore', { method: 'POST', body: JSON.stringify(json) });
+        toast(`Restored ${r.restored} items cleanly ✓`, 'ok');
+        await loadLibraryAndSiteItems();
+      } catch (err) { toast(err.message, 'error'); }
       e.target.value = '';
     });
 
-    // Library filters
-    $('#library-filter-kind')?.addEventListener('change', renderLibraryList);
-    $('#library-search-input')?.addEventListener('input', renderLibraryList);
-    $('#btn-refresh-library')?.addEventListener('click', loadLibraryAndSiteItems);
-
-    // Security tab actions
+    $('#btn-run-self-audit')?.addEventListener('click', runSelfAudit);
     $('#btn-register-passkey')?.addEventListener('click', handleRegisterPasskey);
     $('#btn-refresh-audit')?.addEventListener('click', refreshSecurityTab);
     $('#btn-revoke-sessions')?.addEventListener('click', async () => {
@@ -1133,33 +1533,21 @@
         await apiFetch('/api/admin/security/revoke-sessions', { method: 'POST', body: '{}' });
         toast('အခြား Session များအားလုံးကို ပိတ်သိမ်းပြီးပါပြီ ✓', 'ok');
         await refreshSecurityTab();
-      } catch (err) {
-        toast(err.message, 'error');
-      }
+      } catch (err) { toast(err.message, 'error'); }
     });
-
     $('#change-credentials-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       try {
         await apiFetch('/api/admin/security/credentials', {
           method: 'POST',
-          body: JSON.stringify({
-            currentPassword: $('#sec-current-pw').value,
-            newPassword: $('#sec-new-pw').value,
-            newPasscode: $('#sec-new-pin').value.trim()
-          })
+          body: JSON.stringify({ currentPassword: $('#sec-current-pw').value, newPassword: $('#sec-new-pw').value, newPasscode: $('#sec-new-pin').value.trim() })
         });
-        $('#sec-current-pw').value = '';
-        $('#sec-new-pw').value = '';
-        $('#sec-new-pin').value = '';
+        $('#sec-current-pw').value = ''; $('#sec-new-pw').value = ''; $('#sec-new-pin').value = '';
         toast('Master Password / PIN အသစ်သိမ်းဆည်းပြီးပါပြီ ✓', 'ok');
         await refreshSecurityTab();
-      } catch (err) {
-        toast(err.message, 'error');
-      }
+      } catch (err) { toast(err.message, 'error'); }
     });
 
-    bindToolbarEvents();
     checkSession();
   }
 

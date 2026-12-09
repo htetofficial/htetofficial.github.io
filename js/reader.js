@@ -277,7 +277,11 @@
       if (window.HtetData) {
         window.HtetData.getArticleById(articleId).then(freshArticle => {
           if (freshArticle) {
-            const hasChanged = !this.articleData || (this.articleData.id !== freshArticle.id) || (this.articleData.date !== freshArticle.date);
+            const hasChanged = !this.articleData
+              || (this.articleData.id !== freshArticle.id)
+              || (this.articleData.date !== freshArticle.date)
+              || (freshArticle.source === 'studio')
+              || (freshArticle.updated_at && freshArticle.updated_at !== this.articleData.updated_at);
             if (hasChanged) {
               this.articleData = freshArticle;
               this.renderArticle();
@@ -382,8 +386,9 @@
 
       // Full Version PDF Action Banner
       const pdfBanner = document.getElementById('article-pdf-banner');
+      const resolvedPdf = article.pdf_file || article.pdf_download || article.pdf_url;
       if (pdfBanner) {
-        if (article.pdf_file) {
+        if (resolvedPdf) {
           pdfBanner.classList.remove('hidden');
           const dlBtn = document.getElementById('article-pdf-banner-download-btn');
           const viewBtn = document.getElementById('article-pdf-banner-view-btn');
@@ -392,13 +397,13 @@
           const btnTextEl = document.getElementById('article-pdf-banner-btn-text');
           const badgeEl = document.getElementById('article-pdf-banner-badge');
 
-          const filename = article.pdf_file.split('/').pop();
+          const filename = resolvedPdf.split('/').pop();
           if (dlBtn) {
-            dlBtn.href = article.pdf_file;
+            dlBtn.href = resolvedPdf;
             dlBtn.setAttribute('download', filename);
           }
           if (viewBtn) {
-            viewBtn.href = article.pdf_file;
+            viewBtn.href = resolvedPdf;
           }
           if (badgeEl) {
             badgeEl.textContent = article.file_size ? article.file_size.split('/')[0].trim() : 'PDF';
@@ -453,6 +458,13 @@
       const contentContainer = document.getElementById('article-content-body');
       if (contentContainer) {
         let bodyHtml = (lang === 'mm') ? (article.content_mm || '') : (article.content_en || article.content_mm || '');
+        const methHtml = (lang === 'mm') ? (article.methodology_mm || article.methodology_en || '') : (article.methodology_en || article.methodology_mm || '');
+        if (methHtml) {
+          bodyHtml = `<div class="callout-card callout-editorial mb-6"><p><strong>${lang === 'mm' ? '🔬 သုတေသန နည်းစနစ် (Research Methodology)' : '🔬 Research Methodology'}</strong></p>${methHtml}</div>` + bodyHtml;
+        }
+        if (article._isPreview) {
+          bodyHtml = `<div class="callout-card callout-amber mb-6"><p><strong>🔒 Private Draft Preview</strong> — Unlisted reviewer link (noindex).</p></div>` + bodyHtml;
+        }
         
         // Auto-format plain-text content if no HTML markup tags are present
         if (bodyHtml && !/<[a-z][\s\S]*>/i.test(bodyHtml)) {
@@ -544,9 +556,9 @@
       const baseUrl = 'https://htetofficial.github.io/';
       const slug = article.id || article.slug || '';
       const cleanArticleUrl = `${baseUrl}article.html?id=${encodeURIComponent(slug)}`;
-      const pageUrl = cleanArticleUrl;
-      const title = ((lang === 'mm' ? (article.title_mm || article.title_en) : (article.title_en || article.title_mm)) || 'Htet Official') + ' | Htet Official';
-      const desc = ((lang === 'mm' ? (article.excerpt_mm || article.excerpt_en) : (article.excerpt_en || article.excerpt_mm)) || '').trim();
+      const pageUrl = article.canonical_url || cleanArticleUrl;
+      const title = article.seo_title || (((lang === 'mm' ? (article.title_mm || article.title_en) : (article.title_en || article.title_mm)) || 'Htet Official') + ' | Htet Official');
+      const desc = (article.seo_description || (lang === 'mm' ? (article.excerpt_mm || article.excerpt_en) : (article.excerpt_en || article.excerpt_mm)) || '').trim();
       const rawImg = article.image || article.cover_image || 'assets/images/phoenix-from-ashes-cover.jpg';
       const imageUrl = rawImg.startsWith('http') ? rawImg : (baseUrl + rawImg.replace(/^\//, ''));
 

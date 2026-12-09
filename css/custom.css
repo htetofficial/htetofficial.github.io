@@ -7479,3 +7479,149 @@ html[data-theme="amoled"] #article-up-next-toast {
 .callout-amber { background: rgba(245, 158, 11, 0.1); border-color: #f59e0b; }
 .callout-emerald { background: rgba(16, 185, 129, 0.09); border-color: #10b981; }
 .callout-editorial { background: rgba(184, 58, 45, 0.07); border-color: #B83A2D; }
+
+/* ==========================================================================
+   Htet Studio v4.0 — Writing-First Focus, Sticky Toolbar, Contrast & Dialogs
+   ========================================================================== */
+html:has(.studio-editor-surface) {
+  scroll-padding-top: 8.5rem;
+}
+
+.studio-sticky-shell {
+  overflow-anchor: none;
+  overflow-x: clip;
+}
+
+.studio-toolbar-sticky {
+  position: sticky;
+  top: 4rem;
+  z-index: 25;
+  container-type: scroll-state;
+  container-name: studio-toolbar;
+  border-radius: 1.5rem 1.5rem 0 0;
+  transition: box-shadow 0.2s ease, background-color 0.2s ease;
+}
+
+@container studio-toolbar scroll-state(stuck: top) {
+  .studio-toolbar-inner {
+    box-shadow: 0 10px 30px -10px rgba(28, 25, 23, 0.16);
+    border-bottom-color: rgba(184, 58, 45, 0.28);
+  }
+}
+
+.studio-toolbar-sticky.is-stuck .studio-toolbar-inner {
+  box-shadow: 0 10px 30px -10px rgba(28, 25, 23, 0.16);
+  border-bottom-color: rgba(184, 58, 45, 0.28);
+}
+
+/* Accessible Placeholder Contrast (WCAG AA compliant in light & dark) */
+.studio-field::placeholder,
+.studio-prose:empty::before {
+  color: #57534e;
+  opacity: 0.92;
+}
+html.dark .studio-field::placeholder,
+html[data-theme="dark"] .studio-field::placeholder,
+html[data-theme="amoled"] .studio-field::placeholder,
+html.dark .studio-prose:empty::before,
+html[data-theme="dark"] .studio-prose:empty::before,
+html[data-theme="amoled"] .studio-prose:empty::before {
+  color: #d6d3d1;
+  opacity: 0.85;
+}
+
+/* Focus indicators & Coarse touch target accessibility */
+.studio-focusable:focus-visible,
+.studio-toolbar-btn:focus-visible,
+.studio-tab-btn:focus-visible {
+  outline: 3px solid #B83A2D;
+  outline-offset: 2px;
+}
+
+:root { --studio-target: 32px; }
+@media (pointer: coarse) {
+  :root { --studio-target: 44px; }
+}
+.studio-toolbar-btn {
+  min-inline-size: var(--studio-target);
+  min-block-size: var(--studio-target);
+}
+.studio-toolbar-inner {
+  flex-wrap: wrap;
+}
+.studio-toolbar-sep {
+  display: inline-block;
+  width: 1px;
+  height: 1.35rem;
+  border-left: 1px solid rgba(120, 113, 108, 0.35);
+  margin: 0 0.2rem;
+}
+
+/* Native Modal <dialog> Containment */
+dialog.studio-dialog {
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--border-hairline, rgba(120, 113, 108, 0.25));
+  border-radius: 1.5rem;
+  background: var(--bg-card, #ffffff);
+  color: var(--text-charcoal, #1c1917);
+  max-width: min(56rem, calc(100vw - 1.5rem));
+  max-height: 90dvh;
+  box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.35);
+}
+dialog.studio-dialog:modal {
+  overscroll-behavior: contain;
+}
+dialog.studio-dialog::backdrop {
+  background: rgba(18, 16, 14, 0.62);
+  backdrop-filter: blur(4px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Writing Focus Mode (distraction-free) */
+body.studio-focus-mode #studio-site-header,
+body.studio-focus-mode #studio-mode-nav,
+body.studio-focus-mode #studio-secondary-row,
+body.studio-focus-mode #compose-sidebar {
+  display: none !important;
+}
+body.studio-focus-mode #studio-workspace {
+  max-width: 60rem;
+  padding-top: 1.5rem;
+}
+body.studio-focus-mode #compose-main-col {
+  grid-column: span 12 / span 12 !important;
+}
+body.studio-focus-mode .studio-toolbar-sticky {
+  top: 0;
+}
+
+/* Academic Figure/Table Counters & Footnotes */
+.studio-prose { counter-reset: fig-counter tbl-counter; }
+.studio-prose figure figcaption::before {
+  counter-increment: fig-counter;
+  content: "Figure " counter(fig-counter) " — ";
+  font-weight: 700;
+  color: #B83A2D;
+}
+.studio-prose table caption::before {
+  counter-increment: tbl-counter;
+  content: "Table " counter(tbl-counter) " — ";
+  font-weight: 700;
+  color: #B83A2D;
+}
+.studio-prose .footnote-ref a {
+  color: #B83A2D;
+  font-weight: 700;
+  text-decoration: none;
+  padding: 0 2px;
+}
+.studio-prose .studio-footnotes {
+  margin-top: 2rem;
+  padding-top: 1rem;
+  border-top: 1px solid rgba(120, 113, 108, 0.25);
+  font-size: 0.9rem;
+}
+.studio-diff-add { background: rgba(16, 185, 129, 0.16); padding: 1px 4px; border-radius: 3px; }
+.studio-diff-del { background: rgba(244, 63, 94, 0.16); text-decoration: line-through; padding: 1px 4px; border-radius: 3px; }

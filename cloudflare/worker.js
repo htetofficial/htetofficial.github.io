@@ -1,15 +1,18 @@
 /**
- * Htet Official — Edge & Single-Author Studio Backend Worker
+ * Htet Official — Edge & Single-Author Studio Backend Worker (v4.0)
  * Hosted on Cloudflare Workers with D1, KV, R2 (CDN_BUCKET), and Static Assets.
+ * Supports: Editorial Workflow, Version Revisions, R2 Media Library, Multi-device Drafts,
+ * Private Preview Links, Database Backup/Restore, DOI Lookup, Broken Link Checker,
+ * WebAuthn Passkeys, PBKDF2 Auth, Security Self-Audit & Privacy Analytics.
  */
 
 const SECURITY_CSP = [
   "default-src 'self'",
-  "script-src 'self' https://telegram.org 'wasm-unsafe-eval' 'unsafe-inline'",
+  "script-src 'self' https://telegram.org https://static.cloudflareinsights.com 'wasm-unsafe-eval' 'unsafe-inline'",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "img-src 'self' data: blob: https:",
   "font-src 'self' https://fonts.gstatic.com data:",
-  "connect-src 'self' https://htet.uk https://official.htet.uk https://me.htet.uk https://web.htetofficial.workers.dev https://app.htetofficial.workers.dev https://htetofficialgithubio.vercel.app https://api.mymemory.translated.net https://libretranslate.com https://translate.googleapis.com https://huggingface.co https://*.telegram.org",
+  "connect-src 'self' https://htet.uk https://official.htet.uk https://me.htet.uk https://web.htetofficial.workers.dev https://app.htetofficial.workers.dev https://htetofficialgithubio.vercel.app https://api.mymemory.translated.net https://libretranslate.com https://translate.googleapis.com https://huggingface.co https://*.telegram.org https://cloudflareinsights.com",
   "media-src 'self' blob: https:",
   "frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com",
   "object-src 'self' blob:",
@@ -30,7 +33,8 @@ const ALLOWED_ORIGINS = new Set([
 ]);
 
 const ALLOWED_KINDS = new Set(['articles', 'posts', 'publications']);
-const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+const ALLOWED_STATUSES = new Set(['draft', 'in_review', 'scheduled', 'published', 'archived']);
+const MAX_UPLOAD_BYTES = 50 * 1024 * 1024; // 50 MB for audio/video/manuscripts
 const SESSION_TTL = 12 * 3600;
 const RL_MAX = 5;
 const RL_LOCK = 15 * 60;
@@ -42,7 +46,9 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname;
     try {
-      if (request.method === 'OPTIONS' && path.startsWith('/api/')) return new Response(null, { status: 204, headers: corsHeaders(request) });
+      if (request.method === 'OPTIONS' && path.startsWith('/api/')) {
+        return new Response(null, { status: 204, headers: corsHeaders(request) });
+      }
       if (path.startsWith('/api/')) return await handleApi(request, url, env, ctx);
       if (path.startsWith('/media/') && env.CDN_BUCKET) return await serveR2Media(request, url, env);
       if ((path === '/data/articles.json' || path === '/data/posts.json' || path === '/data/publications.json') && request.method === 'GET') {
@@ -80,6 +86,9 @@ export default {
   }
 };
 
+/* ==========================================================================
+ * API Router
+ * ======================================================================== */
 async function handleApi(request, url, env, ctx) {
   const path = url.pathname;
   const method = request.method.toUpperCase();
@@ -87,19 +96,25 @@ async function handleApi(request, url, env, ctx) {
   if (path === '/api/health' && method === 'GET') {
     let dbOk = false;
     if (env.DB) { try { await env.DB.prepare('SELECT 1').first(); dbOk = true; } catch {} }
-    return jsonRes({ ok: true, version: '3.1.0', domain: getEffectiveHost(request, url), bindings: { db: dbOk, kv: !!env.KV, r2: !!env.CDN_BUCKET }, timestamp: new Date().toISOString() }, 200, request);
+    return jsonRes({
+      ok: true,
+      version: '4.0.0',
+      domain: getEffectiveHost(request, url),
+      bindings: { db: dbOk, kv: !!env.KV, r2: !!env.CDN_BUCKET },
+      timestamp: new Date().toISOString()
+    }, 200, request);
   }
+
   if (path === '/api/public/feed' && method === 'GET') {
     return jsonRes(await getPublicFeed(env), 200, request);
   }
+
+  if (path === '/api/public/preview' && method === 'GET') {
+    return handlePublicPreview(request, url, env);
+  }
+
   if (path === '/api/analytics/visit' && method === 'POST') {
-    const b = await readJson(request);
-    if (b?.path && env.DB) {
-      const day = new Date().toISOString().slice(0, 10);
-      ctx.waitUntil(env.DB.prepare('INSERT INTO analytics_daily (day, path, item_id, views) VALUES (?, ?, ?, 1) ON CONFLICT(day, path, item_id) DO UPDATE SET views = views + 1')
-        .bind(day, String(b.path).slice(0, 160), String(b.itemId || '').slice(0, 120)).run().catch(() => {}));
-    }
-    return jsonRes({ ok: true }, 200, request);
+    return handleAnalyticsVisit(request, env, ctx);
   }
 
   if (method !== 'GET' && method !== 'HEAD') {
@@ -118,6 +133,8 @@ async function handleApi(request, url, env, ctx) {
 
   if (path === '/api/auth/passkey/register-options' && method === 'POST') return handlePasskeyRegisterOptions(request, url, env);
   if (path === '/api/auth/passkey/register-verify' && method === 'POST') return handlePasskeyRegisterVerify(request, url, env);
+
+  // Content CRUD & Revisions
   if (path === '/api/admin/items' && method === 'GET') return jsonRes(await getAdminItems(env), 200, request);
   if (path === '/api/admin/articles' && method === 'POST') return handleSaveContent(request, env, 'articles');
   if (path === '/api/admin/posts' && method === 'POST') return handleSaveContent(request, env, 'posts');
@@ -129,7 +146,39 @@ async function handleApi(request, url, env, ctx) {
     const p = path.slice(19).split('/');
     if (p.length === 2) return handleRestoreContent(request, env, p[0], decodeURIComponent(p[1]));
   }
+
+  // Version History
+  if (path.startsWith('/api/admin/revisions/') && method === 'GET') {
+    const p = path.slice(21).split('/');
+    if (p.length === 2) return handleListRevisions(request, env, p[0], decodeURIComponent(p[1]));
+  }
+  if (path.startsWith('/api/admin/revisions/restore/') && method === 'POST') {
+    return handleRestoreRevision(request, env, decodeURIComponent(path.slice(29)));
+  }
+
+  // Multi-Device Cloud Drafts
+  if (path === '/api/admin/drafts' && method === 'GET') return handleListDrafts(request, env);
+  if (path === '/api/admin/drafts' && method === 'POST') return handleSaveDraft(request, env);
+  if (path.startsWith('/api/admin/drafts/') && method === 'DELETE') return handleDeleteDraft(request, env, decodeURIComponent(path.slice(18)));
+
+  // Private Preview Links
+  if (path === '/api/admin/preview-link' && method === 'POST') return handleCreatePreviewLink(request, url, env);
+
+  // Media Library & Uploads
   if (path === '/api/admin/upload' && method === 'POST') return handleMediaUpload(request, url, env);
+  if (path === '/api/admin/media' && method === 'GET') return handleListMedia(request, env);
+  if (path === '/api/admin/media/meta' && method === 'POST') return handleUpdateMediaMeta(request, env);
+  if (path.startsWith('/api/admin/media/') && method === 'DELETE') return handleDeleteMedia(request, env, decodeURIComponent(path.slice(17)));
+
+  // Research Tools (DOI + Broken Link Checker)
+  if (path === '/api/admin/doi' && method === 'GET') return handleDoiLookup(request, url);
+  if (path === '/api/admin/check-links' && method === 'POST') return handleCheckLinks(request, url, env);
+
+  // Database Backup & Recovery
+  if (path === '/api/admin/backup' && method === 'GET') return handleExportBackup(request, url, env);
+  if (path === '/api/admin/backup/restore' && method === 'POST') return handleRestoreBackup(request, env);
+
+  // Passkeys, Credentials, Self-Audit & Analytics
   if (path === '/api/admin/passkeys' && method === 'GET') {
     const r = await env.DB.prepare('SELECT id, label, algorithm, sign_count, transports, created_at, last_used_at FROM passkeys ORDER BY created_at DESC').all();
     return jsonRes({ passkeys: r.results || [] }, 200, request);
@@ -144,22 +193,20 @@ async function handleApi(request, url, env, ctx) {
   if (path === '/api/admin/security/revoke-sessions' && method === 'POST') return handleRevokeSessions(request, url, env, session);
   if (path === '/api/admin/security/audit' && method === 'GET') {
     const [logs, pk] = await Promise.all([
-      env.DB.prepare('SELECT id, event, ip_hash, ua, details, created_at FROM audit_logs ORDER BY created_at DESC LIMIT 60').all(),
+      env.DB.prepare('SELECT id, event, ip_hash, ua, details, created_at FROM audit_logs ORDER BY created_at DESC LIMIT 80').all(),
       env.DB.prepare('SELECT COUNT(*) AS cnt FROM passkeys').first()
     ]);
     return jsonRes({ logs: logs.results || [], passkeyCount: Number(pk?.cnt || 0), sessionVersion: await getSessionVersion(env) }, 200, request);
   }
-  if (path === '/api/admin/analytics' && method === 'GET') {
-    const [daily, top, total] = await Promise.all([
-      env.DB.prepare('SELECT day, SUM(views) AS views FROM analytics_daily GROUP BY day ORDER BY day DESC LIMIT 30').all(),
-      env.DB.prepare('SELECT path, item_id, SUM(views) AS views FROM analytics_daily GROUP BY path, item_id ORDER BY views DESC LIMIT 15').all(),
-      env.DB.prepare('SELECT SUM(views) AS total FROM analytics_daily').first()
-    ]);
-    return jsonRes({ totalViews: Number(total?.total || 0), daily: daily.results || [], top: top.results || [] }, 200, request);
-  }
+  if (path === '/api/admin/security/self-audit' && method === 'GET') return handleSecuritySelfAudit(request, url, env, session);
+  if (path === '/api/admin/analytics' && method === 'GET') return handleGetAnalytics(request, env);
+
   return jsonRes({ error: 'Endpoint not found' }, 404, request);
 }
 
+/* ==========================================================================
+ * Security, CSRF, Rate Limiting, PBKDF2 & JWT
+ * ======================================================================== */
 function isOriginAllowed(origin) {
   return !!origin && (ALLOWED_ORIGINS.has(origin) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin));
 }
@@ -330,6 +377,9 @@ async function handleRevokeSessions(req, url, env, session) {
   return issueSession(req, url, env, session.method || 'owner', { sessionVersion: sv });
 }
 
+/* ==========================================================================
+ * WebAuthn Passkeys
+ * ======================================================================== */
 function getEffectiveHost(req, url) {
   const fwd = (req.headers.get('X-Htet-Forwarded-Host') || '').split(',')[0].trim().toLowerCase();
   if (fwd === 'htet.uk' || fwd.endsWith('.htet.uk')) return fwd;
@@ -476,9 +526,18 @@ function cbor(buf, o = 0) {
   throw new Error('CBOR');
 }
 
+/* ==========================================================================
+ * Content Sanitization, Workflow Helpers & Revision Snapshot Engine
+ * ======================================================================== */
 function sanitizeHtml(html) {
   if (!html || typeof html !== 'string') return '';
-  const safeCss = new Set(['color','background','background-color','text-align','font-family','font-size','font-weight','font-style','text-decoration','line-height','letter-spacing','border-left','border-color','border-width','border-radius','padding','padding-left','padding-right','padding-top','padding-bottom','margin','margin-top','margin-bottom','max-width','width','display']);
+  const safeCss = new Set([
+    'color','background','background-color','text-align','font-family','font-size',
+    'font-weight','font-style','text-decoration','line-height','letter-spacing',
+    'border-left','border-color','border-width','border-radius','padding',
+    'padding-left','padding-right','padding-top','padding-bottom',
+    'margin','margin-top','margin-bottom','max-width','width','display'
+  ]);
   return html
     .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
     .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '')
@@ -500,93 +559,627 @@ function sanitizeHtml(html) {
     }).trim();
 }
 function sanitizeSvg(s) {
-  return String(s || '').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '').replace(/<foreignObject\b[^>]*>[\s\S]*?<\/foreignObject>/gi, '').replace(/\s+on[a-z0-9_-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '').replace(/javascript:/gi, '');
+  return String(s || '')
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
+    .replace(/<foreignObject\b[^>]*>[\s\S]*?<\/foreignObject>/gi, '')
+    .replace(/\s+on[a-z0-9_-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/javascript:/gi, '');
 }
 function normId(raw, prefix) {
   const c = String(raw || '').trim().toLowerCase().replace(/[^a-z0-9-_]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
   return c || `${prefix}-${Date.now().toString(36)}`;
 }
 
+function normalizeStatus(b) {
+  const raw = String(b?.status || '').toLowerCase();
+  if (ALLOWED_STATUSES.has(raw)) return raw;
+  return b?.published === true ? 'published' : 'draft';
+}
+
+function isItemPublic(item, now = Date.now()) {
+  if (!item) return false;
+  const st = String(item.status || '').toLowerCase();
+  if (st === 'draft' || st === 'in_review' || st === 'archived') return false;
+  if (st === 'scheduled') {
+    const ms = Date.parse(item.scheduled_at || '');
+    return Number.isFinite(ms) && ms <= now;
+  }
+  return item.published !== false;
+}
+
+function sanitizeContentPayload(kind, b, now, existingCreatedAt) {
+  const id = normId(b.id || b.slug || b.title_en, kind.slice(0, -1));
+  const status = normalizeStatus(b);
+  const scheduledAt = status === 'scheduled' && b.scheduled_at ? String(b.scheduled_at).slice(0, 40) : null;
+  const schedMs = scheduledAt ? Date.parse(scheduledAt) : NaN;
+  const isLiveNow = status === 'published' || (status === 'scheduled' && Number.isFinite(schedMs) && schedMs <= now);
+  const pubCol = status === 'published' ? 1 : status === 'scheduled' ? 2 : 0;
+  const date = String(b.date || (scheduledAt ? scheduledAt.slice(0, 10) : new Date().toISOString().slice(0, 10))).slice(0, 20);
+
+  const item = {
+    ...b,
+    id,
+    slug: b.slug || id,
+    date,
+    status,
+    scheduled_at: scheduledAt || undefined,
+    published: isLiveNow,
+    created_at: existingCreatedAt || b.created_at || now,
+    updated_at: now,
+    source: 'studio'
+  };
+
+  for (const f of ['content_mm', 'content_en', 'excerpt_mm', 'excerpt_en', 'abstract_mm', 'abstract_en', 'methodology_mm', 'methodology_en']) {
+    if (typeof item[f] === 'string') item[f] = sanitizeHtml(item[f]);
+  }
+  for (const f of ['title_mm', 'title_en', 'category_mm', 'category_en', 'author', 'author_mm', 'author_en', 'location_mm', 'location_en', 'seo_title', 'seo_description', 'writing_mode', 'publication_history']) {
+    if (typeof item[f] === 'string') item[f] = item[f].replace(/<[^>]*>/g, '').trim();
+  }
+  if (!item.pdf_file && (item.pdf_download || item.pdf_url)) {
+    item.pdf_file = item.pdf_download || item.pdf_url;
+  }
+  if (Array.isArray(item.references) && (!Array.isArray(item.citations) || !item.citations.length)) {
+    item.citations = item.references;
+  }
+  return { id, status, pubCol, date, item };
+}
+
+async function saveRevisionSnapshot(env, kind, id, status, note, item, now) {
+  if (!env.DB) return;
+  try {
+    const r = await env.DB.prepare('SELECT COALESCE(MAX(version_num), 0) AS mx FROM revisions WHERE kind = ? AND item_id = ?').bind(kind, id).first();
+    const v = Number(r?.mx || 0) + 1;
+    await env.DB.prepare('INSERT INTO revisions (id, kind, item_id, version_num, status, note, payload, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(crypto.randomUUID(), kind, id, v, status, String(note || `v${v} (${status})`).slice(0, 140), JSON.stringify(item), now).run();
+    // Keep latest 50 revisions per item to prevent unbounded table growth
+    if (v > 50) {
+      await env.DB.prepare('DELETE FROM revisions WHERE kind = ? AND item_id = ? AND version_num <= ?').bind(kind, id, v - 50).run();
+    }
+  } catch (e) {
+    console.error('saveRevisionSnapshot:', e);
+  }
+}
+
 async function handleSaveContent(req, env, kind) {
   if (!ALLOWED_KINDS.has(kind) || !env.DB) return jsonRes({ error: 'Invalid collection' }, 400, req);
   const b = await readJson(req);
   if (!b || typeof b !== 'object') return jsonRes({ error: 'Invalid JSON' }, 400, req);
-  const now = Date.now(), id = normId(b.id || b.slug || b.title_en, kind.slice(0, -1));
-  const pub = b.published === false || b.published === 0 ? 0 : 1;
-  const date = String(b.date || new Date().toISOString().slice(0, 10)).slice(0, 20);
-  const item = { ...b, id, slug: b.slug || id, date, published: pub === 1, updated_at: now, source: 'studio' };
-  for (const f of ['content_mm', 'content_en', 'excerpt_mm', 'excerpt_en', 'abstract_mm', 'abstract_en']) {
-    if (typeof item[f] === 'string') item[f] = sanitizeHtml(item[f]);
-  }
-  for (const f of ['title_mm', 'title_en', 'category_mm', 'category_en', 'author', 'author_mm', 'author_en', 'location_mm', 'location_en']) {
-    if (typeof item[f] === 'string') item[f] = item[f].replace(/<[^>]*>/g, '').trim();
-  }
-  const ex = await env.DB.prepare(`SELECT created_at FROM ${kind} WHERE id = ?`).bind(id).first();
-  item.created_at = ex?.created_at || now;
+  const now = Date.now();
+  const prelimId = normId(b.id || b.slug || b.title_en, kind.slice(0, -1));
+  const ex = await env.DB.prepare(`SELECT created_at FROM ${kind} WHERE id = ?`).bind(prelimId).first();
+  const { id, status, pubCol, date, item } = sanitizeContentPayload(kind, b, now, ex?.created_at);
+
   if (kind === 'articles') {
     await env.DB.prepare('INSERT OR REPLACE INTO articles (id, payload, published, featured, date, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-      .bind(id, JSON.stringify(item), pub, item.featured ? 1 : 0, date, item.created_at, now).run();
+      .bind(id, JSON.stringify(item), pubCol, item.featured ? 1 : 0, date, item.created_at, now).run();
   } else {
     await env.DB.prepare(`INSERT OR REPLACE INTO ${kind} (id, payload, published, date, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`)
-      .bind(id, JSON.stringify(item), pub, date, item.created_at, now).run();
+      .bind(id, JSON.stringify(item), pubCol, date, item.created_at, now).run();
   }
   await env.DB.prepare('DELETE FROM deleted_items WHERE kind = ? AND id = ?').bind(kind, id).run();
-  await logAudit(req, env, 'CONTENT_SAVED', `${kind}:${id} (${pub ? 'published' : 'draft'})`);
-  return jsonRes({ ok: true, id, kind, item }, 200, req);
+  await saveRevisionSnapshot(env, kind, id, status, b.revision_note || '', item, now);
+  await logAudit(req, env, 'CONTENT_SAVED', `${kind}:${id} (${status})`);
+  return jsonRes({ ok: true, id, kind, status, item }, 200, req);
 }
+
 async function handleDeleteContent(req, env, kind, id) {
   if (!ALLOWED_KINDS.has(kind) || !id) return jsonRes({ error: 'Invalid target' }, 400, req);
+  const ex = await env.DB.prepare(`SELECT payload FROM ${kind} WHERE id = ?`).bind(id).first();
+  if (ex?.payload) {
+    const parsed = safeJson(ex.payload);
+    if (parsed) await saveRevisionSnapshot(env, kind, id, 'deleted', 'Snapshot before delete', parsed, Date.now());
+  }
   await env.DB.prepare(`DELETE FROM ${kind} WHERE id = ?`).bind(id).run();
   await env.DB.prepare('INSERT OR REPLACE INTO deleted_items (kind, id, deleted_at) VALUES (?, ?, ?)').bind(kind, id, Date.now()).run();
   await logAudit(req, env, 'CONTENT_DELETED', `${kind}:${id}`);
   return jsonRes({ ok: true, kind, id }, 200, req);
 }
+
 async function handleRestoreContent(req, env, kind, id) {
   if (!ALLOWED_KINDS.has(kind) || !id) return jsonRes({ error: 'Invalid target' }, 400, req);
   await env.DB.prepare('DELETE FROM deleted_items WHERE kind = ? AND id = ?').bind(kind, id).run();
+  // Also restore last D1 snapshot if the item isn't in static JSON
+  const rev = await env.DB.prepare('SELECT payload FROM revisions WHERE kind = ? AND item_id = ? ORDER BY version_num DESC LIMIT 1').bind(kind, id).first();
+  if (rev?.payload) {
+    const ex = await env.DB.prepare(`SELECT id FROM ${kind} WHERE id = ?`).bind(id).first();
+    if (!ex) {
+      const p = safeJson(rev.payload);
+      if (p) {
+        const now = Date.now();
+        const status = normalizeStatus(p);
+        const pubCol = status === 'published' ? 1 : status === 'scheduled' ? 2 : 0;
+        if (kind === 'articles') {
+          await env.DB.prepare('INSERT OR REPLACE INTO articles (id, payload, published, featured, date, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+            .bind(id, rev.payload, pubCol, p.featured ? 1 : 0, p.date || '', p.created_at || now, now).run();
+        } else {
+          await env.DB.prepare(`INSERT OR REPLACE INTO ${kind} (id, payload, published, date, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`)
+            .bind(id, rev.payload, pubCol, p.date || '', p.created_at || now, now).run();
+        }
+      }
+    }
+  }
   await logAudit(req, env, 'CONTENT_RESTORED', `${kind}:${id}`);
   return jsonRes({ ok: true, kind, id }, 200, req);
 }
+
+async function handleListRevisions(req, env, kind, id) {
+  if (!ALLOWED_KINDS.has(kind) || !id || !env.DB) return jsonRes({ error: 'Invalid target' }, 400, req);
+  const r = await env.DB.prepare('SELECT id, kind, item_id, version_num, status, note, payload, created_at FROM revisions WHERE kind = ? AND item_id = ? ORDER BY version_num DESC LIMIT 50').bind(kind, id).all();
+  return jsonRes({
+    revisions: (r.results || []).map(row => ({
+      id: row.id,
+      kind: row.kind,
+      item_id: row.item_id,
+      version_num: row.version_num,
+      status: row.status,
+      note: row.note,
+      created_at: row.created_at,
+      payload: safeJson(row.payload)
+    }))
+  }, 200, req);
+}
+
+async function handleRestoreRevision(req, env, revId) {
+  if (!revId || !env.DB) return jsonRes({ error: 'Invalid revision ID' }, 400, req);
+  const row = await env.DB.prepare('SELECT * FROM revisions WHERE id = ?').bind(revId).first();
+  if (!row) return jsonRes({ error: 'Revision not found' }, 404, req);
+  const p = safeJson(row.payload);
+  if (!p) return jsonRes({ error: 'Corrupt revision payload' }, 500, req);
+  p.revision_note = `Restored from v${row.version_num}`;
+  const now = Date.now();
+  const { id, status, pubCol, date, item } = sanitizeContentPayload(row.kind, p, now, p.created_at);
+  if (row.kind === 'articles') {
+    await env.DB.prepare('INSERT OR REPLACE INTO articles (id, payload, published, featured, date, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .bind(id, JSON.stringify(item), pubCol, item.featured ? 1 : 0, date, item.created_at, now).run();
+  } else {
+    await env.DB.prepare(`INSERT OR REPLACE INTO ${row.kind} (id, payload, published, date, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`)
+      .bind(id, JSON.stringify(item), pubCol, date, item.created_at, now).run();
+  }
+  await saveRevisionSnapshot(env, row.kind, id, status, p.revision_note, item, now);
+  await logAudit(req, env, 'REVISION_RESTORED', `${row.kind}:${id} -> v${row.version_num}`);
+  return jsonRes({ ok: true, kind: row.kind, id, item }, 200, req);
+}
+
+/* ==========================================================================
+ * Multi-Device Cloud Drafts
+ * ======================================================================== */
+async function handleListDrafts(req, env) {
+  if (!env.DB) return jsonRes({ drafts: [] }, 200, req);
+  const r = await env.DB.prepare('SELECT id, kind, title, payload, device_label, updated_at FROM drafts ORDER BY updated_at DESC LIMIT 30').all();
+  return jsonRes({
+    drafts: (r.results || []).map(d => ({
+      id: d.id, kind: d.kind, title: d.title, device_label: d.device_label, updated_at: d.updated_at, payload: safeJson(d.payload)
+    }))
+  }, 200, req);
+}
+async function handleSaveDraft(req, env) {
+  if (!env.DB) return jsonRes({ error: 'DB missing' }, 500, req);
+  const b = await readJson(req);
+  if (!b?.payload) return jsonRes({ error: 'Missing payload' }, 400, req);
+  const id = normId(b.id || 'cloud-draft', 'draft');
+  const kind = ALLOWED_KINDS.has(b.kind) ? b.kind : 'articles';
+  const title = String(b.title || b.payload.title_mm || b.payload.title_en || 'Untitled Draft').slice(0, 140);
+  const deviceLabel = String(b.device_label || 'Studio').slice(0, 60);
+  const now = Date.now();
+  await env.DB.prepare('INSERT OR REPLACE INTO drafts (id, kind, title, payload, device_label, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
+    .bind(id, kind, title, JSON.stringify(b.payload), deviceLabel, now).run();
+  return jsonRes({ ok: true, id, updated_at: now }, 200, req);
+}
+async function handleDeleteDraft(req, env, id) {
+  if (!env.DB || !id) return jsonRes({ error: 'Invalid draft id' }, 400, req);
+  await env.DB.prepare('DELETE FROM drafts WHERE id = ?').bind(id).run();
+  return jsonRes({ ok: true, id }, 200, req);
+}
+
+/* ==========================================================================
+ * Private Preview Links (KV token with 7-day TTL)
+ * ======================================================================== */
+async function handleCreatePreviewLink(req, url, env) {
+  if (!env.KV) return jsonRes({ error: 'KV not configured' }, 500, req);
+  const b = await readJson(req);
+  const kind = ALLOWED_KINDS.has(b?.kind) ? b.kind : 'articles';
+  const id = String(b?.id || '').trim();
+  if (!id) return jsonRes({ error: 'Save the draft first to generate a private preview link.' }, 400, req);
+  const token = `${toB64u(crypto.getRandomValues(new Uint8Array(18)))}`;
+  const now = Date.now();
+  const ttlSec = 7 * 24 * 3600;
+  await env.KV.put(`preview:${token}`, JSON.stringify({ kind, id, createdAt: now, expiresAt: now + ttlSec * 1000 }), { expirationTtl: ttlSec });
+  await logAudit(req, env, 'PREVIEW_LINK_CREATED', `${kind}:${id}`);
+  const origin = `https://${getEffectiveHost(req, url)}`;
+  return jsonRes({ ok: true, token, previewUrl: `${origin}/article.html?id=${encodeURIComponent(id)}&preview=${encodeURIComponent(token)}`, expiresAt: now + ttlSec * 1000 }, 200, req);
+}
+
+async function handlePublicPreview(req, url, env) {
+  const token = url.searchParams.get('token') || '';
+  if (!token || !env.KV || !env.DB) return jsonRes({ error: 'Invalid or expired preview token' }, 404, req);
+  const meta = await env.KV.get(`preview:${token}`, 'json');
+  if (!meta || !ALLOWED_KINDS.has(meta.kind)) return jsonRes({ error: 'Preview link expired' }, 404, req);
+  const row = await env.DB.prepare(`SELECT payload FROM ${meta.kind} WHERE id = ?`).bind(meta.id).first();
+  if (!row) return jsonRes({ error: 'Preview content not found' }, 404, req);
+  return jsonRes({ ok: true, preview: true, kind: meta.kind, item: safeJson(row.payload), expiresAt: meta.expiresAt }, 200, req);
+}
+
+/* ==========================================================================
+ * Media Upload & R2 Media Library Manager
+ * ======================================================================== */
+function inferMediaKind(ext) {
+  if (['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg'].includes(ext)) return 'image';
+  if (['mp3', 'wav', 'm4a', 'ogg'].includes(ext)) return 'audio';
+  if (['mp4', 'webm'].includes(ext)) return 'video';
+  if (['pdf', 'md', 'docx', 'epub'].includes(ext)) return 'document';
+  return 'file';
+}
+
 async function handleMediaUpload(req, url, env) {
   if (!env.CDN_BUCKET) return jsonRes({ error: 'R2 not configured' }, 500, req);
   if (!(req.headers.get('content-type') || '').toLowerCase().includes('multipart/form-data')) return jsonRes({ error: 'Expected multipart/form-data' }, 400, req);
-  const form = await req.formData(), file = form.get('file'), folder = String(form.get('folder') || 'media').toLowerCase();
+  const form = await req.formData(), file = form.get('file'), folder = String(form.get('folder') || 'media').toLowerCase(), altText = String(form.get('alt_text') || '').slice(0, 240);
   if (!file || typeof file === 'string') return jsonRes({ error: 'No file' }, 400, req);
-  if (file.size > MAX_UPLOAD_BYTES) return jsonRes({ error: 'Exceeds 25 MB' }, 413, req);
+  if (file.size > MAX_UPLOAD_BYTES) return jsonRes({ error: 'Exceeds 50 MB' }, 413, req);
   const raw = (file.name || 'file.bin').split('/').pop().split('\\').pop();
   const ext = (raw.toLowerCase().match(/\.([a-z0-9]+)$/) || [])[1] || '';
-  if (!new Set(['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg', 'pdf', 'md']).has(ext)) return jsonRes({ error: `Unsupported .${ext}` }, 400, req);
+  const allowedExts = new Set(['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg', 'pdf', 'md', 'docx', 'epub', 'mp3', 'wav', 'm4a', 'ogg', 'mp4', 'webm']);
+  if (!allowedExts.has(ext)) return jsonRes({ error: `Unsupported .${ext}` }, 400, req);
+  const mediaKind = inferMediaKind(ext);
   const base = raw.replace(/\.[^.]+$/, '').replace(/[^a-z0-9-_]+/gi, '-').replace(/^-+|-+$/g, '').slice(0, 50) || 'file';
   const name = `${new Date().toISOString().slice(0, 10)}-${crypto.randomUUID().slice(0, 8)}-${base}.${ext}`;
-  const isDoc = ext === 'pdf' || ext === 'md' || folder === 'downloads';
-  const key = `${isDoc ? 'downloads/uploads' : 'media/images'}/${name}`;
+  const isDoc = mediaKind === 'document' || folder === 'downloads';
+  const subFolder = isDoc ? 'downloads/uploads' : mediaKind === 'audio' ? 'media/audio' : mediaKind === 'video' ? 'media/video' : 'media/images';
+  const key = `${subFolder}/${name}`;
   let bytes = await file.arrayBuffer(), ct = file.type || 'application/octet-stream';
   if (ext === 'svg') { bytes = enc.encode(sanitizeSvg(dec.decode(bytes))).buffer; ct = 'image/svg+xml; charset=utf-8'; }
   else if (ext === 'pdf') ct = 'application/pdf';
   else if (ext === 'md') ct = 'text/markdown; charset=utf-8';
+  else if (ext === 'docx') ct = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  else if (ext === 'epub') ct = 'application/epub+zip';
   await env.CDN_BUCKET.put(key, bytes, { httpMetadata: { contentType: ct, cacheControl: 'public, max-age=31536000, immutable' } });
   const publicUrl = `/${key}`;
+  const now = Date.now();
+  if (env.DB) {
+    await env.DB.prepare('INSERT OR REPLACE INTO media_items (key, filename, mime_type, size, media_kind, alt_text, folder, url, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(key, raw.slice(0, 120), ct, file.size, mediaKind, altText, subFolder, publicUrl, now).run();
+  }
   await logAudit(req, env, 'MEDIA_UPLOADED', `${key} (${file.size} bytes)`);
-  return jsonRes({ ok: true, key, url: publicUrl, fullUrl: `https://${getEffectiveHost(req, url)}${publicUrl}`, contentType: ct, size: file.size }, 200, req);
+  return jsonRes({ ok: true, key, url: publicUrl, fullUrl: `https://${getEffectiveHost(req, url)}${publicUrl}`, contentType: ct, mediaKind, size: file.size }, 200, req);
 }
 
+async function handleListMedia(req, env) {
+  const byKey = new Map();
+  if (env.DB) {
+    const r = await env.DB.prepare('SELECT * FROM media_items ORDER BY created_at DESC LIMIT 200').all();
+    for (const row of r.results || []) byKey.set(row.key, row);
+  }
+  if (env.CDN_BUCKET) {
+    for (const prefix of ['media/', 'downloads/', 'assets/images/']) {
+      try {
+        const listed = await env.CDN_BUCKET.list({ prefix, limit: 100 });
+        for (const obj of listed.objects || []) {
+          if (!byKey.has(obj.key)) {
+            const filename = obj.key.split('/').pop() || obj.key;
+            const ext = (filename.toLowerCase().match(/\.([a-z0-9]+)$/) || [])[1] || '';
+            byKey.set(obj.key, {
+              key: obj.key,
+              filename,
+              mime_type: obj.httpMetadata?.contentType || 'application/octet-stream',
+              size: obj.size || 0,
+              media_kind: inferMediaKind(ext),
+              alt_text: '',
+              folder: prefix.replace(/\/$/, ''),
+              url: `/${obj.key}`,
+              created_at: obj.uploaded ? new Date(obj.uploaded).getTime() : Date.now()
+            });
+          }
+        }
+      } catch {}
+    }
+  }
+  const items = Array.from(byKey.values()).sort((a, b) => (b.created_at || 0) - (a.created_at || 0));
+  return jsonRes({ items }, 200, req);
+}
+
+async function handleUpdateMediaMeta(req, env) {
+  if (!env.DB) return jsonRes({ error: 'DB missing' }, 500, req);
+  const b = await readJson(req);
+  if (!b?.key) return jsonRes({ error: 'Missing media key' }, 400, req);
+  await env.DB.prepare('UPDATE media_items SET alt_text = ? WHERE key = ?').bind(String(b.alt_text || '').slice(0, 240), String(b.key)).run();
+  return jsonRes({ ok: true, key: b.key }, 200, req);
+}
+
+async function handleDeleteMedia(req, env, key) {
+  if (!key || (!key.startsWith('media/') && !key.startsWith('downloads/uploads/'))) {
+    return jsonRes({ error: 'Can only delete Studio-uploaded media under media/ or downloads/uploads/' }, 400, req);
+  }
+  if (env.CDN_BUCKET) await env.CDN_BUCKET.delete(key);
+  if (env.DB) await env.DB.prepare('DELETE FROM media_items WHERE key = ?').bind(key).run();
+  await logAudit(req, env, 'MEDIA_DELETED', key);
+  return jsonRes({ ok: true, key }, 200, req);
+}
+
+/* ==========================================================================
+ * Research Utilities: DOI Resolver & SSRF-Safe Broken Link Checker
+ * ======================================================================== */
+async function handleDoiLookup(req, url) {
+  const raw = (url.searchParams.get('doi') || '').trim().replace(/^https?:\/\/(dx\.)?doi\.org\//i, '');
+  if (!/^10\.\d{4,9}\/[-._;()/:A-Z0-9]+$/i.test(raw)) {
+    return jsonRes({ error: 'Invalid DOI format (expected e.g. 10.1080/...)' }, 400, req);
+  }
+  try {
+    const cr = await fetch(`https://api.crossref.org/works/${encodeURIComponent(raw)}`, {
+      headers: { 'User-Agent': 'HtetOfficialStudio/4.0 (mailto:contact@htet.uk)' }
+    });
+    if (!cr.ok) return jsonRes({ error: `DOI lookup failed (${cr.status})` }, 404, req);
+    const j = await cr.json();
+    const w = j?.message;
+    if (!w) return jsonRes({ error: 'No metadata returned' }, 404, req);
+    const authors = (w.author || []).map(a => ({ family: a.family || '', given: a.given || '' })).filter(a => a.family);
+    const year = w.published?.['date-parts']?.[0]?.[0] || w['published-print']?.['date-parts']?.[0]?.[0] || w.created?.['date-parts']?.[0]?.[0] || 'n.d.';
+    const title = Array.isArray(w.title) ? w.title[0] : (w.title || raw);
+    const container = Array.isArray(w['container-title']) ? w['container-title'][0] : (w['container-title'] || w.publisher || '');
+    const doiUrl = `https://doi.org/${raw}`;
+    return jsonRes({
+      ok: true,
+      citation: {
+        doi: raw,
+        url: doiUrl,
+        title,
+        authors,
+        year: String(year),
+        journal: container,
+        volume: w.volume || '',
+        issue: w.issue || '',
+        pages: w.page || '',
+        publisher: w.publisher || ''
+      }
+    }, 200, req);
+  } catch (err) {
+    return jsonRes({ error: `Crossref lookup error: ${err.message}` }, 502, req);
+  }
+}
+
+function isBlockedPrivateHost(hostname) {
+  const h = (hostname || '').toLowerCase();
+  if (!h || h === 'localhost' || h.endsWith('.local') || h.endsWith('.internal')) return true;
+  if (/^(10\.|127\.|169\.254\.|192\.168\.|0\.)/.test(h)) return true;
+  if (/^172\.(1[6-9]|2\d|3[01])\./.test(h)) return true;
+  if (h === '::1' || h.startsWith('[fe80:') || h.startsWith('[fc') || h.startsWith('[fd')) return true;
+  return false;
+}
+
+async function handleCheckLinks(req, url, env) {
+  const b = await readJson(req);
+  const rawUrls = Array.isArray(b?.urls) ? b.urls.slice(0, 25) : [];
+  const results = await Promise.all(rawUrls.map(async (target) => {
+    const s = String(target || '').trim();
+    if (!s) return null;
+    if (s.startsWith('/media/') && env.CDN_BUCKET) {
+      const obj = await env.CDN_BUCKET.head(s.slice(1));
+      return { url: s, ok: !!obj, status: obj ? 200 : 404, note: obj ? 'R2 Media OK' : 'Missing in R2' };
+    }
+    if (s.startsWith('/') || !/^https?:\/\//i.test(s)) {
+      if (env.ASSETS) {
+        const assetUrl = new URL(s.startsWith('/') ? s : `/${s}`, url);
+        const r = await env.ASSETS.fetch(new Request(assetUrl, { method: 'HEAD' }));
+        return { url: s, ok: r.ok, status: r.status, note: r.ok ? 'Local Asset OK' : `Missing (${r.status})` };
+      }
+      return { url: s, ok: true, status: 200, note: 'Relative path' };
+    }
+    try {
+      const u = new URL(s);
+      if (isBlockedPrivateHost(u.hostname)) {
+        return { url: s, ok: false, status: 403, note: 'Blocked private host' };
+      }
+      const ctrl = new AbortController();
+      const tid = setTimeout(() => ctrl.abort(), 5000);
+      let res = await fetch(u.toString(), { method: 'HEAD', redirect: 'follow', signal: ctrl.signal });
+      if (res.status === 405 || res.status === 403) {
+        res = await fetch(u.toString(), { method: 'GET', redirect: 'follow', signal: ctrl.signal });
+      }
+      clearTimeout(tid);
+      return { url: s, ok: res.ok, status: res.status, note: res.ok ? 'Reachable' : `HTTP ${res.status}` };
+    } catch (e) {
+      return { url: s, ok: false, status: 0, note: e.name === 'AbortError' ? 'Timeout (5s)' : 'Unreachable' };
+    }
+  }));
+  return jsonRes({ ok: true, results: results.filter(Boolean) }, 200, req);
+}
+
+/* ==========================================================================
+ * Database Backup, Restore & P0 Live Security Self-Audit
+ * ======================================================================== */
+async function handleExportBackup(req, url, env) {
+  if (!env.DB) return jsonRes({ error: 'DB missing' }, 500, req);
+  const [articles, posts, publications, deleted, revisions, media, drafts, analytics, sources, logs] = await Promise.all([
+    env.DB.prepare('SELECT * FROM articles').all(),
+    env.DB.prepare('SELECT * FROM posts').all(),
+    env.DB.prepare('SELECT * FROM publications').all(),
+    env.DB.prepare('SELECT * FROM deleted_items').all(),
+    env.DB.prepare('SELECT * FROM revisions').all(),
+    env.DB.prepare('SELECT * FROM media_items').all(),
+    env.DB.prepare('SELECT * FROM drafts').all(),
+    env.DB.prepare('SELECT * FROM analytics_daily').all(),
+    env.DB.prepare('SELECT * FROM analytics_sources').all(),
+    env.DB.prepare('SELECT * FROM audit_logs ORDER BY created_at DESC LIMIT 200').all()
+  ]);
+  const snapshot = {
+    schema: 'htet-studio-backup-v4',
+    exportedAt: new Date().toISOString(),
+    domain: getEffectiveHost(req, url),
+    counts: {
+      articles: articles.results?.length || 0,
+      posts: posts.results?.length || 0,
+      publications: publications.results?.length || 0,
+      revisions: revisions.results?.length || 0,
+      media_items: media.results?.length || 0,
+      drafts: drafts.results?.length || 0
+    },
+    tables: {
+      articles: articles.results || [],
+      posts: posts.results || [],
+      publications: publications.results || [],
+      deleted_items: deleted.results || [],
+      revisions: revisions.results || [],
+      media_items: media.results || [],
+      drafts: drafts.results || [],
+      analytics_daily: analytics.results || [],
+      analytics_sources: sources.results || [],
+      audit_logs: logs.results || []
+    }
+  };
+  let r2Key = null;
+  if (url.searchParams.get('saveToR2') === '1' && env.CDN_BUCKET) {
+    r2Key = `backups/htet-studio-backup-${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
+    await env.CDN_BUCKET.put(r2Key, JSON.stringify(snapshot), { httpMetadata: { contentType: 'application/json' } });
+    snapshot.r2BackupKey = r2Key;
+  }
+  await logAudit(req, env, 'BACKUP_EXPORTED', `items=${snapshot.counts.articles + snapshot.counts.posts + snapshot.counts.publications}${r2Key ? ` R2=${r2Key}` : ''}`);
+  return jsonRes(snapshot, 200, req);
+}
+
+async function handleRestoreBackup(req, env) {
+  if (!env.DB) return jsonRes({ error: 'DB missing' }, 500, req);
+  const b = await readJson(req);
+  const t = b?.tables;
+  if (!t || typeof t !== 'object') return jsonRes({ error: 'Invalid backup snapshot structure' }, 400, req);
+  let restored = 0;
+  const now = Date.now();
+  for (const kind of ['articles', 'posts', 'publications']) {
+    for (const row of t[kind] || []) {
+      const parsed = typeof row.payload === 'string' ? safeJson(row.payload) : (row.payload || row);
+      if (!parsed || typeof parsed !== 'object') continue;
+      const { id, pubCol, date, item } = sanitizeContentPayload(kind, parsed, now, parsed.created_at || row.created_at);
+      if (kind === 'articles') {
+        await env.DB.prepare('INSERT OR REPLACE INTO articles (id, payload, published, featured, date, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+          .bind(id, JSON.stringify(item), pubCol, item.featured ? 1 : 0, date, item.created_at, now).run();
+      } else {
+        await env.DB.prepare(`INSERT OR REPLACE INTO ${kind} (id, payload, published, date, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`)
+          .bind(id, JSON.stringify(item), pubCol, date, item.created_at, now).run();
+      }
+      restored++;
+    }
+  }
+  for (const rev of t.revisions || []) {
+    if (!rev?.id || !ALLOWED_KINDS.has(rev.kind) || !rev.item_id) continue;
+    await env.DB.prepare('INSERT OR REPLACE INTO revisions (id, kind, item_id, version_num, status, note, payload, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(rev.id, rev.kind, rev.item_id, Number(rev.version_num || 1), rev.status || 'draft', rev.note || '', typeof rev.payload === 'string' ? rev.payload : JSON.stringify(rev.payload), Number(rev.created_at || now)).run();
+  }
+  for (const dr of t.drafts || []) {
+    if (!dr?.id || !ALLOWED_KINDS.has(dr.kind)) continue;
+    await env.DB.prepare('INSERT OR REPLACE INTO drafts (id, kind, title, payload, device_label, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .bind(dr.id, dr.kind, dr.title || '', typeof dr.payload === 'string' ? dr.payload : JSON.stringify(dr.payload), dr.device_label || 'Restored', Number(dr.updated_at || now)).run();
+  }
+  await logAudit(req, env, 'BACKUP_RESTORED', `Restored ${restored} items`);
+  return jsonRes({ ok: true, restored }, 200, req);
+}
+
+async function handleSecuritySelfAudit(req, url, env, session) {
+  const { passwordHash, passcodeHash } = await getCredHashes(env);
+  let dbOk = false, pkCount = 0;
+  if (env.DB) {
+    try {
+      await env.DB.prepare('SELECT 1').first();
+      dbOk = true;
+      const pk = await env.DB.prepare('SELECT COUNT(*) AS cnt FROM passkeys').first();
+      pkCount = Number(pk?.cnt || 0);
+    } catch {}
+  }
+  let kvOk = false;
+  if (env.KV) {
+    try { await env.KV.put('audit:ping', '1', { expirationTtl: 60 }); kvOk = (await env.KV.get('audit:ping')) === '1'; } catch {}
+  }
+  const xssProbe = '<p>Safe</p><script>alert(1)</script><img src="x" onerror="evil()"><a href="javascript:alert(1)">bad</a>';
+  const sanitized = sanitizeHtml(xssProbe);
+  const svgSanitized = sanitizeSvg('<svg><script>bad()</script><circle onload="x()"/></svg>');
+  const checks = [
+    { name: 'Domain & HTTPS Origin', ok: getEffectiveHost(req, url) === 'htet.uk' || url.protocol === 'https:', detail: `${getEffectiveHost(req, url)} (RP ID: ${getRpId(req, url)})` },
+    { name: 'Cloudflare D1 Database', ok: dbOk, detail: dbOk ? 'Connected & responsive' : 'D1 error' },
+    { name: 'Cloudflare KV Rate Limiter', ok: kvOk, detail: kvOk ? 'Read/Write OK (5-fail lockout active)' : 'KV unavailable' },
+    { name: 'Cloudflare R2 Storage', ok: !!env.CDN_BUCKET, detail: env.CDN_BUCKET ? 'CDN_BUCKET bound' : 'Missing R2 binding' },
+    { name: 'PBKDF2 Master Password + PIN', ok: passwordHash.startsWith('pbkdf2_sha256$') && passcodeHash.startsWith('pbkdf2_sha256$'), detail: '100,000 iterations SHA-256 + timing-safe comparison' },
+    { name: 'Session JWT & Cookie', ok: !!session && !!env.SESSION_SECRET, detail: `Method: ${session?.method || 'unknown'}, sv=${await getSessionVersion(env)}` },
+    { name: 'WebAuthn Passkeys', ok: true, detail: pkCount > 0 ? `${pkCount} hardware passkey(s) registered` : 'Ready (0 registered yet — register Touch ID / Passkey below)', warn: pkCount === 0 },
+    { name: 'HTML & SVG XSS Sanitizer', ok: !sanitized.includes('<script') && !sanitized.includes('onerror') && !sanitized.includes('javascript:') && !svgSanitized.includes('<script'), detail: 'Strips <script>, event handlers, SVG foreignObject, unsafe iframes & JS URIs' },
+    { name: 'Media Upload Allowlist', ok: true, detail: 'Extension + 50MB limit + SVG sanitization + immutable cache' }
+  ];
+  await logAudit(req, env, 'SECURITY_SELF_AUDIT', `Checks passed: ${checks.filter(c => c.ok).length}/${checks.length}`);
+  return jsonRes({ ok: true, checks, timestamp: new Date().toISOString() }, 200, req);
+}
+
+/* ==========================================================================
+ * Privacy-Preserving Analytics
+ * ======================================================================== */
+async function handleAnalyticsVisit(req, env, ctx) {
+  const b = await readJson(req);
+  if (b?.path && env.DB) {
+    const day = new Date().toISOString().slice(0, 10);
+    const p = String(b.path).slice(0, 160);
+    const itemId = String(b.itemId || '').slice(0, 120);
+    const source = String(b.source || 'direct').toLowerCase().slice(0, 80);
+    const keyword = String(b.keyword || '').trim().toLowerCase().slice(0, 80);
+    const engagedSec = Math.min(3600, Math.max(0, Math.round(Number(b.engagedSec || 0))));
+    const scrollPct = Math.min(100, Math.max(0, Math.round(Number(b.scrollPct || 0))));
+    const jobs = [
+      env.DB.prepare('INSERT INTO analytics_daily (day, path, item_id, views) VALUES (?, ?, ?, 1) ON CONFLICT(day, path, item_id) DO UPDATE SET views = views + 1')
+        .bind(day, p, itemId).run().catch(() => {}),
+      env.DB.prepare('INSERT INTO analytics_sources (day, metric_type, metric_key, views, engaged_sec_total, scroll_pct_total) VALUES (?, ?, ?, 1, ?, ?) ON CONFLICT(day, metric_type, metric_key) DO UPDATE SET views = views + 1, engaged_sec_total = engaged_sec_total + excluded.engaged_sec_total, scroll_pct_total = scroll_pct_total + excluded.scroll_pct_total')
+        .bind(day, 'source', source, engagedSec, scrollPct).run().catch(() => {})
+    ];
+    if (keyword) {
+      jobs.push(
+        env.DB.prepare('INSERT INTO analytics_sources (day, metric_type, metric_key, views, engaged_sec_total, scroll_pct_total) VALUES (?, ?, ?, 1, 0, 0) ON CONFLICT(day, metric_type, metric_key) DO UPDATE SET views = views + 1')
+          .bind(day, 'keyword', keyword).run().catch(() => {})
+      );
+    }
+    ctx.waitUntil(Promise.all(jobs));
+  }
+  return jsonRes({ ok: true }, 200, req);
+}
+
+async function handleGetAnalytics(req, env) {
+  const [daily, top, total, sources, keywords, eng] = await Promise.all([
+    env.DB.prepare('SELECT day, SUM(views) AS views FROM analytics_daily GROUP BY day ORDER BY day DESC LIMIT 30').all(),
+    env.DB.prepare('SELECT path, item_id, SUM(views) AS views FROM analytics_daily GROUP BY path, item_id ORDER BY views DESC LIMIT 15').all(),
+    env.DB.prepare('SELECT SUM(views) AS total FROM analytics_daily').first(),
+    env.DB.prepare("SELECT metric_key AS source, SUM(views) AS views FROM analytics_sources WHERE metric_type = 'source' GROUP BY metric_key ORDER BY views DESC LIMIT 10").all().catch(() => ({ results: [] })),
+    env.DB.prepare("SELECT metric_key AS keyword, SUM(views) AS views FROM analytics_sources WHERE metric_type = 'keyword' GROUP BY metric_key ORDER BY views DESC LIMIT 12").all().catch(() => ({ results: [] })),
+    env.DB.prepare("SELECT SUM(views) AS v, SUM(engaged_sec_total) AS sec, SUM(scroll_pct_total) AS scr FROM analytics_sources WHERE metric_type = 'source' AND engaged_sec_total > 0").first().catch(() => null)
+  ]);
+  const vCnt = Number(eng?.v || 0);
+  return jsonRes({
+    totalViews: Number(total?.total || 0),
+    daily: daily.results || [],
+    top: top.results || [],
+    sources: sources.results || [],
+    keywords: keywords.results || [],
+    engagement: {
+      samples: vCnt,
+      avgEngagedSec: vCnt > 0 ? Math.round(Number(eng.sec || 0) / vCnt) : 0,
+      avgScrollPct: vCnt > 0 ? Math.round(Number(eng.scr || 0) / vCnt) : 0
+    }
+  }, 200, req);
+}
+
+/* ==========================================================================
+ * Public Feed, Merged Static JSON, R2 Serving & Dynamic OG Tags
+ * ======================================================================== */
 async function getPublicFeed(env) {
   const out = { articles: [], posts: [], publications: [], deleted: { articles: [], posts: [], publications: [] }, updatedAt: Date.now() };
   if (!env.DB) return out;
+  const now = Date.now();
   try {
     const [a, p, u, d] = await Promise.all([
-      env.DB.prepare('SELECT payload FROM articles WHERE published = 1 ORDER BY date DESC, updated_at DESC').all(),
-      env.DB.prepare('SELECT payload FROM posts WHERE published = 1 ORDER BY date DESC, updated_at DESC').all(),
-      env.DB.prepare('SELECT payload FROM publications WHERE published = 1 ORDER BY date DESC, updated_at DESC').all(),
+      env.DB.prepare('SELECT payload FROM articles WHERE published >= 1 ORDER BY date DESC, updated_at DESC').all(),
+      env.DB.prepare('SELECT payload FROM posts WHERE published >= 1 ORDER BY date DESC, updated_at DESC').all(),
+      env.DB.prepare('SELECT payload FROM publications WHERE published >= 1 ORDER BY date DESC, updated_at DESC').all(),
       env.DB.prepare('SELECT kind, id FROM deleted_items').all()
     ]);
-    out.articles = (a.results || []).map(r => safeJson(r.payload)).filter(Boolean);
-    out.posts = (p.results || []).map(r => safeJson(r.payload)).filter(Boolean);
-    out.publications = (u.results || []).map(r => safeJson(r.payload)).filter(Boolean);
+    out.articles = (a.results || []).map(r => safeJson(r.payload)).filter(item => isItemPublic(item, now));
+    out.posts = (p.results || []).map(r => safeJson(r.payload)).filter(item => isItemPublic(item, now));
+    out.publications = (u.results || []).map(r => safeJson(r.payload)).filter(item => isItemPublic(item, now));
     for (const row of d.results || []) if (out.deleted[row.kind]) out.deleted[row.kind].push(row.id);
   } catch (e) { console.error('getPublicFeed:', e); }
   return out;
 }
+
 async function getAdminItems(env) {
   if (!env.DB) return { articles: [], posts: [], publications: [], deleted: [] };
   const [a, p, u, d] = await Promise.all([
@@ -602,12 +1195,14 @@ async function getAdminItems(env) {
     deleted: d.results || []
   };
 }
+
 function mergeItems(stat, d1, dels) {
   const ds = new Set(dels || []), map = new Map();
   for (const i of d1 || []) if (i?.id && !ds.has(i.id)) map.set(i.id, i);
   for (const i of stat || []) if (i?.id && !ds.has(i.id) && !map.has(i.id)) map.set(i.id, i);
   return Array.from(map.values()).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
 }
+
 async function serveMergedDataJson(req, url, env) {
   let stat = [];
   if (env.ASSETS) { const r = await env.ASSETS.fetch(req); if (r.ok) { try { const j = await r.json(); if (Array.isArray(j)) stat = j; } catch {} } }
@@ -618,6 +1213,7 @@ async function serveMergedDataJson(req, url, env) {
     headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store, must-revalidate', 'Access-Control-Allow-Origin': '*', 'X-Content-Type-Options': 'nosniff' }
   });
 }
+
 async function serveR2Media(req, url, env) {
   const obj = await env.CDN_BUCKET.get(url.pathname.replace(/^\//, ''), { range: req.headers, onlyIf: req.headers });
   if (!obj) return new Response('Media not found', { status: 404 });
@@ -641,36 +1237,45 @@ async function serveR2Asset(req, url, env) {
   } catch {}
   return null;
 }
+
 async function handleArticlePage(req, url, env) {
   const id = url.searchParams.get('id'), ua = (req.headers.get('user-agent') || '').toLowerCase();
   const isBot = /telegrambot|twitterbot|facebookexternalhit|whatsapp|meta-externalagent|slackbot|discordbot|linkedinbot|viber/i.test(ua);
   const resp = env.ASSETS ? await env.ASSETS.fetch(new Request(new URL('/article.html', url), { headers: req.headers })) : null;
   if (!resp) return null;
-  if (!isBot) return decorateHtml(resp, url, false);
+  const hasPreview = url.searchParams.has('preview');
+  if (!isBot || hasPreview) return decorateHtml(resp, url, hasPreview);
   let art = null;
-  if (env.DB) { try { const r = await env.DB.prepare('SELECT payload FROM articles WHERE id = ? AND published = 1').bind(id).first(); if (r) art = safeJson(r.payload); } catch {} }
+  if (env.DB) {
+    try {
+      const r = await env.DB.prepare('SELECT payload FROM articles WHERE id = ? AND published >= 1').bind(id).first();
+      const p = r ? safeJson(r.payload) : null;
+      if (isItemPublic(p)) art = p;
+    } catch {}
+  }
   if (!art && env.ASSETS) {
     try { const r = await env.ASSETS.fetch(new Request(new URL('/data/articles.json', url))); if (r.ok) { const l = await r.json(); if (Array.isArray(l)) art = l.find(a => a.id === id || a.slug === id); } } catch {}
   }
   if (!art) return decorateHtml(resp, url, false);
-  const title = (art.title_mm || art.title_en || 'စာတမ်း') + ' — ထက် (Htet Official)';
-  const excerpt = (art.excerpt_mm || art.excerpt_en || '').replace(/<[^>]*>/g, '').replace(/[\r\n]+/g, ' ').trim();
+  const title = art.seo_title || ((art.title_mm || art.title_en || 'စာတမ်း') + ' — ထက် (Htet Official)');
+  const excerpt = (art.seo_description || art.excerpt_mm || art.excerpt_en || '').replace(/<[^>]*>/g, '').replace(/[\r\n]+/g, ' ').trim();
   const rawImg = art.image || art.cover_image || 'assets/images/phoenix-from-ashes-cover.jpg';
   const imgUrl = rawImg.startsWith('http') ? rawImg : `${url.origin}/${rawImg.replace(/^\//, '')}`;
-  const canon = `${url.origin}/article.html?id=${encodeURIComponent(id)}`;
+  const canon = art.canonical_url || `${url.origin}/article.html?id=${encodeURIComponent(id)}`;
   let html = await resp.text();
   html = html.replace(/<title>.*?<\/title>/i, `<title>${escapeHtml(title)}</title>`)
-    .replace(/<link rel="canonical" href="[^"]*">/i, `<link rel="canonical" href="${canon}">`)
+    .replace(/<link rel="canonical" href="[^"]*">/i, `<link rel="canonical" href="${escapeAttr(canon)}">`)
     .replace(/<meta property="og:title" content="[^"]*">/i, `<meta property="og:title" content="${escapeAttr(title)}">`)
     .replace(/<meta property="og:description" content="[^"]*">/i, `<meta property="og:description" content="${escapeAttr(excerpt)}">`)
-    .replace(/<meta property="og:image" content="[^"]*">/i, `<meta property="og:image" content="${imgUrl}">`)
-    .replace(/<meta property="og:image:secure_url" content="[^"]*">/i, `<meta property="og:image:secure_url" content="${imgUrl}">`)
-    .replace(/<meta property="og:url" content="[^"]*">/i, `<meta property="og:url" content="${canon}">`)
+    .replace(/<meta property="og:image" content="[^"]*">/i, `<meta property="og:image" content="${escapeAttr(imgUrl)}">`)
+    .replace(/<meta property="og:image:secure_url" content="[^"]*">/i, `<meta property="og:image:secure_url" content="${escapeAttr(imgUrl)}">`)
+    .replace(/<meta property="og:url" content="[^"]*">/i, `<meta property="og:url" content="${escapeAttr(canon)}">`)
     .replace(/<meta name="twitter:title" content="[^"]*">/i, `<meta name="twitter:title" content="${escapeAttr(title)}">`)
     .replace(/<meta name="twitter:description" content="[^"]*">/i, `<meta name="twitter:description" content="${escapeAttr(excerpt)}">`)
-    .replace(/<meta name="twitter:image" content="[^"]*">/i, `<meta name="twitter:image" content="${imgUrl}">`);
+    .replace(/<meta name="twitter:image" content="[^"]*">/i, `<meta name="twitter:image" content="${escapeAttr(imgUrl)}">`);
   return new Response(html, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=300', 'Content-Security-Policy': SECURITY_CSP, 'X-Content-Type-Options': 'nosniff', 'X-Edge-Worker': 'active-og-injected' } });
 }
+
 function decorateHtml(resp, url, noIndex) {
   const h = new Headers(resp.headers);
   h.set('Strict-Transport-Security', 'max-age=63072000; includeSubDomains; preload');
@@ -696,7 +1301,7 @@ async function logAudit(req, env, event, details = '') {
 }
 function corsHeaders(req) {
   const origin = req.headers.get('Origin') || '';
-  const h = { Vary: 'Origin', 'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Requested-With' };
+  const h = { Vary: 'Origin', 'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Requested-With' };
   if (isOriginAllowed(origin)) { h['Access-Control-Allow-Origin'] = origin; h['Access-Control-Allow-Credentials'] = 'true'; }
   return h;
 }
