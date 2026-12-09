@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="css/remixicon.css">
   <script src="js/tailwind.min.js"></script>
   <script src="js/tailwind-config.js?v=4.2"></script>
-  <link rel="stylesheet" href="css/custom.css?v=4.5">
+  <link rel="stylesheet" href="css/custom.css?v=4.6">
 
   <style>
     .studio-editor-surface {
@@ -28,9 +28,9 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      padding: 0 0.4rem;
-      border-radius: 0.5rem;
-      font-size: 0.88rem;
+      padding: 0 0.32rem;
+      border-radius: 0.45rem;
+      font-size: 0.84rem;
       color: var(--text-charcoal);
       transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
       cursor: pointer;
@@ -48,22 +48,22 @@
     }
     .studio-tb-group {
       display: inline-flex;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
       align-items: center;
-      gap: 2px;
-      padding: 3px;
-      border-radius: 0.75rem;
+      gap: 1px;
+      padding: 2px;
+      border-radius: 0.65rem;
       background: var(--bg-card);
       border: 1px solid var(--border-subtle);
       box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
     }
     .studio-tb-select {
-      height: 28px;
-      padding: 0 0.45rem;
-      border-radius: 0.5rem;
+      height: 26px;
+      padding: 0 0.35rem;
+      border-radius: 0.45rem;
       background: transparent;
       border: 1px solid transparent;
-      font-size: 0.75rem;
+      font-size: 0.72rem;
       font-weight: 600;
       color: var(--text-charcoal);
       cursor: pointer;
@@ -344,27 +344,27 @@
               <div id="rich-toolbar" role="toolbar" aria-label="Rich Text Formatting Toolbar" aria-controls="editor-mm" focusgroup="toolbar wrap" class="studio-toolbar-inner border-b border-hairline bg-cream/95 px-3 py-2 flex flex-col gap-1.5 backdrop-blur-xl rounded-t-3xl">
 
                 <!-- Row 1: Typography, Inline Formatting, Colors & History/Tools -->
-                <div class="flex flex-wrap items-center justify-between gap-1.5 w-full">
-                  <div class="flex flex-wrap items-center gap-1.5">
+                <div class="flex flex-wrap xl:flex-nowrap items-center justify-between gap-1 w-full">
+                  <div class="flex flex-wrap xl:flex-nowrap items-center gap-1 min-w-0">
                     <div role="group" aria-label="Paragraph style and fonts" class="studio-tb-group">
-                      <select id="tb-block-format" aria-label="Text block style" class="studio-focusable studio-tb-select">
+                      <select id="tb-block-format" aria-label="Text block style" class="studio-focusable studio-tb-select max-w-[92px]">
                         <option value="P">Normal</option>
                         <option value="H1">H1 Title</option>
                         <option value="H2">H2 Section</option>
                         <option value="H3">H3 Sub</option>
                         <option value="H4">H4 Sub-sub</option>
                         <option value="BLOCKQUOTE">Quote</option>
-                        <option value="PRE">Code Block</option>
+                        <option value="PRE">Code</option>
                       </select>
-                      <span class="studio-toolbar-sep !h-4 !mx-0.5"></span>
-                      <select id="tb-font-family" aria-label="Font family" class="studio-focusable studio-tb-select !font-medium">
+                      <span class="studio-toolbar-sep !h-3.5 !mx-0"></span>
+                      <select id="tb-font-family" aria-label="Font family" class="studio-focusable studio-tb-select !font-medium max-w-[66px]">
                         <option value="">Font</option>
                         <option value="'Playfair Display', 'Pyidaungsu', serif">Editorial Serif</option>
                         <option value="'Plus Jakarta Sans', 'Pyidaungsu', sans-serif">Clean Sans</option>
                         <option value="ui-monospace, SFMono-Regular, monospace">Monospace</option>
                       </select>
-                      <span class="studio-toolbar-sep !h-4 !mx-0.5"></span>
-                      <select id="tb-font-size" aria-label="Font size" class="studio-focusable studio-tb-select !font-medium">
+                      <span class="studio-toolbar-sep !h-3.5 !mx-0"></span>
+                      <select id="tb-font-size" aria-label="Font size" class="studio-focusable studio-tb-select !font-medium max-w-[58px]">
                         <option value="">Size</option>
                         <option value="2">Small</option>
                         <option value="3">Normal</option>
@@ -386,24 +386,24 @@
                     </div>
 
                     <div role="group" aria-label="Colors" class="studio-tb-group">
-                      <label class="inline-flex items-center gap-1 px-1.5 h-7 rounded-md hover:bg-cream cursor-pointer text-[11px]" title="Text Color">
+                      <label class="inline-flex items-center gap-0.5 px-1 h-6 rounded-md hover:bg-cream cursor-pointer text-[11px]" title="Text Color">
                         <i class="ri-font-color" aria-hidden="true"></i>
-                        <input id="tb-forecolor" aria-label="Text color" type="color" value="#B83A2D" class="w-3.5 h-3.5 p-0 border-0 bg-transparent cursor-pointer">
+                        <input id="tb-forecolor" aria-label="Text color" type="color" value="#B83A2D" class="w-3 h-3 p-0 border-0 bg-transparent cursor-pointer">
                       </label>
-                      <label class="inline-flex items-center gap-1 px-1.5 h-7 rounded-md hover:bg-cream cursor-pointer text-[11px]" title="Highlight Color">
+                      <label class="inline-flex items-center gap-0.5 px-1 h-6 rounded-md hover:bg-cream cursor-pointer text-[11px]" title="Highlight Color">
                         <i class="ri-paint-fill" aria-hidden="true"></i>
-                        <input id="tb-hilitecolor" aria-label="Background highlight color" type="color" value="#FEF08A" class="w-3.5 h-3.5 p-0 border-0 bg-transparent cursor-pointer">
+                        <input id="tb-hilitecolor" aria-label="Background highlight color" type="color" value="#FEF08A" class="w-3 h-3 p-0 border-0 bg-transparent cursor-pointer">
                       </label>
                     </div>
                   </div>
 
-                  <div role="group" aria-label="Undo, redo, find, and HTML source" class="studio-tb-group ml-auto">
+                  <div role="group" aria-label="Undo, redo, find, and HTML source" class="studio-tb-group ml-auto shrink-0">
                     <button type="button" data-cmd="undo" aria-label="Undo" class="studio-toolbar-btn" title="Undo"><i class="ri-arrow-go-back-line" aria-hidden="true"></i></button>
                     <button type="button" data-cmd="redo" aria-label="Redo" class="studio-toolbar-btn" title="Redo"><i class="ri-arrow-go-forward-line" aria-hidden="true"></i></button>
                     <button type="button" data-cmd="removeFormat" aria-label="Clear Formatting" class="studio-toolbar-btn" title="Clear Formatting"><i class="ri-format-clear" aria-hidden="true"></i></button>
-                    <span class="studio-toolbar-sep !h-4 !mx-0.5"></span>
+                    <span class="studio-toolbar-sep !h-3.5 !mx-0"></span>
                     <button id="btn-toggle-find-replace" type="button" aria-pressed="false" aria-label="Find and Replace" class="studio-toolbar-btn" title="Find &amp; Replace (Ctrl+H)"><i class="ri-find-replace-line" aria-hidden="true"></i></button>
-                    <button id="btn-toggle-html-mode" type="button" aria-pressed="false" aria-label="Toggle HTML Source" class="studio-toolbar-btn px-2 text-xs font-mono" title="Toggle HTML Source">&lt;/&gt;</button>
+                    <button id="btn-toggle-html-mode" type="button" aria-pressed="false" aria-label="Toggle HTML Source" class="studio-toolbar-btn px-1.5 text-[11px] font-mono" title="Toggle HTML Source">&lt;/&gt;</button>
                   </div>
                 </div>
 
@@ -433,9 +433,10 @@
                   </div>
 
                   <div role="group" aria-label="Academic citations and callouts" class="studio-tb-group">
-                    <button type="button" data-action="insertFootnote" aria-label="Insert Footnote" class="studio-toolbar-btn font-mono text-xs font-bold" title="Insert Academic Footnote / Endnote">[^]</button>
-                    <button type="button" data-action="openCitations" aria-label="Insert Citation or Manage Bibliography" class="studio-toolbar-btn text-vermilion font-mono text-xs font-bold" title="Citation &amp; DOI Manager ([1])">[Cite]</button>
-                    <span class="studio-toolbar-sep !h-4 !mx-0.5"></span>
+                    <button type="button" data-action="insertFootnote" aria-label="Insert Footnote" class="studio-toolbar-btn font-mono text-[11px] font-bold" title="Footnote ထည့်ရန်">[^]</button>
+                    <button type="button" data-action="insertEndnote" aria-label="Insert Endnote" class="studio-toolbar-btn font-mono text-[11px] font-bold" title="Endnote ထည့်ရန်">[E]</button>
+                    <button type="button" data-action="openCitations" aria-label="Insert Citation or Manage Bibliography" class="studio-toolbar-btn text-vermilion font-mono text-[11px] font-bold" title="Citation &amp; DOI Manager ([1])">[Cite]</button>
+                    <span class="studio-toolbar-sep !h-3.5 !mx-0"></span>
                     <button type="button" data-action="calloutEditorial" aria-label="Editorial Callout Box" class="studio-toolbar-btn text-vermilion" title="Editorial Callout Box"><i class="ri-chat-quote-line" aria-hidden="true"></i></button>
                     <button type="button" data-action="calloutAmber" aria-label="Highlight Note Box" class="studio-toolbar-btn text-amber-600" title="Note / Highlight Box"><i class="ri-lightbulb-flash-line" aria-hidden="true"></i></button>
                     <button type="button" data-action="calloutRose" aria-label="Statement Callout Box" class="studio-toolbar-btn text-rose-600" title="Statement Callout"><i class="ri-megaphone-line" aria-hidden="true"></i></button>
@@ -466,6 +467,17 @@
               <button id="btn-replace-one" type="button" class="studio-focusable px-2.5 py-1 rounded-lg bg-card border border-hairline hover:border-vermilion/50 font-semibold cursor-pointer">Replace</button>
               <button id="btn-replace-all" type="button" class="studio-focusable px-2.5 py-1 rounded-lg bg-vermilion text-white font-semibold cursor-pointer">All</button>
               <button id="btn-close-find-replace" type="button" aria-label="Close Find and Replace" class="studio-focusable p-1 rounded-lg text-muted hover:text-charcoal cursor-pointer"><i class="ri-close-line" aria-hidden="true"></i></button>
+            </div>
+
+            <!-- Contextual Table & Figure Controls (Shown when clicking a table or image) -->
+            <div id="studio-table-mini-bar" class="hidden px-4 py-1.5 border-b border-hairline bg-vermilion/5 flex flex-wrap items-center gap-1.5 text-[11px]">
+              <span class="font-bold text-vermilion mr-1 flex items-center gap-1"><i class="ri-table-2" aria-hidden="true"></i> Table / Media Tools:</span>
+              <button type="button" data-tbl-op="addRow" class="studio-focusable px-2 py-0.5 rounded-md bg-card border border-hairline hover:border-vermilion/40 font-semibold cursor-pointer">+ Row</button>
+              <button type="button" data-tbl-op="addCol" class="studio-focusable px-2 py-0.5 rounded-md bg-card border border-hairline hover:border-vermilion/40 font-semibold cursor-pointer">+ Col</button>
+              <button type="button" data-tbl-op="delRow" class="studio-focusable px-2 py-0.5 rounded-md bg-card border border-hairline hover:border-rose-500/40 font-semibold cursor-pointer">- Row</button>
+              <button type="button" data-tbl-op="delCol" class="studio-focusable px-2 py-0.5 rounded-md bg-card border border-hairline hover:border-rose-500/40 font-semibold cursor-pointer">- Col</button>
+              <button type="button" data-tbl-op="setCaption" class="studio-focusable px-2 py-0.5 rounded-md bg-card border border-hairline hover:border-vermilion/40 font-semibold cursor-pointer">Caption</button>
+              <button type="button" data-tbl-op="closeBar" class="ml-auto studio-focusable px-1.5 py-0.5 rounded text-muted hover:text-charcoal cursor-pointer" aria-label="Hide Table Tools"><i class="ri-close-line" aria-hidden="true"></i></button>
             </div>
 
             <!-- Editor Panes Container (supports single-lang or side-by-side Split Bilingual!) -->
@@ -522,12 +534,15 @@
                   <option value="4" selected>H1 – H4</option>
                   <option value="6">All (H1 – H6)</option>
                 </select>
-                <div class="flex items-center gap-1.5">
-                  <button id="btn-sync-heading-ids" type="button" class="studio-focusable px-2 py-1 rounded-lg bg-cream border border-hairline hover:border-vermilion/40 text-[11px] font-semibold cursor-pointer" title="Heading များကို Anchor ID အလိုအလျောက်တပ်ရန်">
-                    <i class="ri-hashtag" aria-hidden="true"></i> Sync IDs
+                <div class="flex flex-wrap items-center gap-1">
+                  <button id="btn-auto-detect-headings" type="button" class="studio-focusable px-2 py-1 rounded-lg bg-cream border border-hairline hover:border-vermilion/40 text-[11px] font-semibold cursor-pointer" title="Bold / နံပါတ်တပ် ခေါင်းစဉ်များကို အလိုအလျောက် H2/H3 ပြောင်းရန်">
+                    <i class="ri-magic-line text-vermilion" aria-hidden="true"></i> Detect
                   </button>
-                  <button id="btn-insert-toc-block" type="button" class="studio-focusable px-2.5 py-1 rounded-lg bg-vermilion text-white text-[11px] font-bold cursor-pointer hover:opacity-95" title="စာမူထဲသို့ မာတိကာ Block ထည့်ရန်">
-                    + Insert TOC
+                  <button id="btn-sync-heading-ids" type="button" class="studio-focusable px-2 py-1 rounded-lg bg-cream border border-hairline hover:border-vermilion/40 text-[11px] font-semibold cursor-pointer" title="Heading များကို Anchor ID အလိုအလျောက်တပ်ရန်">
+                    <i class="ri-hashtag" aria-hidden="true"></i> IDs
+                  </button>
+                  <button id="btn-insert-toc-block" type="button" class="studio-focusable px-2 py-1 rounded-lg bg-vermilion text-white text-[11px] font-bold cursor-pointer hover:opacity-95" title="စာမူထဲသို့ မာတိကာ Block ထည့်ရန်">
+                    + TOC
                   </button>
                 </div>
               </div>
@@ -574,14 +589,23 @@
                 </select>
               </div>
 
-              <div class="grid grid-cols-2 gap-2.5">
-                <div>
-                  <label for="field-cat-mm" class="block text-[11px] font-semibold text-charcoal mb-1">ကဏ္ဍ (Category MM)</label>
-                  <input id="field-cat-mm" type="text" placeholder="နိုင်ငံရေးနှင့် လူ့အခွင့်အရေး" class="studio-field studio-focusable w-full px-2.5 py-2 rounded-xl border border-hairline bg-cream text-xs text-charcoal">
+              <div class="space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                  <label for="field-cat-preset" class="block text-[11px] font-semibold text-charcoal">ကဏ္ဍ ရွေးချယ်ရန် (Category Preset)</label>
+                  <button id="btn-save-custom-category" type="button" class="studio-focusable px-2 py-0.5 rounded-lg bg-vermilion/10 text-vermilion border border-vermilion/25 hover:bg-vermilion/15 text-[10px] font-bold cursor-pointer" title="အောက်တွင် ရေးထားသော ကဏ္ဍအသစ်ကို Preset စာရင်းထဲ ထည့်သိမ်းရန်">+ Save Custom</button>
                 </div>
-                <div>
-                  <label for="field-cat-en" class="block text-[11px] font-semibold text-charcoal mb-1">Category (EN)</label>
-                  <input id="field-cat-en" type="text" placeholder="Politics &amp; Rights" class="studio-field studio-focusable w-full px-2.5 py-2 rounded-xl border border-hairline bg-cream text-xs text-charcoal">
+                <select id="field-cat-preset" class="studio-focusable w-full px-2.5 py-2 rounded-xl border border-hairline bg-cream text-xs text-charcoal cursor-pointer">
+                  <option value="">-- အဆင်သင့် ကဏ္ဍ ရွေးပါ (သို့) အောက်တွင် အသစ်ရိုက်ထည့်ပါ --</option>
+                </select>
+                <div class="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label for="field-cat-mm" class="block text-[11px] font-semibold text-charcoal mb-1">ကဏ္ဍ (Category MM)</label>
+                    <input id="field-cat-mm" type="text" placeholder="နိုင်ငံရေးနှင့် လူ့အခွင့်အရေး" class="studio-field studio-focusable w-full px-2.5 py-2 rounded-xl border border-hairline bg-cream text-xs text-charcoal">
+                  </div>
+                  <div>
+                    <label for="field-cat-en" class="block text-[11px] font-semibold text-charcoal mb-1">Category (EN)</label>
+                    <input id="field-cat-en" type="text" placeholder="Politics &amp; Rights" class="studio-field studio-focusable w-full px-2.5 py-2 rounded-xl border border-hairline bg-cream text-xs text-charcoal">
+                  </div>
                 </div>
               </div>
 
@@ -669,6 +693,11 @@
                 <i class="ri-book-mark-fill" aria-hidden="true"></i>
                 <span>Open Citation Manager (APA / MLA / Chicago / BibTeX / DOI)</span>
               </button>
+              <div class="grid grid-cols-3 gap-1.5">
+                <button id="btn-quick-footnote" type="button" class="studio-focusable py-1.5 px-2 rounded-lg bg-cream border border-hairline hover:border-vermilion/40 text-[11px] font-semibold cursor-pointer">+ Footnote</button>
+                <button id="btn-quick-endnote" type="button" class="studio-focusable py-1.5 px-2 rounded-lg bg-cream border border-hairline hover:border-vermilion/40 text-[11px] font-semibold cursor-pointer">+ Endnote</button>
+                <button id="btn-renumber-notes" type="button" class="studio-focusable py-1.5 px-2 rounded-lg bg-cream border border-hairline hover:border-vermilion/40 text-[11px] font-semibold cursor-pointer" title="Footnote/Endnote နံပါတ်များ အစဉ်လိုက် ပြန်စီရန်">Renumber</button>
+              </div>
 
               <div>
                 <label for="field-methodology-mm" class="block text-[11px] font-semibold text-charcoal mb-1">Research Methodology (Optional)</label>
@@ -1145,8 +1174,8 @@
 
   <script src="js/theme.js"></script>
   <script src="js/data-loader.js?v=4.0"></script>
-  <script src="js/studio-research.js?v=4.4"></script>
-  <script src="js/studio-export.js?v=4.3"></script>
-  <script src="js/studio.js?v=4.4" defer></script>
+  <script src="js/studio-research.js?v=4.6"></script>
+  <script src="js/studio-export.js?v=4.6"></script>
+  <script src="js/studio.js?v=4.6" defer></script>
 </body>
 </html>

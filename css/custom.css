@@ -7584,7 +7584,7 @@ html[data-theme="amoled"] .studio-prose:empty::before {
   outline-offset: 2px;
 }
 
-:root { --studio-target: 30px; }
+:root { --studio-target: 26px; }
 @media (pointer: coarse) {
   :root { --studio-target: 44px; }
 }
@@ -7663,12 +7663,46 @@ body.studio-focus-mode .studio-toolbar-sticky {
   text-decoration: none;
   padding: 0 2px;
 }
-.studio-prose .studio-footnotes {
+.studio-footnotes {
   margin-top: 2rem;
-  padding-top: 1rem;
-  border-top: 1px solid rgba(120, 113, 108, 0.25);
+  padding: 1.15rem 1.25rem;
+  border-radius: 1rem;
+  border: 1px solid rgba(120, 113, 108, 0.22);
+  background: var(--bg-cream, rgba(184, 58, 45, 0.03));
   font-size: 0.9rem;
 }
+.studio-footnotes h3, .studio-footnotes h4 {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #B83A2D;
+  margin-bottom: 0.65rem;
+}
+.studio-footnotes ol { padding-left: 1.35rem; margin: 0; display: grid; gap: 0.45rem; }
+.studio-footnotes li { padding: 0.25rem 0.4rem; border-radius: 0.45rem; transition: background-color 0.25s ease; }
+.studio-footnotes li:target, .studio-footnotes li.citation-highlight-pulse { background: rgba(184, 58, 45, 0.12); }
+.fn-badge {
+  display: inline-block;
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  padding: 0.08rem 0.38rem;
+  border-radius: 0.35rem;
+  background: rgba(184, 58, 45, 0.12);
+  color: #B83A2D;
+  margin-right: 0.3rem;
+}
+.fn-backref {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 0.35rem;
+  padding: 0 0.3rem;
+  border-radius: 0.3rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #B83A2D;
+  text-decoration: none;
+}
+.fn-backref:hover { background: rgba(184, 58, 45, 0.12); }
 .studio-toc-block {
   margin: 1.25rem 0;
   padding: 1rem 1.25rem;

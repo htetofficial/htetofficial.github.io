@@ -302,26 +302,101 @@
     insertHtmlAtCursor(`<div class="${cfg.cls}"><p><strong>${cfg.label}</strong></p><p>${escapeHtml(selText)}</p></div><p><br></p>`);
   }
 
-  function insertFootnoteAtCursor() {
+  function insertFootnoteAtCursor(kind = 'fn') {
     const ed = activeEditor();
-    const existing = ed.querySelectorAll('.footnote-ref').length;
+    const isEnd = kind === 'en';
+    const existing = Array.from(ed.querySelectorAll('.footnote-ref')).filter(el => (el.id || '').startsWith(isEnd ? 'enref-' : 'fnref-')).length;
     const num = existing + 1;
-    const noteText = window.prompt(`Footnote [${num}] စာသား ထည့်ပါ:`, '') || 'Footnote reference detail.';
-    insertHtmlAtCursor(`<sup class="footnote-ref" id="fnref-${num}"><a href="#fn-${num}">[${num}]</a></sup>&nbsp;`);
+    const label = isEnd ? `E${num}` : `${num}`;
+    const noteId = isEnd ? `en-${num}` : `fn-${num}`;
+    const refId = isEnd ? `enref-${num}` : `fnref-${num}`;
+    const noteText = window.prompt(`${isEnd ? 'Endnote' : 'Footnote'} [${label}] စာသား ထည့်ပါ:`, '') || `${isEnd ? 'Endnote' : 'Footnote'} reference detail.`;
+    insertHtmlAtCursor(`<sup class="footnote-ref${isEnd ? ' endnote-ref' : ''}" id="${refId}"><a href="#${noteId}">[${label}]</a></sup>&nbsp;`);
     let sec = ed.querySelector('.studio-footnotes');
     if (!sec) {
       sec = document.createElement('section');
       sec.className = 'studio-footnotes';
-      sec.innerHTML = '<h3>Footnotes &amp; Endnotes</h3><ol></ol>';
+      sec.innerHTML = '<h4>Footnotes &amp; Endnotes</h4><ol></ol>';
       ed.appendChild(sec);
     }
-    const ol = sec.querySelector('ol');
+    const ol = sec.querySelector('ol') || (() => { const o = document.createElement('ol'); sec.appendChild(o); return o; })();
     const li = document.createElement('li');
-    li.id = `fn-${num}`;
-    li.innerHTML = `${escapeHtml(noteText)} <a href="#fnref-${num}" aria-label="Back to text">↩</a>`;
+    li.id = noteId;
+    li.setAttribute('data-note-type', isEnd ? 'endnote' : 'fn');
+    li.innerHTML = `<span class="fn-badge">${isEnd ? 'Endnote' : 'Note'}</span> ${escapeHtml(noteText)} <a href="#${refId}" class="fn-backref" aria-label="Return to text">↩</a>`;
     ol.appendChild(li);
     scheduleDraftSave();
     updateWordStats();
+  }
+
+  function renumberNotesInEditor() {
+    const ed = activeEditor();
+    if (!ed) return 0;
+    const refs = Array.from(ed.querySelectorAll('.footnote-ref'));
+    if (!refs.length) return 0;
+    const ol = ed.querySelector('.studio-footnotes ol');
+    let fnIdx = 0;
+    let enIdx = 0;
+    refs.forEach(sup => {
+      const a = sup.querySelector('a');
+      const oldTargetId = (a?.getAttribute('href') || '').replace(/^#/, '');
+      const isEnd = sup.classList.contains('endnote-ref') || oldTargetId.startsWith('en-');
+      const num = isEnd ? ++enIdx : ++fnIdx;
+      const prefix = isEnd ? 'en' : 'fn';
+      const label = isEnd ? `E${num}` : `${num}`;
+      const newNoteId = `${prefix}-${num}`;
+      const newRefId = `${prefix}ref-${num}`;
+      sup.id = newRefId;
+      if (a) {
+        a.setAttribute('href', `#${newNoteId}`);
+        a.textContent = `[${label}]`;
+      }
+      if (ol && oldTargetId) {
+        const li = ol.querySelector(`[id="${CSS.escape(oldTargetId)}"]`);
+        if (li) {
+          li.id = newNoteId;
+          const back = li.querySelector('a.fn-backref, a[href^="#fnref-"], a[href^="#enref-"]');
+          if (back) back.setAttribute('href', `#${newRefId}`);
+          ol.appendChild(li); // re-order in document sequence
+        }
+      }
+    });
+    scheduleDraftSave();
+    updateWordStats();
+    return fnIdx + enIdx;
+  }
+
+  function autoDetectHeadingsInEditor() {
+    const ed = activeEditor();
+    if (!ed) return 0;
+    let converted = 0;
+    const paras = Array.from(ed.querySelectorAll('p'));
+    paras.forEach(p => {
+      if (p.closest('.studio-toc-block, .studio-footnotes, table, blockquote')) return;
+      const txt = (p.textContent || '').replace(/\s+/g, ' ').trim();
+      if (!txt || txt.length > 140) return;
+      const sentenceCount = txt.split(/[။.!?]+/).filter(x => x.trim().length > 0).length;
+      if (sentenceCount > 2 || /[,၊]$/.test(txt)) return;
+
+      const textNoWs = txt.replace(/\s+/g, '');
+      const boldText = Array.from(p.querySelectorAll('strong, b')).map(el => el.textContent || '').join('').replace(/\s+/g, '');
+      const isAllBold = boldText.length > 0 && boldText.length >= textNoWs.length * 0.85;
+      const isNumberedSection = /^([၀-၉\d]{1,2}[။\)]|\([၀-၉\d]{1,2}\)|အခန်း\s*[\(（]?[၀-၉\d]+|(?:Chapter|Section|Part)\s+[0-9IVX]+)/i.test(txt);
+      const isSubSection = /^([၀-၉\d]+\.[၀-၉\d]+|\([က-အa-zA-Z0-9]\))/.test(txt);
+
+      if (isAllBold || (isNumberedSection && txt.length <= 90)) {
+        const h = document.createElement(isSubSection ? 'h3' : 'h2');
+        h.innerHTML = p.innerHTML;
+        p.replaceWith(h);
+        converted++;
+      }
+    });
+    if (converted) {
+      syncHeadingIdsInEditor();
+      updateWordStats();
+      scheduleDraftSave();
+    }
+    return converted;
   }
 
   function updateToolbarStates() {
@@ -384,7 +459,8 @@
       else if (action === 'calloutAmber') insertCallout('amber');
       else if (action === 'calloutRose') insertCallout('rose');
       else if (action === 'calloutEmerald') insertCallout('emerald');
-      else if (action === 'insertFootnote') insertFootnoteAtCursor();
+      else if (action === 'insertFootnote') insertFootnoteAtCursor('fn');
+      else if (action === 'insertEndnote') insertFootnoteAtCursor('en');
       else if (action === 'openCitations') openDialog('studio-citation-dialog');
       else if (action === 'pickMedia') { state.pickerTarget = 'inline'; openMediaPickerDialog(); }
       else if (action === 'insertLink') {
@@ -1009,6 +1085,7 @@
       state.adminItems = adminRes;
       state.siteItems = { articles: siteArticles || [], posts: sitePosts || [], publications: sitePubs || [] };
       populateYearFilter();
+      populateCategoryPresets();
       renderLibraryList();
       renderCalendar();
     } catch (err) {
@@ -1304,9 +1381,62 @@
   /* ========================================================================
    * Event Wiring & Bootstrap
    * ====================================================================== */
+  const CATEGORY_PRESETS = [
+    { mm: 'နိုင်ငံရေးနှင့် လူ့အခွင့်အရေး', en: 'Politics & Rights', key: 'human-rights' },
+    { mm: 'နိုင်ငံရေးဒဿနိကဗေဒ', en: 'Political Philosophy', key: 'philosophy' },
+    { mm: 'ကျား၊မ တန်းတူရေးနှင့် ဖီမင်နစ်အမြင်', en: 'Gender Justice & Feminism', key: 'gender' },
+    { mm: 'ကျန်းမာရေး၊ အာရုံကြောနှင့် သိပ္ပံ', en: 'Health, Neuroscience & Science', key: 'research' },
+    { mm: 'ပညာရေးနှင့် သုတေသန', en: 'Education & Research', key: 'research' },
+    { mm: 'သဘာဝဘေးနှင့် ပြည်သူ့လုံခြုံရေး', en: 'Disaster Risk & Public Safety', key: 'research' },
+    { mm: 'လူမှုရေးနှင့် ယဉ်ကျေးမှုဝေဖန်ရေး', en: 'Sociology & Cultural Critique', key: 'research' },
+    { mm: 'သမိုင်းနှင့် မော်ကွန်းစာတမ်း', en: 'History & Archival Studies', key: 'philosophy' },
+    { mm: 'စာပေ၊ ကဗျာနှင့် အက်ဆေး', en: 'Literature, Poetry & Essays', key: 'poetry' },
+    { mm: 'နည်းပညာနှင့် ဒစ်ဂျစ်တယ်လုံခြုံရေး', en: 'Technology & Digital Security', key: 'research' },
+    { mm: 'ကိုယ်ပိုင်မှတ်စုနှင့် ဂျာနယ်', en: 'Personal Notes & Journal', key: 'research' }
+  ];
+
+  function loadCustomCategories() {
+    try {
+      const raw = localStorage.getItem('htet_studio_custom_categories');
+      const arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch { return []; }
+  }
+
+  function populateCategoryPresets() {
+    const sel = $('#field-cat-preset');
+    if (!sel) return;
+    const seen = new Map();
+    const addOpt = (mm, en, key, isCustom = false) => {
+      const k = `${mm}||${en}`.toLowerCase();
+      if ((!mm && !en) || seen.has(k)) return;
+      seen.set(k, { mm, en, key: key || 'research', isCustom });
+    };
+    CATEGORY_PRESETS.forEach(c => addOpt(c.mm, c.en, c.key, false));
+    loadCustomCategories().forEach(c => addOpt(c.mm, c.en, c.key, true));
+    ['articles', 'publications', 'posts'].forEach(kind => {
+      (state.siteItems?.[kind] || []).forEach(it => addOpt((it.category_mm || '').trim(), (it.category_en || '').trim(), it.category_key || '', false));
+      (state.adminItems?.[kind] || []).forEach(it => addOpt((it.category_mm || '').trim(), (it.category_en || '').trim(), it.category_key || '', false));
+    });
+
+    const curVal = sel.value;
+    sel.innerHTML = '<option value="">-- အဆင်သင့် ကဏ္ဍ ရွေးပါ (သို့) အောက်တွင် အသစ်ရိုက်ထည့်ပါ --</option>';
+    for (const [valKey, c] of seen.entries()) {
+      const opt = document.createElement('option');
+      opt.value = valKey;
+      opt.dataset.mm = c.mm;
+      opt.dataset.en = c.en;
+      opt.dataset.key = c.key;
+      opt.textContent = `${c.isCustom ? '★ ' : ''}${c.mm || c.en}${c.mm && c.en ? ` (${c.en})` : ''}`;
+      sel.appendChild(opt);
+    }
+    if (curVal && seen.has(curVal)) sel.value = curVal;
+  }
+
   function init() {
     initDialogFallbacks();
     bindToolbarAndSticky();
+    populateCategoryPresets();
 
     $('#studio-login-form')?.addEventListener('submit', handlePasswordSignIn);
     $('#btn-passkey-signin')?.addEventListener('click', handlePasskeySignIn);
@@ -1459,8 +1589,130 @@
       } catch (err) { toast(err.message, 'error'); }
     });
 
+    // Category Preset Selection & Custom Category Saver
+    $('#field-cat-preset')?.addEventListener('change', (e) => {
+      const opt = e.target.selectedOptions?.[0];
+      if (!opt || !opt.value) return;
+      if ($('#field-cat-mm')) $('#field-cat-mm').value = opt.dataset.mm || '';
+      if ($('#field-cat-en')) $('#field-cat-en').value = opt.dataset.en || '';
+      if ($('#field-category-key') && opt.dataset.key) $('#field-category-key').value = opt.dataset.key;
+      scheduleDraftSave();
+    });
+    $('#btn-save-custom-category')?.addEventListener('click', () => {
+      const mm = ($('#field-cat-mm')?.value || '').trim();
+      const en = ($('#field-cat-en')?.value || '').trim();
+      const key = $('#field-category-key')?.value || 'research';
+      if (!mm && !en) return toast('သိမ်းဆည်းရန် ကဏ္ဍ (MM သို့ EN) အရင်ရေးပါ', 'error');
+      const custom = loadCustomCategories();
+      const exists = custom.some(c => c.mm === mm && c.en === en);
+      if (!exists) {
+        custom.unshift({ mm, en, key });
+        try { localStorage.setItem('htet_studio_custom_categories', JSON.stringify(custom.slice(0, 40))); } catch {}
+      }
+      populateCategoryPresets();
+      const sel = $('#field-cat-preset');
+      if (sel) sel.value = `${mm}||${en}`.toLowerCase();
+      toast(`Custom Category "${mm || en}" ကို သိမ်းဆည်းပြီးပါပြီ ✓`, 'ok');
+    });
+
+    // Quick Footnotes / Endnotes / Renumber
+    $('#btn-quick-footnote')?.addEventListener('click', () => insertFootnoteAtCursor('fn'));
+    $('#btn-quick-endnote')?.addEventListener('click', () => insertFootnoteAtCursor('en'));
+    $('#btn-renumber-notes')?.addEventListener('click', () => {
+      const n = renumberNotesInEditor();
+      toast(n ? `Footnotes/Endnotes ${n} ခုကို အစဉ်လိုက် ပြန်စီပြီးပါပြီ ✓` : 'ပြန်စီရန် Footnote/Endnote မတွေ့ပါ');
+    });
+
+    // Contextual Table & Figure Tools Bar
+    let activeTableTarget = null;
+    let activeFigureTarget = null;
+    const syncContextMiniBar = (targetEl) => {
+      const bar = $('#studio-table-mini-bar');
+      if (!bar || !targetEl) return;
+      const tbl = targetEl.closest ? targetEl.closest('table') : null;
+      const fig = targetEl.closest ? (targetEl.closest('figure') || (targetEl.tagName === 'IMG' ? targetEl : null)) : null;
+      activeTableTarget = tbl;
+      activeFigureTarget = fig;
+      const show = !!(tbl || fig);
+      bar.classList.toggle('hidden', !show);
+      bar.querySelectorAll('[data-tbl-op="addRow"],[data-tbl-op="addCol"],[data-tbl-op="delRow"],[data-tbl-op="delCol"]').forEach(b => {
+        b.classList.toggle('hidden', !tbl);
+      });
+    };
+    [$('#editor-mm'), $('#editor-en')].forEach(ed => {
+      ed?.addEventListener('click', (e) => syncContextMiniBar(e.target));
+      ed?.addEventListener('keyup', () => {
+        const sel = window.getSelection();
+        if (sel?.anchorNode) {
+          const el = sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement;
+          syncContextMiniBar(el);
+        }
+      });
+    });
+    $('#studio-table-mini-bar')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-tbl-op]');
+      if (!btn) return;
+      const op = btn.getAttribute('data-tbl-op');
+      if (op === 'closeBar') { $('#studio-table-mini-bar')?.classList.add('hidden'); return; }
+      if (op === 'setCaption') {
+        if (activeTableTarget) {
+          let cap = activeTableTarget.querySelector('caption');
+          const txt = window.prompt('Table Caption ရေးပါ:', cap?.textContent || '') ?? '';
+          if (txt.trim()) {
+            if (!cap) { cap = document.createElement('caption'); activeTableTarget.prepend(cap); }
+            cap.textContent = txt.trim();
+          } else if (cap) cap.remove();
+        } else if (activeFigureTarget) {
+          let fig = activeFigureTarget.tagName === 'FIGURE' ? activeFigureTarget : null;
+          if (!fig && activeFigureTarget.tagName === 'IMG') {
+            fig = document.createElement('figure');
+            fig.className = 'my-5 text-center';
+            activeFigureTarget.replaceWith(fig);
+            fig.appendChild(activeFigureTarget);
+          }
+          if (fig) {
+            let cap = fig.querySelector('figcaption');
+            const txt = window.prompt('Figure Caption ရေးပါ:', cap?.textContent || '') ?? '';
+            if (txt.trim()) {
+              if (!cap) { cap = document.createElement('figcaption'); cap.className = 'text-xs text-muted mt-2'; fig.appendChild(cap); }
+              cap.textContent = txt.trim();
+            } else if (cap) cap.remove();
+          }
+        }
+        scheduleDraftSave();
+        return;
+      }
+      if (!activeTableTarget) return;
+      const rows = Array.from(activeTableTarget.rows);
+      if (op === 'addRow') {
+        const tbody = activeTableTarget.querySelector('tbody') || activeTableTarget;
+        const colCount = rows[rows.length - 1]?.cells.length || 2;
+        const tr = document.createElement('tr');
+        for (let i = 0; i < colCount; i++) { const td = document.createElement('td'); td.textContent = 'စာသား'; tr.appendChild(td); }
+        tbody.appendChild(tr);
+      } else if (op === 'addCol') {
+        rows.forEach((tr, i) => {
+          const isHead = tr.parentElement?.tagName === 'THEAD' || (i === 0 && tr.querySelector('th'));
+          const cell = document.createElement(isHead ? 'th' : 'td');
+          if (isHead) cell.setAttribute('scope', 'col');
+          cell.textContent = isHead ? 'ခေါင်းစဉ်' : 'စာသား';
+          tr.appendChild(cell);
+        });
+      } else if (op === 'delRow' && rows.length > 1) {
+        rows[rows.length - 1].remove();
+      } else if (op === 'delCol' && (rows[0]?.cells.length || 0) > 1) {
+        rows.forEach(tr => { if (tr.cells.length > 1) tr.deleteCell(tr.cells.length - 1); });
+      }
+      scheduleDraftSave();
+      updateWordStats();
+    });
+
     // TOC Sidebar & Find/Replace Controls
     $('#toc-depth-select')?.addEventListener('change', updateWordStats);
+    $('#btn-auto-detect-headings')?.addEventListener('click', () => {
+      const n = autoDetectHeadingsInEditor();
+      toast(n ? `Heading ${n} ခုကို အလိုအလျောက် ခွဲခြားပြီး မာတိကာထည့်ပြီးပါပြီ ✓` : 'ပြောင်းလဲရန် Bold / နံပါတ်တပ် ခေါင်းစဉ်အသစ် မတွေ့ပါ');
+    });
     $('#btn-sync-heading-ids')?.addEventListener('click', () => {
       const out = syncHeadingIdsInEditor();
       scheduleDraftSave();
@@ -1542,11 +1794,49 @@
       try {
         const lower = file.name.toLowerCase();
         if (lower.endsWith('.docx')) {
-          const importedHtml = await window.HtetStudioExport.importDocx(file);
+          const parsed = window.HtetStudioExport.parseDocx
+            ? await window.HtetStudioExport.parseDocx(file)
+            : { html: await window.HtetStudioExport.importDocx(file), meta: null };
+          const importedHtml = parsed.html || '<p></p>';
           activeEditor().innerHTML = importedHtml;
           if (state.htmlMode) {
             const srcEl = state.editorLang === 'en' ? $('#html-source-en') : $('#html-source-mm');
             if (srcEl) srcEl.value = importedHtml;
+          }
+          const m = parsed.meta;
+          if (m) {
+            const parts = [];
+            if (m.titleMm && !$('#field-title-mm').value.trim()) { $('#field-title-mm').value = m.titleMm; parts.push('Title (MM)'); }
+            if (m.titleEn && !$('#field-title-en').value.trim()) { $('#field-title-en').value = m.titleEn; parts.push('Title (EN)'); }
+            if (!$('#field-slug').value.trim() && (m.titleEn || m.titleMm)) {
+              const base = (m.titleEn || m.titleMm).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64);
+              if (base) $('#field-slug').value = base;
+            }
+            if (m.abstractMm && !$('#field-excerpt-mm').value.trim()) { $('#field-excerpt-mm').value = m.abstractMm; parts.push('Abstract'); }
+            if (m.abstractEn && !$('#field-excerpt-en').value.trim()) { $('#field-excerpt-en').value = m.abstractEn; if (!parts.includes('Abstract')) parts.push('Abstract'); }
+            if (m.keywords?.length && !$('#field-tags').value.trim()) {
+              $('#field-tags').value = m.keywords.join(', ');
+              parts.push(`${m.keywords.length} Keywords`);
+            }
+            if (m.methodology && $('#field-methodology-mm') && !$('#field-methodology-mm').value.trim()) {
+              $('#field-methodology-mm').value = m.methodology;
+              if ($('#details-research-panel')) $('#details-research-panel').open = true;
+            }
+            if (m.references?.length) {
+              const curRefs = $('#field-references').value.split('\n').map(s => s.trim()).filter(Boolean);
+              if (!curRefs.length) {
+                $('#field-references').value = m.references.join('\n');
+                parts.push(`${m.references.length} References`);
+                if ($('#details-research-panel')) $('#details-research-panel').open = true;
+              }
+            }
+            if (m.chapters?.length) parts.push(`${m.chapters.length} Chapters`);
+            syncHeadingIdsInEditor();
+            updateWordStats();
+            scheduleDraftSave();
+            toast(parts.length ? `DOCX Imported (${parts.join(' · ')}) ✓` : `Imported ${file.name} ✓`, 'ok');
+            e.target.value = '';
+            return;
           }
         } else {
           const text = await file.text();

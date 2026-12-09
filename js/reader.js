@@ -503,8 +503,9 @@
         // 1. Enhance Headings (Anchors, badges, reading time)
         this.enhanceHeadings(contentContainer);
 
-        // 2. Parse and Initialize Inline Citations
+        // 2. Parse and Initialize Inline Citations + Footnotes/Endnotes
         this.initInlineCitations(contentContainer, article.citations);
+        this.initFootnotesAndEndnotes(contentContainer);
 
         // 3. Render Bibliography List with Actions
         this.renderCitationsList(article.citations);
@@ -747,7 +748,7 @@
       if (!Array.isArray(rawCitations) || rawCitations.length === 0) return;
 
       this.parsedCitations = this.parseAllCitations(rawCitations);
-      const citeRegex = /\(([A-Za-z\s.,&'\-–]+?(?:\(\d{4}\))?),\s*(\d{4}(?:,\s*[A-Za-z]+)?)\)/g;
+      const citeRegex = /\(([A-Za-z\s.,&'\-–]+?(?:\(\d{4}\))?),\s*(\d{4}(?:,\s*[A-Za-z]+)?)\)|\[(\d{1,3})\]/g;
 
       // Find eligible text nodes using TreeWalker
       const walker = document.createTreeWalker(
@@ -758,8 +759,8 @@
             const parent = node.parentElement;
             if (!parent) return NodeFilter.FILTER_REJECT;
             const tag = parent.tagName.toLowerCase();
-            // Don't replace inside code, scripts, buttons, headings, or already replaced badges
-            if (['script', 'style', 'pre', 'code', 'button', 'h1', 'h2', 'h3'].includes(tag) || parent.closest('.inline-citation-badge')) {
+            // Don't replace inside code, scripts, buttons, headings, footnotes, or already replaced badges
+            if (['script', 'style', 'pre', 'code', 'button', 'a', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'].includes(tag) || parent.closest('.inline-citation-badge, .footnote-ref, .studio-footnotes')) {
               return NodeFilter.FILTER_REJECT;
             }
             if (node.nodeValue && citeRegex.test(node.nodeValue)) {
@@ -802,9 +803,15 @@
           fragment.appendChild(document.createTextNode(text.substring(lastIndex, start)));
         }
 
-        const authorStr = match[1];
-        const yearStr = match[2];
-        const matchedIndex = this.findBestCitationMatch(authorStr, yearStr);
+        let matchedIndex = -1;
+        if (match[3]) {
+          const num = parseInt(match[3], 10);
+          if (num >= 1 && num <= this.parsedCitations.length) matchedIndex = num - 1;
+        } else {
+          const authorStr = match[1];
+          const yearStr = match[2];
+          matchedIndex = this.findBestCitationMatch(authorStr, yearStr);
+        }
 
         if (matchedIndex !== -1) {
           const citeNum = matchedIndex + 1;
@@ -814,8 +821,8 @@
           btn.className = 'inline-citation-badge';
           btn.dataset.citeIdx = citeNum;
           btn.dataset.citeTarget = `cite-${citeNum}`;
-          btn.setAttribute('aria-label', `Citation [${citeNum}]: ${authorStr} (${yearStr})`);
-          btn.innerHTML = `${match[0]}<sup class="cite-num-sup">[${citeNum}]</sup>`;
+          btn.setAttribute('aria-label', `Citation [${citeNum}]: ${citeData.author || ''} ${citeData.year || ''}`.trim());
+          btn.innerHTML = match[3] ? `<sup class="cite-num-sup">[${citeNum}]</sup>` : `${match[0]}<sup class="cite-num-sup">[${citeNum}]</sup>`;
           fragment.appendChild(btn);
         } else {
           fragment.appendChild(document.createTextNode(match[0]));
@@ -1067,6 +1074,29 @@
       if (this.popoverEl) {
         this.popoverEl.classList.remove('popover-visible');
       }
+    },
+
+    initFootnotesAndEndnotes(container) {
+      if (!container) return;
+      const scrollAndPulse = (targetEl) => {
+        if (!targetEl) return;
+        targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        targetEl.classList.add('citation-highlight-pulse');
+        setTimeout(() => targetEl.classList.remove('citation-highlight-pulse'), 2800);
+      };
+      container.querySelectorAll('.footnote-ref a[href^="#"], .studio-footnotes a[href^="#"]').forEach(link => {
+        if (link.dataset.fnBound) return;
+        link.dataset.fnBound = '1';
+        link.addEventListener('click', (e) => {
+          const id = (link.getAttribute('href') || '').slice(1);
+          if (!id) return;
+          const target = document.getElementById(id);
+          if (target) {
+            e.preventDefault();
+            scrollAndPulse(target);
+          }
+        });
+      });
     },
 
     jumpToCitation(citeNum, originBadge) {

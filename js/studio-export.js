@@ -183,8 +183,17 @@
 
   function parseStylesXml(xmlStr) {
     const styles = new Map();
-    if (!xmlStr) return styles;
+    let docDefaultRPr = null;
+    let docDefaultPPr = null;
+    if (!xmlStr) return { styles, docDefaultRPr, docDefaultPPr };
     const doc = new DOMParser().parseFromString(xmlStr, 'application/xml');
+    const dd = doc.getElementsByTagNameNS('*', 'docDefaults')[0];
+    if (dd) {
+      const rPrDef = firstDirectChild(dd, 'rPrDefault');
+      const pPrDef = firstDirectChild(dd, 'pPrDefault');
+      docDefaultRPr = firstDirectChild(rPrDef, 'rPr');
+      docDefaultPPr = firstDirectChild(pPrDef, 'pPr');
+    }
     for (const st of doc.getElementsByTagNameNS('*', 'style')) {
       const id = getWAttr(st, 'styleId');
       if (!id) continue;
@@ -210,7 +219,23 @@
         rPr
       });
     }
-    return styles;
+    return { styles, docDefaultRPr, docDefaultPPr };
+  }
+
+  function parseCorePropsXml(xmlStr) {
+    if (!xmlStr) return {};
+    const doc = new DOMParser().parseFromString(xmlStr, 'application/xml');
+    const getTag = (name) => (doc.getElementsByTagNameNS('*', name)[0]?.textContent || '').trim();
+    const keywordsRaw = getTag('keywords') || getTag('subject');
+    const keywords = keywordsRaw
+      ? keywordsRaw.split(/[,;၊·]+/).map(s => s.trim()).filter(Boolean)
+      : [];
+    return {
+      title: getTag('title'),
+      creator: getTag('creator'),
+      description: getTag('description'),
+      keywords
+    };
   }
 
   function parseNumberingXml(xmlStr) {
@@ -256,10 +281,13 @@
     return notes;
   }
 
-  function resolveStyleMeta(styleId, stylesMap) {
+  function resolveStyleMeta(styleId, stylesData) {
+    const stylesMap = stylesData.styles || stylesData;
     const seen = new Set();
     let cur = stylesMap.get(styleId);
+    const rPrChain = [];
     const out = { names: [], outlineLvl: null, numId: '', ilvl: 0, jc: '', hasLeftBorder: false, rPrList: [] };
+    if (stylesData.docDefaultRPr) out.rPrList.push(stylesData.docDefaultRPr);
     while (cur && !seen.has(cur.id)) {
       seen.add(cur.id);
       if (cur.name) out.names.push(cur.name);
@@ -267,9 +295,10 @@
       if (!out.numId && cur.numId) { out.numId = cur.numId; out.ilvl = cur.ilvl; }
       if (!out.jc && cur.jc) out.jc = cur.jc;
       if (cur.hasLeftBorder) out.hasLeftBorder = true;
-      if (cur.rPr) out.rPrList.push(cur.rPr);
+      if (cur.rPr) rPrChain.unshift(cur.rPr);
       cur = cur.basedOn ? stylesMap.get(cur.basedOn) : null;
     }
+    out.rPrList.push(...rPrChain);
     return out;
   }
 
@@ -282,11 +311,16 @@
 
   function mergeRunProps(rPrNodes) {
     const props = { bold: false, italic: false, underline: false, strike: false, vertAlign: '', highlight: '', color: '', font: '', sz: 0 };
-    // Apply base styles first, direct rPr last
     for (const rPr of rPrNodes) {
       if (!rPr) continue;
-      const b = readBoolProp(rPr, 'b'); if (b !== null) props.bold = b;
-      const i = readBoolProp(rPr, 'i'); if (i !== null) props.italic = i;
+      const b = readBoolProp(rPr, 'b');
+      const bCs = readBoolProp(rPr, 'bCs');
+      if (b !== null) props.bold = b;
+      else if (bCs !== null) props.bold = bCs;
+      const i = readBoolProp(rPr, 'i');
+      const iCs = readBoolProp(rPr, 'iCs');
+      if (i !== null) props.italic = i;
+      else if (iCs !== null) props.italic = iCs;
       const uEl = firstDirectChild(rPr, 'u');
       if (uEl) props.underline = getWAttr(uEl, 'val').toLowerCase() !== 'none';
       const s = readBoolProp(rPr, 'strike') ?? readBoolProp(rPr, 'dstrike');
@@ -303,15 +337,16 @@
       const rf = firstDirectChild(rPr, 'rFonts');
       if (rf) props.font = getWAttr(rf, 'ascii') || getWAttr(rf, 'hAnsi') || getWAttr(rf, 'cs') || props.font;
       const sz = firstDirectChild(rPr, 'sz');
-      if (sz) {
-        const sv = Number(getWAttr(sz, 'val'));
-        if (Number.isFinite(sv) && sv > 0) props.sz = sv;
-      }
+      const szCs = firstDirectChild(rPr, 'szCs');
+      const sv = sz ? Number(getWAttr(sz, 'val')) : 0;
+      const scv = szCs ? Number(getWAttr(szCs, 'val')) : 0;
+      const bestSz = Math.max(Number.isFinite(sv) ? sv : 0, Number.isFinite(scv) ? scv : 0);
+      if (bestSz > 0) props.sz = bestSz;
     }
     return props;
   }
 
-  function detectHeadingLevel(pStyleId, styleMeta, pPr, runsInfo) {
+  function detectHeadingLevel(pStyleId, styleMeta, pPr, runsInfo, defaultSz = 24) {
     const directOutline = firstDirectChild(pPr, 'outlineLvl');
     if (directOutline) {
       const lvl = Number(getWAttr(directOutline, 'val'));
@@ -322,52 +357,179 @@
       const s = raw.trim().toLowerCase();
       if (s === 'title' || s === 'document title') return 1;
       if (s === 'subtitle') return 2;
-      const m = s.match(/^(?:heading|toc\s*heading|h)\s*([1-6])$/i) || s.match(/^([1-6])$/);
+      const m = s.match(/^(?:heading|toc\s*heading|h|ခေါင်းစဉ်)\s*([1-6])$/i) || s.match(/^([1-6])$/);
       if (m) return Number(m[1]);
-      if (/^heading\s*([1-6])/i.test(s)) return Number(s.match(/([1-6])/)[1]);
+      if (/^(?:heading|chapter|section)\s*([1-6])/i.test(s)) return Number(s.match(/([1-6])/)[1]);
+      if (/(?:^|\s)chapter(?:\s|$)/i.test(s)) return 1;
     }
     if (styleMeta.outlineLvl !== null && styleMeta.outlineLvl >= 0 && styleMeta.outlineLvl <= 5) {
       return styleMeta.outlineLvl + 1;
     }
-    // Heuristic for manually-styled headings (short single-line bold/large text)
-    if (runsInfo.textLen > 0 && runsInfo.textLen <= 120 && !/[.!?။]$/.test(runsInfo.plainText)) {
-      if (runsInfo.minSz >= 36) return 1;
-      if (runsInfo.minSz >= 30 || (runsInfo.allBold && runsInfo.minSz >= 26)) return 2;
-      if (runsInfo.allBold && runsInfo.minSz >= 23) return 3;
+
+    // Heuristic for Burmese & English manual headings (without formal Word Heading styles)
+    const pt = runsInfo.plainText || '';
+    const sentenceCount = pt.split(/[။.!?]+/).filter(x => x.trim().length > 0).length;
+    if (runsInfo.textLen > 0 && runsInfo.textLen <= 140 && sentenceCount <= 2 && !/[,၊]$/.test(pt)) {
+      const isNumberedMm = /^([၀-၉\d]{1,2}[။\)]|\([၀-၉\d]{1,2}\)|အခန်း\s*[\(（]?[၀-၉\d]+|နိဒါန်း|နိဂုံး|အကျဉ်းချုပ်|ကိုးကားချက်များ|ကျမ်းကိုးစာရင်း|abstract|keywords?|references?|bibliography|introduction|conclusion|methodology)/i.test(pt);
+      const isSubNumbered = /^([၀-၉\d]+\.[၀-၉\d]+|\([က-အa-zA-Z0-9]\))/.test(pt);
+      const effSz = runsInfo.minSz || defaultSz;
+      if (effSz >= 36) return 1;
+      if (effSz >= 30 || (runsInfo.allBold && effSz >= defaultSz + 4)) return 2;
+      if (runsInfo.allBold && (isNumberedMm || effSz >= defaultSz || runsInfo.textLen <= 85)) {
+        return isSubNumbered ? 3 : 2;
+      }
+      if (isNumberedMm && runsInfo.textLen <= 85 && effSz >= defaultSz) return isSubNumbered ? 3 : 2;
     }
     return 0;
   }
 
-  /** Import .docx -> rich, structured HTML (tables, headings, lists, formatting, links, images, footnotes) */
-  async function importDocx(file) {
+  function extractStructuredMetadata(items, coreProps) {
+    const isMyText = (s) => /[\u1000-\u109F]/.test(String(s || ''));
+    const stripTags = (h) => new DOMParser().parseFromString(`<div>${h || ''}</div>`, 'text/html').body.textContent.replace(/\s+/g, ' ').trim();
+    const meta = {
+      titleMm: '',
+      titleEn: '',
+      abstractMm: '',
+      abstractEn: '',
+      keywords: Array.isArray(coreProps.keywords) ? [...coreProps.keywords] : [],
+      methodology: '',
+      references: [],
+      chapters: [],
+      author: coreProps.creator || '',
+      bodyItems: []
+    };
+
+    if (coreProps.title) {
+      if (isMyText(coreProps.title)) meta.titleMm = coreProps.title;
+      else meta.titleEn = coreProps.title;
+    }
+
+    let mode = 'body';
+    let abstractLines = [];
+    let methodLines = [];
+
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      if (!it || it.type === 'hr') {
+        meta.bodyItems.push(it);
+        continue;
+      }
+      const txt = stripTags(it.html);
+      const isHead = it.type === 'block' && /^<h([1-6])\b/i.test(it.html);
+      const headLevel = isHead ? Number(it.html.match(/^<h([1-6])/i)[1]) : 0;
+
+      // Capture top Document Title (first Title-styled H1 or opening H1 before body starts)
+      if (!meta.titleMm && !meta.titleEn && isHead && (it.isTitleStyle || (i === 0 && headLevel === 1))) {
+        if (isMyText(txt)) meta.titleMm = txt;
+        else meta.titleEn = txt;
+        if (it.isTitleStyle) continue; // move document title to CMS Title field without duplicating top banner
+      }
+
+      // Detect Keywords line anywhere near top or under abstract
+      const kwMatch = txt.match(/^(?:Keywords?|Key\s*words|အဓိက\s*စကားလုံးများ|သော့ချက်စကားလုံးများ)\s*[:\-—–]\s*(.+)$/i);
+      if (kwMatch) {
+        const kws = kwMatch[1].split(/[,;၊·]+/).map(s => s.trim()).filter(Boolean);
+        kws.forEach(k => { if (!meta.keywords.includes(k)) meta.keywords.push(k); });
+        continue;
+      }
+
+      if (isHead) {
+        if (/^(?:abstract|executive\s+summary|summary|အကျဉ်းချုပ်)\b/i.test(txt)) {
+          mode = 'abstract';
+          continue;
+        }
+        if (/^(?:references|bibliography|works\s+cited|ကိုးကားချက်များ|ကျမ်းကိုးစာရင်း)\b/i.test(txt)) {
+          mode = 'references';
+          continue;
+        }
+        if (/^(?:methodology|research\s+design|methods|သုတေသန\s*နည်းလမ်း)\b/i.test(txt)) {
+          mode = 'methodology';
+          meta.bodyItems.push(it);
+          continue;
+        }
+        mode = 'body';
+      }
+
+      if (mode === 'abstract') {
+        if (txt) abstractLines.push(txt);
+        continue;
+      }
+      if (mode === 'references') {
+        if (it.type === 'list' || /^<p\b/i.test(it.html)) {
+          if (txt && txt.length > 4) meta.references.push(txt.replace(/^\[\d+\]\s*/, ''));
+          continue;
+        }
+      }
+      if (mode === 'methodology' && txt && !isHead) {
+        methodLines.push(txt);
+      }
+
+      if (isHead) {
+        meta.chapters.push({ level: headLevel, text: txt });
+      }
+      meta.bodyItems.push(it);
+    }
+
+    if (abstractLines.length) {
+      const joined = abstractLines.join(' ');
+      if (isMyText(joined)) meta.abstractMm = joined;
+      else meta.abstractEn = joined;
+    } else if (coreProps.description) {
+      if (isMyText(coreProps.description)) meta.abstractMm = coreProps.description;
+      else meta.abstractEn = coreProps.description;
+    } else {
+      // Fallback: first substantive paragraph for summary if empty
+      const firstPara = meta.bodyItems.find(x => x.type === 'block' && /^<p\b/i.test(x.html));
+      if (firstPara) {
+        const preview = stripTags(firstPara.html).slice(0, 260);
+        if (isMyText(preview)) meta.abstractMm = preview;
+        else meta.abstractEn = preview;
+      }
+    }
+
+    if (methodLines.length) meta.methodology = methodLines.join(' ');
+    return meta;
+  }
+
+  /** Parse .docx -> { html, meta } preserving tables, headings, captions, images, links, footnotes & CMS metadata */
+  async function parseDocx(file) {
     const buf = await file.arrayBuffer();
     const zip = await readZipArchive(buf);
     const xmlStr = await zip.getText('word/document.xml');
     if (!xmlStr) throw new Error('word/document.xml not found inside DOCX');
 
-    const [stylesXml, numberingXml, relsXml, footnotesXml, endnotesXml] = await Promise.all([
+    const [stylesXml, numberingXml, relsXml, fnRelsXml, enRelsXml, footnotesXml, endnotesXml, coreXml] = await Promise.all([
       zip.getText('word/styles.xml'),
       zip.getText('word/numbering.xml'),
       zip.getText('word/_rels/document.xml.rels'),
+      zip.getText('word/_rels/footnotes.xml.rels'),
+      zip.getText('word/_rels/endnotes.xml.rels'),
       zip.getText('word/footnotes.xml'),
-      zip.getText('word/endnotes.xml')
+      zip.getText('word/endnotes.xml'),
+      zip.getText('docProps/core.xml')
     ]);
 
-    const stylesMap = parseStylesXml(stylesXml);
+    const stylesData = parseStylesXml(stylesXml);
+    const defaultProps = stylesData.docDefaultRPr ? mergeRunProps([stylesData.docDefaultRPr]) : { sz: 24 };
+    const defaultSz = defaultProps.sz || 24;
     const numbering = parseNumberingXml(numberingXml);
     const relsMap = parseRelsXml(relsXml);
+    const fnRelsMap = parseRelsXml(fnRelsXml);
+    const enRelsMap = parseRelsXml(enRelsXml);
     const footnotesMap = parseNotesXml(footnotesXml, 'footnote');
     const endnotesMap = parseNotesXml(endnotesXml, 'endnote');
+    const coreProps = parseCorePropsXml(coreXml);
     const mediaDataCache = new Map();
     const collectedNotes = [];
 
-    const resolveMediaDataUrl = async (rId) => {
+    const resolveMediaDataUrl = async (rId, activeRels = relsMap) => {
       if (!rId) return '';
-      if (mediaDataCache.has(rId)) return mediaDataCache.get(rId);
-      const rel = relsMap.get(rId);
+      const cacheKey = `${activeRels === relsMap ? 'doc' : 'note'}:${rId}`;
+      if (mediaDataCache.has(cacheKey)) return mediaDataCache.get(cacheKey);
+      const rel = activeRels.get(rId) || relsMap.get(rId);
       if (!rel || !rel.target) return '';
       if (rel.mode === 'External' && /^https?:\/\//i.test(rel.target)) {
-        mediaDataCache.set(rId, rel.target);
+        mediaDataCache.set(cacheKey, rel.target);
         return rel.target;
       }
       const normalized = rel.target.startsWith('word/') ? rel.target : `word/${rel.target.replace(/^\/+/, '')}`;
@@ -382,11 +544,11 @@
       } else {
         dataUrl = `data:${mime};base64,${bytesToBase64(rawBytes)}`;
       }
-      mediaDataCache.set(rId, dataUrl);
+      mediaDataCache.set(cacheKey, dataUrl);
       return dataUrl;
     };
 
-    const renderRun = async (rEl, baseRPrList, stats) => {
+    const renderRun = async (rEl, baseRPrList, stats, activeRels = relsMap) => {
       const directRPr = firstDirectChild(rEl, 'rPr');
       const props = mergeRunProps([...baseRPrList, directRPr]);
       let out = '';
@@ -394,12 +556,10 @@
 
       for (const ch of rEl.children) {
         const ln = ch.localName;
-        if (ln === 't' || ln === 'instrText') {
-          if (ln === 't') {
-            const t = ch.textContent || '';
-            runText += t;
-            out += escXml(t);
-          }
+        if (ln === 't') {
+          const t = ch.textContent || '';
+          runText += t;
+          out += escXml(t);
         } else if (ln === 'br' || ln === 'cr') {
           out += '<br>';
         } else if (ln === 'tab') {
@@ -410,10 +570,14 @@
           const imgData = ch.getElementsByTagNameNS('*', 'imagedata')[0];
           const rId = blip?.getAttribute('r:embed') || blip?.getAttribute('r:link') || imgData?.getAttribute('r:id') || '';
           const docPr = ch.getElementsByTagNameNS('*', 'docPr')[0];
-          const alt = docPr?.getAttribute('descr') || docPr?.getAttribute('name') || 'Imported image';
-          const src = await resolveMediaDataUrl(rId);
+          const extent = ch.getElementsByTagNameNS('*', 'extent')[0];
+          const cx = Number(extent?.getAttribute('cx') || 0);
+          const widthPx = cx > 0 ? Math.min(900, Math.max(48, Math.round(cx / 9525))) : 0;
+          const alt = docPr?.getAttribute('descr') || docPr?.getAttribute('title') || docPr?.getAttribute('name') || 'Imported image';
+          const src = await resolveMediaDataUrl(rId, activeRels);
           if (src) {
-            out += `<img src="${escXml(src)}" alt="${escXml(alt)}">`;
+            const wStyle = widthPx ? ` style="max-width:100%;width:${widthPx}px"` : '';
+            out += `<img src="${escXml(src)}" alt="${escXml(alt)}"${wStyle}>`;
             stats.hasMedia = true;
           }
         } else if (ln === 'footnoteReference' || ln === 'endnoteReference') {
@@ -422,10 +586,11 @@
           const srcMap = ln === 'endnoteReference' ? endnotesMap : footnotesMap;
           if (id && srcMap.has(id)) {
             const noteKey = `${prefix}-${id}`;
+            const label = prefix === 'en' ? `E${id}` : `${id}`;
             if (!collectedNotes.some(x => x.key === noteKey)) {
-              collectedNotes.push({ key: noteKey, label: `${prefix === 'en' ? 'E' : ''}${id}`, el: srcMap.get(id) });
+              collectedNotes.push({ key: noteKey, refId: `${prefix}ref-${id}`, prefix, label, el: srcMap.get(id) });
             }
-            out += `<sup class="footnote-ref"><a href="#${escXml(noteKey)}">[${escXml(id)}]</a></sup>`;
+            out += `<sup class="footnote-ref" id="${escXml(prefix + 'ref-' + id)}"><a href="#${escXml(noteKey)}">[${escXml(label)}]</a></sup>`;
             stats.hasInlineMarkup = true;
           }
         }
@@ -457,22 +622,50 @@
       return wrapped;
     };
 
-    const renderParagraphInline = async (pEl, baseRPrList) => {
+    const renderParagraphInline = async (pEl, baseRPrList, activeRels = relsMap) => {
       const stats = { textLen: 0, plainText: '', allBold: true, minSz: 0, hasMedia: false, hasInlineMarkup: false };
       let inner = '';
+      let fieldHref = '';
+      let inFieldResult = false;
+      let fieldHtml = '';
+
       for (const ch of pEl.children) {
         const ln = ch.localName;
         if (ln === 'r') {
-          inner += await renderRun(ch, baseRPrList, stats);
+          const fldChar = firstDirectChild(ch, 'fldChar');
+          const instr = firstDirectChild(ch, 'instrText');
+          if (fldChar) {
+            const fType = getWAttr(fldChar, 'fldCharType');
+            if (fType === 'begin') { fieldHref = ''; inFieldResult = false; fieldHtml = ''; }
+            else if (fType === 'separate') { inFieldResult = true; }
+            else if (fType === 'end') {
+              if (fieldHref && fieldHtml) {
+                inner += `<a href="${escXml(fieldHref)}"${fieldHref.startsWith('http') ? ' target="_blank" rel="noopener noreferrer"' : ''}>${fieldHtml}</a>`;
+              } else if (fieldHtml) {
+                inner += fieldHtml;
+              }
+              fieldHref = ''; inFieldResult = false; fieldHtml = '';
+            }
+            continue;
+          }
+          if (instr && /HYPERLINK\s+/i.test(instr.textContent || '')) {
+            const hm = (instr.textContent || '').match(/HYPERLINK\s+(?:\\l\s+)?"([^"]+)"/i);
+            if (hm) fieldHref = hm[1].trim();
+            continue;
+          }
+          const rendered = await renderRun(ch, baseRPrList, stats, activeRels);
+          if (inFieldResult && fieldHref) fieldHtml += rendered;
+          else inner += rendered;
         } else if (ln === 'hyperlink') {
           const rId = ch.getAttribute('r:id') || '';
           const anchor = getWAttr(ch, 'anchor');
           let href = '';
-          if (rId && relsMap.has(rId)) href = relsMap.get(rId).target;
+          if (rId && activeRels.has(rId)) href = activeRels.get(rId).target;
+          else if (rId && relsMap.has(rId)) href = relsMap.get(rId).target;
           else if (anchor) href = `#${anchor}`;
           let linkHtml = '';
           for (const hr of directChildren(ch, 'r')) {
-            linkHtml += await renderRun(hr, baseRPrList, stats);
+            linkHtml += await renderRun(hr, baseRPrList, stats, activeRels);
           }
           if (linkHtml) {
             inner += href && /^(https?:\/\/|mailto:|#)/i.test(href)
@@ -481,13 +674,13 @@
           }
         } else if (ln === 'ins' || ln === 'smartTag') {
           for (const sr of directChildren(ch, 'r')) {
-            inner += await renderRun(sr, baseRPrList, stats);
+            inner += await renderRun(sr, baseRPrList, stats, activeRels);
           }
         } else if (ln === 'sdt') {
           const sdtContent = firstDirectChild(ch, 'sdtContent');
           if (sdtContent) {
             for (const sr of directChildren(sdtContent, 'r')) {
-              inner += await renderRun(sr, baseRPrList, stats);
+              inner += await renderRun(sr, baseRPrList, stats, activeRels);
             }
           }
         }
@@ -499,30 +692,42 @@
     const convertParagraph = async (pEl, options = {}) => {
       const pPr = firstDirectChild(pEl, 'pPr');
       const pStyleId = getWAttr(firstDirectChild(pPr, 'pStyle'), 'val');
-      const styleMeta = resolveStyleMeta(pStyleId, stylesMap);
+      const styleMeta = resolveStyleMeta(pStyleId, stylesData);
+      const pRPr = firstDirectChild(pPr, 'rPr');
+      const combinedRPr = pRPr ? [...styleMeta.rPrList, pRPr] : styleMeta.rPrList;
       const jc = getWAttr(firstDirectChild(pPr, 'jc'), 'val') || styleMeta.jc;
       const pBdr = firstDirectChild(pPr, 'pBdr');
+      const hasSectPr = !!firstDirectChild(pPr, 'sectPr');
       const numPr = firstDirectChild(pPr, 'numPr');
       const numId = getWAttr(firstDirectChild(numPr, 'numId'), 'val') || styleMeta.numId;
       const ilvl = numPr && firstDirectChild(numPr, 'ilvl')
         ? Number(getWAttr(firstDirectChild(numPr, 'ilvl'), 'val'))
         : styleMeta.ilvl;
 
-      const { inner, stats } = await renderParagraphInline(pEl, styleMeta.rPrList);
+      const { inner, stats } = await renderParagraphInline(pEl, combinedRPr);
 
-      // Horizontal rule on empty paragraph with bottom border
-      if (!inner && firstDirectChild(pBdr, 'bottom')) {
-        return { type: 'block', html: '<hr>' };
+      if (!inner && (firstDirectChild(pBdr, 'bottom') || hasSectPr)) {
+        return { type: 'hr', html: '<hr>' };
       }
       if (!inner) return null;
 
       // Standalone image paragraph -> <figure>
-      if (stats.hasMedia && !stats.plainText && /^<img\b[^>]*>$/i.test(inner)) {
-        return { type: 'block', html: `<figure>${inner}</figure>` };
+      if (stats.hasMedia && !stats.plainText && /^<(?:a\b[^>]*>)?<img\b[^>]*>(?:<\/a>)?$/i.test(inner)) {
+        return { type: 'figure', imgHtml: inner, html: `<figure class="my-5 text-center">${inner}</figure>` };
       }
 
+      const styleLabel = [pStyleId, ...styleMeta.names].join(' ').toLowerCase();
       const alignMap = { center: 'center', right: 'right', both: 'justify', justify: 'justify' };
       const alignCss = alignMap[jc?.toLowerCase()] ? ` style="text-align:${alignMap[jc.toLowerCase()]}"` : '';
+
+      // Caption detection (Style = Caption or explicit Figure/Table caption prefix)
+      const isCaption = !options.inTable && (
+        /\bcaption\b/.test(styleLabel) ||
+        /^(?:Figure|Fig\.?|Table|Tbl\.?|ပုံ|ဇယား)\s*[\(（]?[\d\u1040-\u1049]+[\)）]?\s*[:.\-—–]/.test(stats.plainText)
+      );
+      if (isCaption && stats.plainText.length <= 240) {
+        return { type: 'caption', text: inner, plainText: stats.plainText, html: `<p class="text-xs text-muted text-center italic">${inner}</p>` };
+      }
 
       // List item
       if (numId && numId !== '0' && !options.inTable) {
@@ -531,13 +736,13 @@
       }
 
       // Heading
-      const headingLevel = options.inTable ? 0 : detectHeadingLevel(pStyleId, styleMeta, pPr, stats);
+      const headingLevel = options.inTable ? 0 : detectHeadingLevel(pStyleId, styleMeta, pPr, stats, defaultSz);
       if (headingLevel >= 1 && headingLevel <= 6) {
-        return { type: 'block', html: `<h${headingLevel}${alignCss}>${inner}</h${headingLevel}>` };
+        const isTitleStyle = /\btitle\b/i.test(styleLabel) && !/\bsubtitle\b/i.test(styleLabel);
+        return { type: 'block', isTitleStyle, html: `<h${headingLevel}${alignCss}>${inner}</h${headingLevel}>` };
       }
 
       // Blockquote / Callout
-      const styleLabel = [pStyleId, ...styleMeta.names].join(' ').toLowerCase();
       const indEl = firstDirectChild(pPr, 'ind');
       const leftInd = Number(getWAttr(indEl, 'left') || getWAttr(indEl, 'start') || 0);
       if (!options.inTable && (/quote|blockquote|callout/.test(styleLabel) || firstDirectChild(pBdr, 'left') || styleMeta.hasLeftBorder || leftInd >= 720)) {
@@ -555,7 +760,7 @@
       return { type: 'block', html: `<p${alignCss}>${inner}</p>` };
     };
 
-    const convertTable = async (tblEl) => {
+    const convertTable = async (tblEl, pendingCaption = '') => {
       const trs = directChildren(tblEl, 'tr');
       if (!trs.length) return '';
 
@@ -563,9 +768,8 @@
       const tblLook = firstDirectChild(tblPr, 'tblLook');
       const firstRowLook = getWAttr(tblLook, 'firstRow') === '1';
 
-      // Track vertical merges by column index
       const gridRows = [];
-      const activeVMerge = new Map(); // colIdx -> cellObj
+      const activeVMerge = new Map();
 
       for (let rIdx = 0; rIdx < trs.length; rIdx++) {
         const tr = trs[rIdx];
@@ -608,9 +812,14 @@
 
           const shd = firstDirectChild(tcPr, 'shd');
           const fill = getWAttr(shd, 'fill');
+          const vAlignEl = firstDirectChild(tcPr, 'vAlign');
+          const vAlignVal = getWAttr(vAlignEl, 'val').toLowerCase();
           const cellAlign = cellParts.length === 1 && cellParts[0].alignCss ? cellParts[0].alignCss : '';
           const bgStyle = fill && /^[0-9a-f]{6}$/i.test(fill) && !/^(ffffff|auto)$/i.test(fill)
             ? `background-color:#${fill};`
+            : '';
+          const vStyle = (vAlignVal === 'center' || vAlignVal === 'bottom' || vAlignVal === 'top')
+            ? `vertical-align:${vAlignVal === 'center' ? 'middle' : vAlignVal};`
             : '';
 
           const cellObj = {
@@ -618,16 +827,13 @@
             colspan,
             rowspan: 1,
             cellAlign,
-            bgStyle,
+            inlineStyle: `${bgStyle}${vStyle}`,
             html: cellHtml || '&nbsp;'
           };
           cells.push(cellObj);
 
-          if (vMergeEl && vMergeVal === 'restart') {
-            activeVMerge.set(colIdx, cellObj);
-          } else {
-            activeVMerge.delete(colIdx);
-          }
+          if (vMergeEl && vMergeVal === 'restart') activeVMerge.set(colIdx, cellObj);
+          else activeVMerge.delete(colIdx);
           colIdx += colspan;
         }
         gridRows.push({ isHeaderRow, cells });
@@ -639,12 +845,9 @@
           if (c.tag === 'th') attrs.push('scope="col"');
           if (c.colspan > 1) attrs.push(`colspan="${c.colspan}"`);
           if (c.rowspan > 1) attrs.push(`rowspan="${c.rowspan}"`);
-          if (c.bgStyle) {
-            const alignVal = c.cellAlign ? c.cellAlign.replace(/^ style="|"$|text-align:/g, '') : '';
-            attrs.push(`style="${c.bgStyle}${alignVal ? `text-align:${alignVal};` : ''}"`);
-          } else if (c.cellAlign) {
-            attrs.push(c.cellAlign.trim());
-          }
+          const alignVal = c.cellAlign ? c.cellAlign.replace(/^ style="|"$|text-align:/g, '') : '';
+          const combinedStyle = `${c.inlineStyle}${alignVal ? `text-align:${alignVal};` : ''}`;
+          if (combinedStyle) attrs.push(`style="${combinedStyle}"`);
           return `<${c.tag}${attrs.length ? ' ' + attrs.join(' ') : ''}>${c.html}</${c.tag}>`;
         }).join('');
         return `<tr>${tds}</tr>`;
@@ -653,6 +856,7 @@
       const headRows = gridRows.filter(r => r.isHeaderRow);
       const bodyRows = gridRows.filter(r => !r.isHeaderRow);
       let html = '<table>';
+      if (pendingCaption) html += `<caption>${pendingCaption}</caption>`;
       if (headRows.length) html += `<thead>${headRows.map(renderRow).join('')}</thead>`;
       if (bodyRows.length) html += `<tbody>${bodyRows.map(renderRow).join('')}</tbody>`;
       html += '</table>';
@@ -661,18 +865,18 @@
 
     const doc = new DOMParser().parseFromString(xmlStr, 'application/xml');
     const body = doc.getElementsByTagNameNS('*', 'body')[0];
-    if (!body) return '<p></p>';
+    if (!body) return { html: '<p></p>', meta: { chapters: [], keywords: [], references: [] } };
 
-    const items = [];
+    const rawItems = [];
     const walkContainer = async (container) => {
       for (const ch of container.children) {
         const ln = ch.localName;
         if (ln === 'p') {
           const p = await convertParagraph(ch);
-          if (p) items.push(p);
+          if (p) rawItems.push(p);
         } else if (ln === 'tbl') {
           const tblHtml = await convertTable(ch);
-          if (tblHtml) items.push({ type: 'block', html: tblHtml });
+          if (tblHtml) rawItems.push({ type: 'table', html: tblHtml });
         } else if (ln === 'sdt') {
           const sdtContent = firstDirectChild(ch, 'sdtContent');
           if (sdtContent) await walkContainer(sdtContent);
@@ -680,6 +884,43 @@
       }
     };
     await walkContainer(body);
+
+    // Pair Captions with adjacent Figures or Tables
+    const pairedItems = [];
+    for (let i = 0; i < rawItems.length; i++) {
+      const cur = rawItems[i];
+      const next = rawItems[i + 1];
+      if (cur.type === 'figure' && next && next.type === 'caption') {
+        pairedItems.push({
+          type: 'block',
+          html: `<figure class="my-5 text-center">${cur.imgHtml}<figcaption class="text-xs text-muted mt-2">${next.text}</figcaption></figure>`
+        });
+        i++;
+      } else if (cur.type === 'caption' && next && next.type === 'figure') {
+        pairedItems.push({
+          type: 'block',
+          html: `<figure class="my-5 text-center">${next.imgHtml}<figcaption class="text-xs text-muted mt-2">${cur.text}</figcaption></figure>`
+        });
+        i++;
+      } else if (cur.type === 'caption' && next && next.type === 'table') {
+        pairedItems.push({
+          type: 'block',
+          html: next.html.replace('<table>', `<table><caption>${cur.text}</caption>`)
+        });
+        i++;
+      } else if (cur.type === 'table' && next && next.type === 'caption') {
+        pairedItems.push({
+          type: 'block',
+          html: cur.html.replace('<table>', `<table><caption>${next.text}</caption>`)
+        });
+        i++;
+      } else {
+        pairedItems.push(cur);
+      }
+    }
+
+    const meta = extractStructuredMetadata(pairedItems, coreProps);
+    const items = meta.bodyItems;
 
     // Group consecutive list items into <ul>/<ol>
     const outBlocks = [];
@@ -718,17 +959,18 @@
     }
     closeLists(0);
 
-    // Append footnotes & endnotes if present
+    // Append footnotes & endnotes if present (preserving links & back-references)
     if (collectedNotes.length) {
       const noteItems = [];
       for (const n of collectedNotes) {
+        const noteRels = n.prefix === 'en' ? enRelsMap : fnRelsMap;
         const parts = [];
         for (const p of directChildren(n.el, 'p')) {
-          const { inner } = await renderParagraphInline(p, []);
+          const { inner } = await renderParagraphInline(p, [], noteRels);
           if (inner) parts.push(inner);
         }
         if (parts.length) {
-          noteItems.push(`<li id="${escXml(n.key)}">${parts.join(' ')}</li>`);
+          noteItems.push(`<li id="${escXml(n.key)}" data-note-type="${n.prefix}"><span class="fn-badge">${n.prefix === 'en' ? 'Endnote' : 'Note'}</span> ${parts.join(' ')} <a href="#${escXml(n.refId)}" class="fn-backref" aria-label="Return to text">↩</a></li>`);
         }
       }
       if (noteItems.length) {
@@ -736,7 +978,14 @@
       }
     }
 
-    return outBlocks.join('\n') || '<p></p>';
+    meta.footnotesCount = collectedNotes.length;
+    return { html: outBlocks.join('\n') || '<p></p>', meta };
+  }
+
+  /** Backward-compatible .docx -> HTML string */
+  async function importDocx(file) {
+    const res = await parseDocx(file);
+    return res.html;
   }
 
   /** Export HTML -> Markdown */
@@ -919,6 +1168,7 @@
   }
 
   global.HtetStudioExport = {
+    parseDocx,
     importDocx,
     htmlToMarkdown,
     exportDocx,
