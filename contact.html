@@ -228,42 +228,9 @@
   <!-- Local Downloaded AOS CSS (Non-blocking) -->
   <link rel="stylesheet" href="css/aos.css">
 
-  <!-- Tailwind CSS Configuration Defined Before Deferred Script -->
-  <script>
-    window.tailwind = {
-      config: {
-        darkMode: ['class', '[data-theme="dark"]'],
-        theme: {
-          extend: {
-            screens: {
-              'xs': '400px'
-            },
-            colors: {
-              ivory: 'var(--bg-ivory)',
-              cream: 'var(--bg-cream)',
-              card: 'var(--bg-card)',
-              taupe: 'var(--border-taupe)',
-              charcoal: 'var(--text-charcoal)',
-              muted: 'var(--text-muted)',
-              faint: 'var(--text-faint)',
-              vermilion: {
-                DEFAULT: 'var(--accent-vermilion)',
-                light: '#E25B52',
-                dark: '#8A2B1D',
-                soft: 'var(--accent-vermilion-soft)'
-              }
-            },
-            fontFamily: {
-              serif: ['Cormorant Garamond', 'Pyidaungsu', 'Georgia', 'serif'],
-              sans: ['Pyidaungsu', 'Plus Jakarta Sans', 'system-ui', 'sans-serif'],
-              burmese: ['Pyidaungsu', 'sans-serif']
-            }
-          }
-        }
-      }
-    };
-  </script>
+  <!-- Tailwind CSS Engine & Custom Editorial Configuration -->
   <script src="js/tailwind.min.js"></script>
+  <script src="js/tailwind-config.js?v=4.2"></script>
   <link rel="stylesheet" href="css/custom.css">
   <script src="js/theme.js"></script>
   <!-- Telegram WebApp SDK & Mini App Controller -->

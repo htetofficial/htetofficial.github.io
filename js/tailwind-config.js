@@ -2,8 +2,8 @@
  * Htet Official — Editorial Design System Tailwind Configuration
  * Configures color tokens, typography scales, and responsive breakpoints.
  */
-window.tailwind = {
-  config: {
+(function () {
+  var cfg = {
     darkMode: ['class', '[data-theme="dark"]'],
     theme: {
       extend: {
@@ -32,5 +32,10 @@ window.tailwind = {
         }
       }
     }
+  };
+  if (window.tailwind && typeof window.tailwind === 'object') {
+    window.tailwind.config = cfg;
+  } else {
+    window.tailwind = { config: cfg };
   }
-};
+})();

@@ -827,11 +827,23 @@ body:not([data-lang="en"]) h4, body:not([data-lang="en"]) h5, body:not([data-lan
 .text-muted, [class~="text-muted"], [class*="text-muted/"] { color: var(--text-muted) !important; }
 .text-faint, [class~="text-faint"] { color: var(--text-faint) !important; }
 .text-white, [class~="text-white"] { color: #FFFFFF !important; }
+.text-ivory, [class~="text-ivory"] { color: var(--bg-ivory) !important; }
+.bg-charcoal, [class~="bg-charcoal"] {
+  background-color: var(--text-charcoal) !important;
+  color: var(--bg-ivory) !important;
+}
+.bg-charcoal i,
+.bg-charcoal span,
+[class~="bg-charcoal"] i,
+[class~="bg-charcoal"] span {
+  color: var(--bg-ivory) !important;
+}
 
 /* Vermilion Core Action Button & Accent System (Guarantees 100% Solid Visible Buttons) */
 .bg-vermilion,
 a.bg-vermilion,
 button.bg-vermilion,
+label.bg-vermilion,
 [class~="bg-vermilion"],
 .btn-vermilion {
   background-color: var(--accent-vermilion) !important;
@@ -846,6 +858,8 @@ a.bg-vermilion i,
 a.bg-vermilion span,
 button.bg-vermilion i,
 button.bg-vermilion span,
+label.bg-vermilion i,
+label.bg-vermilion span,
 [class~="bg-vermilion"] i,
 [class~="bg-vermilion"] span {
   color: #FFFFFF !important;
@@ -854,6 +868,7 @@ button.bg-vermilion span,
 .bg-vermilion:hover,
 a.bg-vermilion:hover,
 button.bg-vermilion:hover,
+label.bg-vermilion:hover,
 .bg-vermilion-dark,
 .hover\:bg-vermilion-dark:hover,
 [class*="hover:bg-vermilion-dark"]:hover {
@@ -863,26 +878,46 @@ button.bg-vermilion:hover,
 
 .bg-vermilion:active,
 a.bg-vermilion:active,
-button.bg-vermilion:active {
+button.bg-vermilion:active,
+label.bg-vermilion:active {
   background-color: var(--accent-vermilion-hover) !important;
   transform: scale(0.97);
 }
 
-/* Translucent Soft Vermilion Accents */
+/* Translucent Soft Vermilion Accents (Exact tokens only — never match selection:/hover: modifiers!) */
 .bg-vermilion-soft,
+.bg-vermilion\/5,
 .bg-vermilion\/10,
 .bg-vermilion\/15,
 .bg-vermilion\/20,
 .bg-vermilion\/25,
-[class*="bg-vermilion/"] {
+[class~="bg-vermilion/5"],
+[class~="bg-vermilion/10"],
+[class~="bg-vermilion/15"],
+[class~="bg-vermilion/20"],
+[class~="bg-vermilion/25"] {
   background-color: var(--accent-vermilion-soft) !important;
   color: var(--accent-vermilion) !important;
 }
 
-.bg-vermilion-soft i,
-.bg-vermilion-soft span,
-[class*="bg-vermilion/"] i,
-[class*="bg-vermilion/"] span {
+.bg-vermilion-soft > i,
+.bg-vermilion-soft > span,
+.bg-vermilion\/5 > i,
+.bg-vermilion\/5 > span,
+.bg-vermilion\/10 > i,
+.bg-vermilion\/10 > span,
+.bg-vermilion\/15 > i,
+.bg-vermilion\/15 > span,
+.bg-vermilion\/20 > i,
+.bg-vermilion\/20 > span,
+.bg-vermilion\/25 > i,
+.bg-vermilion\/25 > span,
+[class~="bg-vermilion/10"] > i,
+[class~="bg-vermilion/10"] > span,
+[class~="bg-vermilion/15"] > i,
+[class~="bg-vermilion/15"] > span,
+[class~="bg-vermilion/20"] > i,
+[class~="bg-vermilion/20"] > span {
   color: var(--accent-vermilion) !important;
 }
 
@@ -895,14 +930,22 @@ button.bg-vermilion:active {
 }
 
 .text-vermilion,
-[class~="text-vermilion"],
-[class*="text-vermilion"] {
+[class~="text-vermilion"] {
   color: var(--accent-vermilion) !important;
 }
 
 .border-vermilion,
 [class~="border-vermilion"],
-[class*="border-vermilion"] {
+.border-vermilion\/20,
+.border-vermilion\/25,
+.border-vermilion\/30,
+.border-vermilion\/40,
+.border-vermilion\/50,
+[class~="border-vermilion/20"],
+[class~="border-vermilion/25"],
+[class~="border-vermilion/30"],
+[class~="border-vermilion/40"],
+[class~="border-vermilion/50"] {
   border-color: var(--accent-vermilion) !important;
 }
 
@@ -912,6 +955,7 @@ button.bg-vermilion:active {
 }
 
 .hover\:border-vermilion:hover,
+.hover\:border-vermilion\/40:hover,
 .hover\:border-vermilion\/50:hover,
 [class*="hover:border-vermilion"]:hover {
   border-color: var(--accent-vermilion) !important;
@@ -7643,7 +7687,7 @@ body.studio-focus-mode .studio-toolbar-sticky {
   text-decoration: none;
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28);
 }
-.skip-link:where(:not(:focus-within, :focus, :active)) {
+.skip-link:not(:focus):not(:focus-visible):not(:active) {
   position: absolute !important;
   clip-path: inset(50%) !important;
   overflow: hidden !important;
