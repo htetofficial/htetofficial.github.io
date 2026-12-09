@@ -1375,7 +1375,12 @@
       try {
         const lower = file.name.toLowerCase();
         if (lower.endsWith('.docx')) {
-          activeEditor().innerHTML = await window.HtetStudioExport.importDocx(file);
+          const importedHtml = await window.HtetStudioExport.importDocx(file);
+          activeEditor().innerHTML = importedHtml;
+          if (state.htmlMode) {
+            const srcEl = state.editorLang === 'en' ? $('#html-source-en') : $('#html-source-mm');
+            if (srcEl) srcEl.value = importedHtml;
+          }
         } else {
           const text = await file.text();
           if (lower.endsWith('.html')) activeEditor().innerHTML = text;

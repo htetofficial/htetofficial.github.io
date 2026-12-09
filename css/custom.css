@@ -7478,6 +7478,8 @@ html[data-theme="amoled"] #article-up-next-toast {
 .studio-prose h1 { font-size: 1.85rem; line-height: 1.35; font-weight: 700; margin: 1.4rem 0 0.75rem; font-family: 'Playfair Display', 'Pyidaungsu', Georgia, serif; }
 .studio-prose h2 { font-size: 1.4rem; line-height: 1.4; font-weight: 700; margin: 1.25rem 0 0.65rem; font-family: 'Playfair Display', 'Pyidaungsu', Georgia, serif; }
 .studio-prose h3 { font-size: 1.15rem; line-height: 1.45; font-weight: 600; margin: 1rem 0 0.5rem; }
+.studio-prose h4 { font-size: 1.05rem; line-height: 1.45; font-weight: 600; margin: 0.9rem 0 0.4rem; }
+.studio-prose h5, .studio-prose h6 { font-size: 0.96rem; line-height: 1.45; font-weight: 600; margin: 0.8rem 0 0.35rem; color: var(--text-muted); }
 .studio-prose p { margin: 0.75rem 0; line-height: 1.9; }
 .studio-prose blockquote, .editorial-quote {
   border-left: 4px solid #B83A2D;

@@ -545,6 +545,7 @@ function sanitizeHtml(html) {
   const safeCss = new Set([
     'color','background','background-color','text-align','font-family','font-size',
     'font-weight','font-style','text-decoration','line-height','letter-spacing',
+    'border','border-collapse','vertical-align','list-style-type',
     'border-left','border-color','border-width','border-radius','padding',
     'padding-left','padding-right','padding-top','padding-bottom',
     'margin','margin-top','margin-bottom','max-width','width','display'

@@ -72,8 +72,8 @@
     return new Blob([...localParts, ...centralParts, eocd], { type: 'application/zip' });
   }
 
-  /** Parse ZIP entries (STORE + DEFLATE via DecompressionStream) */
-  async function extractZipFile(arrayBuffer, targetName) {
+  /** Parse all ZIP entries (STORE + DEFLATE) on demand */
+  async function readZipArchive(arrayBuffer) {
     const bytes = new Uint8Array(arrayBuffer);
     const view = new DataView(arrayBuffer);
     let eocdPos = -1;
@@ -83,6 +83,7 @@
     if (eocdPos < 0) throw new Error('Invalid ZIP / DOCX file');
     const cdOffset = view.getUint32(eocdPos + 16, true);
     const total = view.getUint16(eocdPos + 10, true);
+    const entries = new Map();
     let p = cdOffset;
     for (let i = 0; i < total; i++) {
       if (view.getUint32(p, true) !== 0x02014b50) break;
@@ -93,46 +94,649 @@
       const cmtLen = view.getUint16(p + 32, true);
       const lfhOffset = view.getUint32(p + 42, true);
       const name = dec.decode(bytes.subarray(p + 46, p + 46 + nameLen));
-      if (name === targetName) {
-        const lNameLen = view.getUint16(lfhOffset + 26, true);
-        const lExtLen = view.getUint16(lfhOffset + 28, true);
-        const dataStart = lfhOffset + 30 + lNameLen + lExtLen;
-        const slice = bytes.subarray(dataStart, dataStart + compSize);
-        if (comp === 0) return dec.decode(slice);
-        if (comp === 8 && typeof DecompressionStream !== 'undefined') {
-          const ds = new DecompressionStream('deflate-raw');
-          const out = await new Response(new Blob([slice]).stream().pipeThrough(ds)).arrayBuffer();
-          return dec.decode(out);
-        }
-        throw new Error('Browser cannot inflate compressed DOCX stream');
-      }
+      entries.set(name, { comp, compSize, lfhOffset });
       p += 46 + nameLen + extLen + cmtLen;
     }
-    throw new Error(`${targetName} not found inside DOCX`);
+
+    const getBytes = async (targetName) => {
+      const meta = entries.get(targetName);
+      if (!meta) return null;
+      const lNameLen = view.getUint16(meta.lfhOffset + 26, true);
+      const lExtLen = view.getUint16(meta.lfhOffset + 28, true);
+      const dataStart = meta.lfhOffset + 30 + lNameLen + lExtLen;
+      const slice = bytes.subarray(dataStart, dataStart + meta.compSize);
+      if (meta.comp === 0) return slice;
+      if (meta.comp === 8 && typeof DecompressionStream !== 'undefined') {
+        const ds = new DecompressionStream('deflate-raw');
+        const out = await new Response(new Blob([slice]).stream().pipeThrough(ds)).arrayBuffer();
+        return new Uint8Array(out);
+      }
+      throw new Error('Browser cannot inflate compressed DOCX stream');
+    };
+
+    const getText = async (targetName) => {
+      const b = await getBytes(targetName);
+      return b ? dec.decode(b) : null;
+    };
+
+    return { entries, getBytes, getText };
   }
 
   function escXml(s) {
     return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 
-  /** Import .docx -> clean HTML */
+  function bytesToBase64(bytes) {
+    let bin = '';
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+    }
+    return btoa(bin);
+  }
+
+  function guessImageMime(path) {
+    const low = String(path || '').toLowerCase();
+    if (low.endsWith('.png')) return 'image/png';
+    if (low.endsWith('.jpg') || low.endsWith('.jpeg')) return 'image/jpeg';
+    if (low.endsWith('.webp')) return 'image/webp';
+    if (low.endsWith('.gif')) return 'image/gif';
+    if (low.endsWith('.svg')) return 'image/svg+xml';
+    return '';
+  }
+
+  function getWAttr(el, localName) {
+    if (!el) return '';
+    return el.getAttribute(`w:${localName}`) ?? el.getAttribute(localName) ?? '';
+  }
+
+  function directChildren(el, localName) {
+    if (!el) return [];
+    const out = [];
+    for (const ch of el.children) {
+      if (!localName || ch.localName === localName) out.push(ch);
+    }
+    return out;
+  }
+
+  function firstDirectChild(el, localName) {
+    if (!el) return null;
+    for (const ch of el.children) {
+      if (ch.localName === localName) return ch;
+    }
+    return null;
+  }
+
+  function parseRelsXml(xmlStr) {
+    const map = new Map();
+    if (!xmlStr) return map;
+    const doc = new DOMParser().parseFromString(xmlStr, 'application/xml');
+    for (const rel of doc.getElementsByTagNameNS('*', 'Relationship')) {
+      const id = rel.getAttribute('Id');
+      const target = rel.getAttribute('Target') || '';
+      const type = rel.getAttribute('Type') || '';
+      const mode = rel.getAttribute('TargetMode') || '';
+      if (id) map.set(id, { target, type, mode });
+    }
+    return map;
+  }
+
+  function parseStylesXml(xmlStr) {
+    const styles = new Map();
+    if (!xmlStr) return styles;
+    const doc = new DOMParser().parseFromString(xmlStr, 'application/xml');
+    for (const st of doc.getElementsByTagNameNS('*', 'style')) {
+      const id = getWAttr(st, 'styleId');
+      if (!id) continue;
+      const nameEl = firstDirectChild(st, 'name');
+      const basedOnEl = firstDirectChild(st, 'basedOn');
+      const pPr = firstDirectChild(st, 'pPr');
+      const rPr = firstDirectChild(st, 'rPr');
+      const outlineEl = firstDirectChild(pPr, 'outlineLvl');
+      const numPr = firstDirectChild(pPr, 'numPr');
+      const numIdEl = firstDirectChild(numPr, 'numId');
+      const ilvlEl = firstDirectChild(numPr, 'ilvl');
+      const jcEl = firstDirectChild(pPr, 'jc');
+      const pBdr = firstDirectChild(pPr, 'pBdr');
+      styles.set(id, {
+        id,
+        name: getWAttr(nameEl, 'val'),
+        basedOn: getWAttr(basedOnEl, 'val'),
+        outlineLvl: outlineEl ? Number(getWAttr(outlineEl, 'val')) : null,
+        numId: numIdEl ? getWAttr(numIdEl, 'val') : '',
+        ilvl: ilvlEl ? Number(getWAttr(ilvlEl, 'val')) : 0,
+        jc: jcEl ? getWAttr(jcEl, 'val') : '',
+        hasLeftBorder: !!firstDirectChild(pBdr, 'left'),
+        rPr
+      });
+    }
+    return styles;
+  }
+
+  function parseNumberingXml(xmlStr) {
+    const absMap = new Map();
+    const numMap = new Map();
+    if (!xmlStr) return { getListTag: () => null };
+    const doc = new DOMParser().parseFromString(xmlStr, 'application/xml');
+    for (const abs of doc.getElementsByTagNameNS('*', 'abstractNum')) {
+      const absId = getWAttr(abs, 'abstractNumId');
+      const lvls = new Map();
+      for (const lvl of directChildren(abs, 'lvl')) {
+        const ilvl = Number(getWAttr(lvl, 'ilvl') || 0);
+        const fmt = getWAttr(firstDirectChild(lvl, 'numFmt'), 'val') || 'bullet';
+        lvls.set(ilvl, fmt === 'bullet' ? 'ul' : 'ol');
+      }
+      absMap.set(absId, lvls);
+    }
+    for (const num of doc.getElementsByTagNameNS('*', 'num')) {
+      const numId = getWAttr(num, 'numId');
+      const absRef = getWAttr(firstDirectChild(num, 'abstractNumId'), 'val');
+      if (numId && absRef) numMap.set(numId, absRef);
+    }
+    return {
+      getListTag(numId, ilvl) {
+        const absId = numMap.get(String(numId));
+        if (!absId) return 'ul';
+        const lvls = absMap.get(absId);
+        return (lvls && lvls.get(Number(ilvl || 0))) || 'ul';
+      }
+    };
+  }
+
+  function parseNotesXml(xmlStr, noteTagName) {
+    const notes = new Map();
+    if (!xmlStr) return notes;
+    const doc = new DOMParser().parseFromString(xmlStr, 'application/xml');
+    for (const n of doc.getElementsByTagNameNS('*', noteTagName)) {
+      const id = getWAttr(n, 'id');
+      const type = getWAttr(n, 'type');
+      if (!id || type === 'separator' || type === 'continuationSeparator') continue;
+      notes.set(id, n);
+    }
+    return notes;
+  }
+
+  function resolveStyleMeta(styleId, stylesMap) {
+    const seen = new Set();
+    let cur = stylesMap.get(styleId);
+    const out = { names: [], outlineLvl: null, numId: '', ilvl: 0, jc: '', hasLeftBorder: false, rPrList: [] };
+    while (cur && !seen.has(cur.id)) {
+      seen.add(cur.id);
+      if (cur.name) out.names.push(cur.name);
+      if (out.outlineLvl === null && cur.outlineLvl !== null && Number.isFinite(cur.outlineLvl)) out.outlineLvl = cur.outlineLvl;
+      if (!out.numId && cur.numId) { out.numId = cur.numId; out.ilvl = cur.ilvl; }
+      if (!out.jc && cur.jc) out.jc = cur.jc;
+      if (cur.hasLeftBorder) out.hasLeftBorder = true;
+      if (cur.rPr) out.rPrList.push(cur.rPr);
+      cur = cur.basedOn ? stylesMap.get(cur.basedOn) : null;
+    }
+    return out;
+  }
+
+  function readBoolProp(rPr, name) {
+    const el = firstDirectChild(rPr, name);
+    if (!el) return null;
+    const v = getWAttr(el, 'val').toLowerCase();
+    return v !== '0' && v !== 'false' && v !== 'off';
+  }
+
+  function mergeRunProps(rPrNodes) {
+    const props = { bold: false, italic: false, underline: false, strike: false, vertAlign: '', highlight: '', color: '', font: '', sz: 0 };
+    // Apply base styles first, direct rPr last
+    for (const rPr of rPrNodes) {
+      if (!rPr) continue;
+      const b = readBoolProp(rPr, 'b'); if (b !== null) props.bold = b;
+      const i = readBoolProp(rPr, 'i'); if (i !== null) props.italic = i;
+      const uEl = firstDirectChild(rPr, 'u');
+      if (uEl) props.underline = getWAttr(uEl, 'val').toLowerCase() !== 'none';
+      const s = readBoolProp(rPr, 'strike') ?? readBoolProp(rPr, 'dstrike');
+      if (s !== null) props.strike = s;
+      const va = firstDirectChild(rPr, 'vertAlign');
+      if (va) props.vertAlign = getWAttr(va, 'val').toLowerCase();
+      const hl = firstDirectChild(rPr, 'highlight');
+      if (hl) props.highlight = getWAttr(hl, 'val').toLowerCase();
+      const col = firstDirectChild(rPr, 'color');
+      if (col) {
+        const cv = getWAttr(col, 'val');
+        if (cv && cv.toLowerCase() !== 'auto' && /^[0-9a-f]{6}$/i.test(cv)) props.color = `#${cv}`;
+      }
+      const rf = firstDirectChild(rPr, 'rFonts');
+      if (rf) props.font = getWAttr(rf, 'ascii') || getWAttr(rf, 'hAnsi') || getWAttr(rf, 'cs') || props.font;
+      const sz = firstDirectChild(rPr, 'sz');
+      if (sz) {
+        const sv = Number(getWAttr(sz, 'val'));
+        if (Number.isFinite(sv) && sv > 0) props.sz = sv;
+      }
+    }
+    return props;
+  }
+
+  function detectHeadingLevel(pStyleId, styleMeta, pPr, runsInfo) {
+    const directOutline = firstDirectChild(pPr, 'outlineLvl');
+    if (directOutline) {
+      const lvl = Number(getWAttr(directOutline, 'val'));
+      if (Number.isFinite(lvl) && lvl >= 0 && lvl <= 5) return lvl + 1;
+    }
+    const candidates = [pStyleId, ...styleMeta.names].filter(Boolean);
+    for (const raw of candidates) {
+      const s = raw.trim().toLowerCase();
+      if (s === 'title' || s === 'document title') return 1;
+      if (s === 'subtitle') return 2;
+      const m = s.match(/^(?:heading|toc\s*heading|h)\s*([1-6])$/i) || s.match(/^([1-6])$/);
+      if (m) return Number(m[1]);
+      if (/^heading\s*([1-6])/i.test(s)) return Number(s.match(/([1-6])/)[1]);
+    }
+    if (styleMeta.outlineLvl !== null && styleMeta.outlineLvl >= 0 && styleMeta.outlineLvl <= 5) {
+      return styleMeta.outlineLvl + 1;
+    }
+    // Heuristic for manually-styled headings (short single-line bold/large text)
+    if (runsInfo.textLen > 0 && runsInfo.textLen <= 120 && !/[.!?။]$/.test(runsInfo.plainText)) {
+      if (runsInfo.minSz >= 36) return 1;
+      if (runsInfo.minSz >= 30 || (runsInfo.allBold && runsInfo.minSz >= 26)) return 2;
+      if (runsInfo.allBold && runsInfo.minSz >= 23) return 3;
+    }
+    return 0;
+  }
+
+  /** Import .docx -> rich, structured HTML (tables, headings, lists, formatting, links, images, footnotes) */
   async function importDocx(file) {
     const buf = await file.arrayBuffer();
-    const xmlStr = await extractZipFile(buf, 'word/document.xml');
+    const zip = await readZipArchive(buf);
+    const xmlStr = await zip.getText('word/document.xml');
+    if (!xmlStr) throw new Error('word/document.xml not found inside DOCX');
+
+    const [stylesXml, numberingXml, relsXml, footnotesXml, endnotesXml] = await Promise.all([
+      zip.getText('word/styles.xml'),
+      zip.getText('word/numbering.xml'),
+      zip.getText('word/_rels/document.xml.rels'),
+      zip.getText('word/footnotes.xml'),
+      zip.getText('word/endnotes.xml')
+    ]);
+
+    const stylesMap = parseStylesXml(stylesXml);
+    const numbering = parseNumberingXml(numberingXml);
+    const relsMap = parseRelsXml(relsXml);
+    const footnotesMap = parseNotesXml(footnotesXml, 'footnote');
+    const endnotesMap = parseNotesXml(endnotesXml, 'endnote');
+    const mediaDataCache = new Map();
+    const collectedNotes = [];
+
+    const resolveMediaDataUrl = async (rId) => {
+      if (!rId) return '';
+      if (mediaDataCache.has(rId)) return mediaDataCache.get(rId);
+      const rel = relsMap.get(rId);
+      if (!rel || !rel.target) return '';
+      if (rel.mode === 'External' && /^https?:\/\//i.test(rel.target)) {
+        mediaDataCache.set(rId, rel.target);
+        return rel.target;
+      }
+      const normalized = rel.target.startsWith('word/') ? rel.target : `word/${rel.target.replace(/^\/+/, '')}`;
+      const mime = guessImageMime(normalized);
+      if (!mime) return '';
+      const rawBytes = await zip.getBytes(normalized);
+      if (!rawBytes) return '';
+      let dataUrl = '';
+      if (mime === 'image/svg+xml') {
+        const cleanSvg = dec.decode(rawBytes).replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '').replace(/\s+on[a-z0-9_-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+        dataUrl = `data:${mime};base64,${bytesToBase64(enc.encode(cleanSvg))}`;
+      } else {
+        dataUrl = `data:${mime};base64,${bytesToBase64(rawBytes)}`;
+      }
+      mediaDataCache.set(rId, dataUrl);
+      return dataUrl;
+    };
+
+    const renderRun = async (rEl, baseRPrList, stats) => {
+      const directRPr = firstDirectChild(rEl, 'rPr');
+      const props = mergeRunProps([...baseRPrList, directRPr]);
+      let out = '';
+      let runText = '';
+
+      for (const ch of rEl.children) {
+        const ln = ch.localName;
+        if (ln === 't' || ln === 'instrText') {
+          if (ln === 't') {
+            const t = ch.textContent || '';
+            runText += t;
+            out += escXml(t);
+          }
+        } else if (ln === 'br' || ln === 'cr') {
+          out += '<br>';
+        } else if (ln === 'tab') {
+          out += '&emsp;';
+          runText += ' ';
+        } else if (ln === 'drawing' || ln === 'pict') {
+          const blip = ch.getElementsByTagNameNS('*', 'blip')[0];
+          const imgData = ch.getElementsByTagNameNS('*', 'imagedata')[0];
+          const rId = blip?.getAttribute('r:embed') || blip?.getAttribute('r:link') || imgData?.getAttribute('r:id') || '';
+          const docPr = ch.getElementsByTagNameNS('*', 'docPr')[0];
+          const alt = docPr?.getAttribute('descr') || docPr?.getAttribute('name') || 'Imported image';
+          const src = await resolveMediaDataUrl(rId);
+          if (src) {
+            out += `<img src="${escXml(src)}" alt="${escXml(alt)}">`;
+            stats.hasMedia = true;
+          }
+        } else if (ln === 'footnoteReference' || ln === 'endnoteReference') {
+          const id = getWAttr(ch, 'id');
+          const prefix = ln === 'endnoteReference' ? 'en' : 'fn';
+          const srcMap = ln === 'endnoteReference' ? endnotesMap : footnotesMap;
+          if (id && srcMap.has(id)) {
+            const noteKey = `${prefix}-${id}`;
+            if (!collectedNotes.some(x => x.key === noteKey)) {
+              collectedNotes.push({ key: noteKey, label: `${prefix === 'en' ? 'E' : ''}${id}`, el: srcMap.get(id) });
+            }
+            out += `<sup class="footnote-ref"><a href="#${escXml(noteKey)}">[${escXml(id)}]</a></sup>`;
+            stats.hasInlineMarkup = true;
+          }
+        }
+      }
+
+      if (!out) return '';
+      if (runText.trim()) {
+        stats.textLen += runText.trim().length;
+        stats.plainText += runText;
+        if (!props.bold) stats.allBold = false;
+        if (props.sz > 0) stats.minSz = stats.minSz ? Math.min(stats.minSz, props.sz) : props.sz;
+      }
+
+      if (stats.hasMedia && /^<img\b/.test(out)) return out;
+
+      let wrapped = out;
+      const isMono = /consolas|courier|menlo|monaco|fira code|jetbrains/i.test(props.font);
+      if (isMono) wrapped = `<code>${wrapped}</code>`;
+      if (props.bold) wrapped = `<strong>${wrapped}</strong>`;
+      if (props.italic) wrapped = `<em>${wrapped}</em>`;
+      if (props.underline) wrapped = `<u>${wrapped}</u>`;
+      if (props.strike) wrapped = `<s>${wrapped}</s>`;
+      if (props.vertAlign === 'superscript') wrapped = `<sup>${wrapped}</sup>`;
+      else if (props.vertAlign === 'subscript') wrapped = `<sub>${wrapped}</sub>`;
+      if (props.highlight && props.highlight !== 'none') wrapped = `<mark>${wrapped}</mark>`;
+      if (props.color && props.color.toLowerCase() !== '#000000') {
+        wrapped = `<span style="color:${props.color}">${wrapped}</span>`;
+      }
+      return wrapped;
+    };
+
+    const renderParagraphInline = async (pEl, baseRPrList) => {
+      const stats = { textLen: 0, plainText: '', allBold: true, minSz: 0, hasMedia: false, hasInlineMarkup: false };
+      let inner = '';
+      for (const ch of pEl.children) {
+        const ln = ch.localName;
+        if (ln === 'r') {
+          inner += await renderRun(ch, baseRPrList, stats);
+        } else if (ln === 'hyperlink') {
+          const rId = ch.getAttribute('r:id') || '';
+          const anchor = getWAttr(ch, 'anchor');
+          let href = '';
+          if (rId && relsMap.has(rId)) href = relsMap.get(rId).target;
+          else if (anchor) href = `#${anchor}`;
+          let linkHtml = '';
+          for (const hr of directChildren(ch, 'r')) {
+            linkHtml += await renderRun(hr, baseRPrList, stats);
+          }
+          if (linkHtml) {
+            inner += href && /^(https?:\/\/|mailto:|#)/i.test(href)
+              ? `<a href="${escXml(href)}"${href.startsWith('http') ? ' target="_blank" rel="noopener noreferrer"' : ''}>${linkHtml}</a>`
+              : linkHtml;
+          }
+        } else if (ln === 'ins' || ln === 'smartTag') {
+          for (const sr of directChildren(ch, 'r')) {
+            inner += await renderRun(sr, baseRPrList, stats);
+          }
+        } else if (ln === 'sdt') {
+          const sdtContent = firstDirectChild(ch, 'sdtContent');
+          if (sdtContent) {
+            for (const sr of directChildren(sdtContent, 'r')) {
+              inner += await renderRun(sr, baseRPrList, stats);
+            }
+          }
+        }
+      }
+      stats.plainText = stats.plainText.trim();
+      return { inner: inner.trim(), stats };
+    };
+
+    const convertParagraph = async (pEl, options = {}) => {
+      const pPr = firstDirectChild(pEl, 'pPr');
+      const pStyleId = getWAttr(firstDirectChild(pPr, 'pStyle'), 'val');
+      const styleMeta = resolveStyleMeta(pStyleId, stylesMap);
+      const jc = getWAttr(firstDirectChild(pPr, 'jc'), 'val') || styleMeta.jc;
+      const pBdr = firstDirectChild(pPr, 'pBdr');
+      const numPr = firstDirectChild(pPr, 'numPr');
+      const numId = getWAttr(firstDirectChild(numPr, 'numId'), 'val') || styleMeta.numId;
+      const ilvl = numPr && firstDirectChild(numPr, 'ilvl')
+        ? Number(getWAttr(firstDirectChild(numPr, 'ilvl'), 'val'))
+        : styleMeta.ilvl;
+
+      const { inner, stats } = await renderParagraphInline(pEl, styleMeta.rPrList);
+
+      // Horizontal rule on empty paragraph with bottom border
+      if (!inner && firstDirectChild(pBdr, 'bottom')) {
+        return { type: 'block', html: '<hr>' };
+      }
+      if (!inner) return null;
+
+      // Standalone image paragraph -> <figure>
+      if (stats.hasMedia && !stats.plainText && /^<img\b[^>]*>$/i.test(inner)) {
+        return { type: 'block', html: `<figure>${inner}</figure>` };
+      }
+
+      const alignMap = { center: 'center', right: 'right', both: 'justify', justify: 'justify' };
+      const alignCss = alignMap[jc?.toLowerCase()] ? ` style="text-align:${alignMap[jc.toLowerCase()]}"` : '';
+
+      // List item
+      if (numId && numId !== '0' && !options.inTable) {
+        const listTag = numbering.getListTag(numId, ilvl);
+        return { type: 'list', listTag, ilvl: Math.max(0, ilvl || 0), html: `<li${alignCss}>${inner}</li>` };
+      }
+
+      // Heading
+      const headingLevel = options.inTable ? 0 : detectHeadingLevel(pStyleId, styleMeta, pPr, stats);
+      if (headingLevel >= 1 && headingLevel <= 6) {
+        return { type: 'block', html: `<h${headingLevel}${alignCss}>${inner}</h${headingLevel}>` };
+      }
+
+      // Blockquote / Callout
+      const styleLabel = [pStyleId, ...styleMeta.names].join(' ').toLowerCase();
+      const indEl = firstDirectChild(pPr, 'ind');
+      const leftInd = Number(getWAttr(indEl, 'left') || getWAttr(indEl, 'start') || 0);
+      if (!options.inTable && (/quote|blockquote|callout/.test(styleLabel) || firstDirectChild(pBdr, 'left') || styleMeta.hasLeftBorder || leftInd >= 720)) {
+        return { type: 'block', html: `<blockquote${alignCss}>${inner}</blockquote>` };
+      }
+
+      // Code block
+      if (!options.inTable && /code|preformatted/.test(styleLabel)) {
+        return { type: 'block', html: `<pre><code>${escXml(stats.plainText)}</code></pre>` };
+      }
+
+      if (options.inTable) {
+        return { type: 'cell-para', alignCss, inner, html: `<p${alignCss}>${inner}</p>` };
+      }
+      return { type: 'block', html: `<p${alignCss}>${inner}</p>` };
+    };
+
+    const convertTable = async (tblEl) => {
+      const trs = directChildren(tblEl, 'tr');
+      if (!trs.length) return '';
+
+      const tblPr = firstDirectChild(tblEl, 'tblPr');
+      const tblLook = firstDirectChild(tblPr, 'tblLook');
+      const firstRowLook = getWAttr(tblLook, 'firstRow') === '1';
+
+      // Track vertical merges by column index
+      const gridRows = [];
+      const activeVMerge = new Map(); // colIdx -> cellObj
+
+      for (let rIdx = 0; rIdx < trs.length; rIdx++) {
+        const tr = trs[rIdx];
+        const trPr = firstDirectChild(tr, 'trPr');
+        const isHeaderRow = !!firstDirectChild(trPr, 'tblHeader') || (rIdx === 0 && firstRowLook);
+        const cells = [];
+        let colIdx = 0;
+
+        for (const tc of directChildren(tr, 'tc')) {
+          const tcPr = firstDirectChild(tc, 'tcPr');
+          const gridSpanEl = firstDirectChild(tcPr, 'gridSpan');
+          const colspan = Math.max(1, Number(getWAttr(gridSpanEl, 'val') || 1));
+          const vMergeEl = firstDirectChild(tcPr, 'vMerge');
+          const vMergeVal = vMergeEl ? (getWAttr(vMergeEl, 'val') || 'continue').toLowerCase() : '';
+
+          if (vMergeEl && vMergeVal !== 'restart') {
+            const origin = activeVMerge.get(colIdx);
+            if (origin) origin.rowspan += 1;
+            colIdx += colspan;
+            continue;
+          }
+
+          const cellParts = [];
+          for (const ch of tc.children) {
+            if (ch.localName === 'p') {
+              const pRes = await convertParagraph(ch, { inTable: true });
+              if (pRes) cellParts.push(pRes);
+            } else if (ch.localName === 'tbl') {
+              const nested = await convertTable(ch);
+              if (nested) cellParts.push({ type: 'block', html: nested });
+            }
+          }
+
+          let cellHtml = '';
+          if (cellParts.length === 1 && cellParts[0].type === 'cell-para') {
+            cellHtml = cellParts[0].inner;
+          } else {
+            cellHtml = cellParts.map(x => x.html).join('');
+          }
+
+          const shd = firstDirectChild(tcPr, 'shd');
+          const fill = getWAttr(shd, 'fill');
+          const cellAlign = cellParts.length === 1 && cellParts[0].alignCss ? cellParts[0].alignCss : '';
+          const bgStyle = fill && /^[0-9a-f]{6}$/i.test(fill) && !/^(ffffff|auto)$/i.test(fill)
+            ? `background-color:#${fill};`
+            : '';
+
+          const cellObj = {
+            tag: isHeaderRow ? 'th' : 'td',
+            colspan,
+            rowspan: 1,
+            cellAlign,
+            bgStyle,
+            html: cellHtml || '&nbsp;'
+          };
+          cells.push(cellObj);
+
+          if (vMergeEl && vMergeVal === 'restart') {
+            activeVMerge.set(colIdx, cellObj);
+          } else {
+            activeVMerge.delete(colIdx);
+          }
+          colIdx += colspan;
+        }
+        gridRows.push({ isHeaderRow, cells });
+      }
+
+      const renderRow = (row) => {
+        const tds = row.cells.map(c => {
+          const attrs = [];
+          if (c.tag === 'th') attrs.push('scope="col"');
+          if (c.colspan > 1) attrs.push(`colspan="${c.colspan}"`);
+          if (c.rowspan > 1) attrs.push(`rowspan="${c.rowspan}"`);
+          if (c.bgStyle) {
+            const alignVal = c.cellAlign ? c.cellAlign.replace(/^ style="|"$|text-align:/g, '') : '';
+            attrs.push(`style="${c.bgStyle}${alignVal ? `text-align:${alignVal};` : ''}"`);
+          } else if (c.cellAlign) {
+            attrs.push(c.cellAlign.trim());
+          }
+          return `<${c.tag}${attrs.length ? ' ' + attrs.join(' ') : ''}>${c.html}</${c.tag}>`;
+        }).join('');
+        return `<tr>${tds}</tr>`;
+      };
+
+      const headRows = gridRows.filter(r => r.isHeaderRow);
+      const bodyRows = gridRows.filter(r => !r.isHeaderRow);
+      let html = '<table>';
+      if (headRows.length) html += `<thead>${headRows.map(renderRow).join('')}</thead>`;
+      if (bodyRows.length) html += `<tbody>${bodyRows.map(renderRow).join('')}</tbody>`;
+      html += '</table>';
+      return html;
+    };
+
     const doc = new DOMParser().parseFromString(xmlStr, 'application/xml');
-    const paras = Array.from(doc.getElementsByTagNameNS('*', 'p'));
-    let html = '';
-    for (const p of paras) {
-      const pStyle = p.getElementsByTagNameNS('*', 'pStyle')[0]?.getAttribute('w:val') || '';
-      const texts = Array.from(p.getElementsByTagNameNS('*', 't')).map(t => t.textContent || '').join('');
-      const clean = texts.trim();
-      if (!clean) continue;
-      if (/Heading1|Title/i.test(pStyle)) html += `<h1>${escXml(clean)}</h1>\n`;
-      else if (/Heading2/i.test(pStyle)) html += `<h2>${escXml(clean)}</h2>\n`;
-      else if (/Heading3/i.test(pStyle)) html += `<h3>${escXml(clean)}</h3>\n`;
-      else html += `<p>${escXml(clean)}</p>\n`;
+    const body = doc.getElementsByTagNameNS('*', 'body')[0];
+    if (!body) return '<p></p>';
+
+    const items = [];
+    const walkContainer = async (container) => {
+      for (const ch of container.children) {
+        const ln = ch.localName;
+        if (ln === 'p') {
+          const p = await convertParagraph(ch);
+          if (p) items.push(p);
+        } else if (ln === 'tbl') {
+          const tblHtml = await convertTable(ch);
+          if (tblHtml) items.push({ type: 'block', html: tblHtml });
+        } else if (ln === 'sdt') {
+          const sdtContent = firstDirectChild(ch, 'sdtContent');
+          if (sdtContent) await walkContainer(sdtContent);
+        }
+      }
+    };
+    await walkContainer(body);
+
+    // Group consecutive list items into <ul>/<ol>
+    const outBlocks = [];
+    let listStack = [];
+    const closeLists = (targetDepth = 0) => {
+      while (listStack.length > targetDepth) {
+        const top = listStack.pop();
+        outBlocks.push(`</${top.tag}>`);
+      }
+    };
+
+    for (const item of items) {
+      if (item.type !== 'list') {
+        closeLists(0);
+        outBlocks.push(item.html);
+        continue;
+      }
+      const depth = item.ilvl + 1;
+      if (listStack.length === 0) {
+        outBlocks.push(`<${item.listTag}>`);
+        listStack.push({ tag: item.listTag, ilvl: item.ilvl });
+      } else if (depth > listStack.length) {
+        while (listStack.length < depth) {
+          outBlocks.push(`<${item.listTag}>`);
+          listStack.push({ tag: item.listTag, ilvl: listStack.length });
+        }
+      } else if (depth < listStack.length) {
+        closeLists(depth);
+      }
+      const top = listStack[listStack.length - 1];
+      if (top && top.tag !== item.listTag) {
+        outBlocks.push(`</${top.tag}><${item.listTag}>`);
+        top.tag = item.listTag;
+      }
+      outBlocks.push(item.html);
     }
-    return html || '<p></p>';
+    closeLists(0);
+
+    // Append footnotes & endnotes if present
+    if (collectedNotes.length) {
+      const noteItems = [];
+      for (const n of collectedNotes) {
+        const parts = [];
+        for (const p of directChildren(n.el, 'p')) {
+          const { inner } = await renderParagraphInline(p, []);
+          if (inner) parts.push(inner);
+        }
+        if (parts.length) {
+          noteItems.push(`<li id="${escXml(n.key)}">${parts.join(' ')}</li>`);
+        }
+      }
+      if (noteItems.length) {
+        outBlocks.push(`<section class="studio-footnotes"><h4>Footnotes &amp; Endnotes</h4><ol>${noteItems.join('')}</ol></section>`);
+      }
+    }
+
+    return outBlocks.join('\n') || '<p></p>';
   }
 
   /** Export HTML -> Markdown */
@@ -142,14 +746,26 @@
       if (node.nodeType === 3) return node.textContent;
       if (node.nodeType !== 1) return '';
       const tag = node.tagName.toLowerCase();
+      if (tag === 'table') {
+        const rows = Array.from(node.querySelectorAll('tr'));
+        if (!rows.length) return '';
+        const mdRows = rows.map(r => '| ' + Array.from(r.children).map(c => walk(c).replace(/\s+/g, ' ').trim()).join(' | ') + ' |');
+        const colCount = rows[0].children.length || 1;
+        const sep = '| ' + Array(colCount).fill('---').join(' | ') + ' |';
+        return `\n${mdRows[0]}\n${sep}\n${mdRows.slice(1).join('\n')}\n\n`;
+      }
       const inner = Array.from(node.childNodes).map(walk).join('');
       if (tag === 'h1') return `\n# ${inner.trim()}\n\n`;
       if (tag === 'h2') return `\n## ${inner.trim()}\n\n`;
       if (tag === 'h3') return `\n### ${inner.trim()}\n\n`;
+      if (tag === 'h4') return `\n#### ${inner.trim()}\n\n`;
+      if (tag === 'h5') return `\n##### ${inner.trim()}\n\n`;
+      if (tag === 'h6') return `\n###### ${inner.trim()}\n\n`;
       if (tag === 'p') return `${inner.trim()}\n\n`;
       if (tag === 'br') return '\n';
       if (tag === 'strong' || tag === 'b') return `**${inner}**`;
       if (tag === 'em' || tag === 'i') return `*${inner}*`;
+      if (tag === 's' || tag === 'del') return `~~${inner}~~`;
       if (tag === 'code') return `\`${inner}\``;
       if (tag === 'pre') return `\n\`\`\`\n${inner.trim()}\n\`\`\`\n\n`;
       if (tag === 'blockquote') return inner.trim().split('\n').map(l => `> ${l}`).join('\n') + '\n\n';
@@ -163,26 +779,81 @@
     return `# ${title || 'Untitled'}\n\n${walk(doc.body.firstChild).trim()}\n`;
   }
 
-  /** Export -> Valid .docx */
+  /** Export -> Valid .docx (preserves headings H1-H6, tables, lists, blockquotes, inline styles) */
   function exportDocx(item, lang = 'mm') {
     const title = (lang === 'en' ? (item.title_en || item.title_mm) : (item.title_mm || item.title_en)) || 'Untitled';
     const body = (lang === 'en' ? (item.content_en || item.content_mm) : (item.content_mm || item.content_en)) || '';
     const doc = new DOMParser().parseFromString(`<div>${body}</div>`, 'text/html');
-    const blocks = Array.from(doc.body.firstChild.querySelectorAll('h1, h2, h3, p, blockquote, li'));
-    const parasXml = [
-      `<w:p><w:r><w:rPr><w:b/><w:sz w:val="36"/></w:rPr><w:t>${escXml(title)}</w:t></w:r></w:p>`,
-      ...blocks.map(el => {
-        const txt = (el.textContent || '').trim();
+    const root = doc.body.firstChild;
+
+    const renderRunsXml = (node, st = {}) => {
+      if (node.nodeType === 3) {
+        const txt = node.textContent || '';
         if (!txt) return '';
-        const isHead = /^H[123]$/.test(el.tagName);
-        return `<w:p><w:r>${isHead ? '<w:rPr><w:b/><w:sz w:val="28"/></w:rPr>' : ''}<w:t xml:space="preserve">${escXml(txt)}</w:t></w:r></w:p>`;
-      }).filter(Boolean)
+        const rPr = [
+          st.b ? '<w:b/>' : '',
+          st.i ? '<w:i/>' : '',
+          st.u ? '<w:u w:val="single"/>' : '',
+          st.s ? '<w:strike/>' : '',
+          st.sz ? `<w:sz w:val="${st.sz}"/>` : ''
+        ].filter(Boolean).join('');
+        return `<w:r>${rPr ? `<w:rPr>${rPr}</w:rPr>` : ''}<w:t xml:space="preserve">${escXml(txt)}</w:t></w:r>`;
+      }
+      if (node.nodeType !== 1) return '';
+      const tag = node.tagName.toLowerCase();
+      if (tag === 'br') return '<w:r><w:br/></w:r>';
+      const next = { ...st };
+      if (tag === 'strong' || tag === 'b') next.b = true;
+      if (tag === 'em' || tag === 'i') next.i = true;
+      if (tag === 'u') next.u = true;
+      if (tag === 's' || tag === 'del') next.s = true;
+      return Array.from(node.childNodes).map(c => renderRunsXml(c, next)).join('');
+    };
+
+    const headSz = { h1: 36, h2: 30, h3: 26, h4: 24, h5: 22, h6: 20 };
+    const headStyle = { h1: 'Heading1', h2: 'Heading2', h3: 'Heading3', h4: 'Heading4', h5: 'Heading5', h6: 'Heading6' };
+    const blocksXml = [
+      `<w:p><w:pPr><w:pStyle w:val="Title"/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="40"/></w:rPr><w:t>${escXml(title)}</w:t></w:r></w:p>`
     ];
-    if (parasXml.length === 1 && body.trim()) {
-      parasXml.push(`<w:p><w:r><w:t xml:space="preserve">${escXml(doc.body.textContent || '')}</w:t></w:r></w:p>`);
+
+    const emitNode = (el) => {
+      if (el.nodeType !== 1) return;
+      const tag = el.tagName.toLowerCase();
+      if (/^h[1-6]$/.test(tag)) {
+        const runs = renderRunsXml(el, { b: true, sz: headSz[tag] });
+        if (runs) blocksXml.push(`<w:p><w:pPr><w:pStyle w:val="${headStyle[tag]}"/></w:pPr>${runs}</w:p>`);
+      } else if (tag === 'p' || tag === 'blockquote') {
+        const runs = renderRunsXml(el);
+        if (runs) blocksXml.push(`<w:p>${tag === 'blockquote' ? '<w:pPr><w:pStyle w:val="Quote"/><w:ind w:left="720"/></w:pPr>' : ''}${runs}</w:p>`);
+      } else if (tag === 'ul' || tag === 'ol') {
+        Array.from(el.children).forEach((li, idx) => {
+          const prefix = tag === 'ol' ? `${idx + 1}. ` : '• ';
+          const runs = renderRunsXml(li);
+          if (runs) blocksXml.push(`<w:p><w:pPr><w:ind w:left="720"/></w:pPr><w:r><w:t xml:space="preserve">${escXml(prefix)}</w:t></w:r>${runs}</w:p>`);
+        });
+      } else if (tag === 'table') {
+        const trs = Array.from(el.querySelectorAll('tr')).map(tr => {
+          const tcs = Array.from(tr.children).map(cell => {
+            const isTh = cell.tagName.toLowerCase() === 'th';
+            const runs = renderRunsXml(cell, isTh ? { b: true } : {}) || '<w:r><w:t></w:t></w:r>';
+            return `<w:tc><w:p>${runs}</w:p></w:tc>`;
+          }).join('');
+          return `<w:tr>${tcs}</w:tr>`;
+        }).join('');
+        if (trs) {
+          blocksXml.push(`<w:tbl><w:tblPr><w:tblBorders><w:top w:val="single" w:sz="4" w:space="0" w:color="999999"/><w:left w:val="single" w:sz="4" w:space="0" w:color="999999"/><w:bottom w:val="single" w:sz="4" w:space="0" w:color="999999"/><w:right w:val="single" w:sz="4" w:space="0" w:color="999999"/><w:insideH w:val="single" w:sz="4" w:space="0" w:color="CCCCCC"/><w:insideV w:val="single" w:sz="4" w:space="0" w:color="CCCCCC"/></w:tblBorders></w:tblPr>${trs}</w:tbl>`);
+        }
+      } else if (tag === 'div' || tag === 'section' || tag === 'article') {
+        Array.from(el.children).forEach(emitNode);
+      }
+    };
+
+    Array.from(root.children).forEach(emitNode);
+    if (blocksXml.length === 1 && body.trim()) {
+      blocksXml.push(`<w:p><w:r><w:t xml:space="preserve">${escXml(doc.body.textContent || '')}</w:t></w:r></w:p>`);
     }
     const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${parasXml.join('')}<w:sectPr/></w:body></w:document>`;
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${blocksXml.join('')}<w:sectPr/></w:body></w:document>`;
     const contentTypes = `<?xml version="1.0" encoding="UTF-8"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`;
     const rels = `<?xml version="1.0" encoding="UTF-8"?>
