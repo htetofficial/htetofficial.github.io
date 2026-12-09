@@ -1175,10 +1175,10 @@
       const tocWrapper = document.getElementById('table-of-contents');
       if (!tocList || !contentContainer) return;
 
-      const rawHeadings = Array.from(contentContainer.querySelectorAll('h2, h3, h4'));
+      const rawHeadings = Array.from(contentContainer.querySelectorAll('h1, h2, h3, h4, h5, h6'));
       const mainTitle = (this.articleData?.title_mm || this.articleData?.title_en || '').trim();
       const headings = rawHeadings.filter((h, idx) => {
-        if (h.closest('#article-citations') || h.closest('#related-articles-list')) {
+        if (h.closest('#article-citations') || h.closest('#related-articles-list') || h.closest('.studio-toc-block')) {
           return false;
         }
         const text = h.textContent.trim();
@@ -1197,6 +1197,13 @@
 
       if (tocWrapper) tocWrapper.classList.remove('hidden');
       tocList.innerHTML = '';
+
+      // Update section count badge if present
+      const tocCountBadge = document.getElementById('toc-heading-count');
+      if (tocCountBadge) {
+        const lang = window.I18n ? window.I18n.getLang() : 'mm';
+        tocCountBadge.textContent = lang === 'mm' ? `${headings.length} ပိုင်း` : `${headings.length} sections`;
+      }
 
       // Wire up TOC Collapsible Toggle Button
       const tocToggleBtn = document.getElementById('toc-toggle-btn');
@@ -1218,29 +1225,39 @@
         });
       }
 
+      const minLevel = Math.min(...headings.map(h => Number(h.tagName.slice(1))));
+      const counters = [0, 0, 0, 0, 0, 0];
+
       headings.forEach((heading, idx) => {
-        const tag = heading.tagName.toLowerCase();
+        const level = Number(heading.tagName.slice(1));
+        const rel = Math.max(0, Math.min(5, level - minLevel));
+        counters[rel] += 1;
+        for (let d = rel + 1; d < counters.length; d++) counters[d] = 0;
+        const secNum = counters.slice(0, rel + 1).filter(n => n > 0).join('.');
+
         const id = heading.id || `section-${idx + 1}`;
         heading.id = id;
 
-        const isSub = tag === 'h3' || tag === 'h4';
+        const isSub = rel >= 1;
+        const padClasses = ['pt-1.5 pb-0.5 first:pt-0 text-sm font-medium', 'text-xs font-normal pl-4 sm:pl-5 my-0.5', 'text-xs font-normal pl-6 sm:pl-8 my-0.5', 'text-xs font-normal pl-8 sm:pl-10 my-0.5'];
         const li = document.createElement('li');
-        li.className = (tag === 'h4')
-          ? 'text-xs font-normal pl-6 sm:pl-7 my-0.5'
-          : (tag === 'h3'
-              ? 'text-xs font-normal pl-4 sm:pl-5 my-0.5' 
-              : 'text-sm font-medium pt-1.5 pb-0.5 first:pt-0');
+        li.className = padClasses[Math.min(rel, padClasses.length - 1)];
 
         const iconClass = isSub 
           ? 'ri-corner-down-right-line text-[11px] text-muted/60' 
           : 'ri-arrow-right-s-line text-xs text-vermilion/70';
 
-        li.innerHTML = `
-          <a href="#${id}" data-target-id="${id}" class="text-muted hover:text-vermilion transition-all block py-1 border-l-2 border-transparent pl-2.5 flex items-center space-x-1.5 ${isSub ? 'hover:translate-x-0.5' : ''}">
-            <i class="${iconClass}"></i>
-            <span class="truncate">${heading.textContent.trim()}</span>
-          </a>
+        const link = document.createElement('a');
+        link.href = `#${id}`;
+        link.setAttribute('data-target-id', id);
+        link.className = `text-muted hover:text-vermilion transition-all block py-1 border-l-2 border-transparent pl-2.5 flex items-center space-x-1.5 ${isSub ? 'hover:translate-x-0.5' : ''}`;
+        link.innerHTML = `
+          <i class="${iconClass}"></i>
+          <span class="text-[11px] font-mono text-vermilion/80 shrink-0">${secNum}.</span>
+          <span class="truncate"></span>
         `;
+        link.querySelector('span.truncate').textContent = heading.textContent.trim();
+        li.appendChild(link);
         tocList.appendChild(li);
       });
 
@@ -1270,7 +1287,7 @@
       const tocLinks = document.querySelectorAll('#table-of-contents-list a[data-target-id]');
       if (tocLinks.length === 0) return;
 
-      const headings = contentContainer.querySelectorAll('h2[id], h3[id]');
+      const headings = contentContainer.querySelectorAll('h1[id], h2[id], h3[id], h4[id], h5[id], h6[id]');
       if (headings.length === 0) return;
 
       window.addEventListener('scroll', () => {

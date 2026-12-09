@@ -111,14 +111,60 @@
     return parts.join(' ');
   }
 
-  function extractOutline(html) {
+  function slugifyHeading(text, idx) {
+    const ascii = String(text || '')
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}\s-]+/gu, '')
+      .trim()
+      .replace(/\s+/g, '-')
+      .slice(0, 48);
+    return ascii ? `sec-${idx + 1}-${ascii}` : `sec-${idx + 1}`;
+  }
+
+  function extractOutline(html, maxDepth = 6) {
     const doc = new DOMParser().parseFromString(`<div>${html || ''}</div>`, 'text/html');
-    const headings = Array.from(doc.querySelectorAll('h1, h2, h3'));
-    return headings.map((h, idx) => ({
+    const headings = Array.from(doc.querySelectorAll('h1, h2, h3, h4, h5, h6'));
+    const raw = headings.map((h, idx) => ({
       level: Number(h.tagName.slice(1)),
-      text: (h.textContent || '').trim(),
-      id: h.id || `sec-${idx + 1}`
-    })).filter(h => h.text);
+      text: (h.textContent || '').replace(/\s+/g, ' ').trim(),
+      id: h.id || '',
+      index: idx
+    })).filter(h => h.text && h.level <= maxDepth);
+
+    if (!raw.length) return [];
+    const minLevel = Math.min(...raw.map(h => h.level));
+    const counters = [0, 0, 0, 0, 0, 0];
+    let prevRel = 0;
+
+    return raw.map((h, idx) => {
+      const rel = Math.max(0, Math.min(5, h.level - minLevel));
+      counters[rel] += 1;
+      for (let d = rel + 1; d < counters.length; d++) counters[d] = 0;
+      const number = counters.slice(0, rel + 1).filter(n => n > 0).join('.');
+      const skippedLevel = idx > 0 && rel > prevRel + 1;
+      prevRel = rel;
+      return {
+        level: h.level,
+        relDepth: rel,
+        number,
+        text: h.text,
+        id: h.id || slugifyHeading(h.text, idx),
+        index: h.index,
+        skippedLevel
+      };
+    });
+  }
+
+  function extractDocumentStats(html) {
+    const doc = new DOMParser().parseFromString(`<div>${html || ''}</div>`, 'text/html');
+    return {
+      paragraphs: doc.querySelectorAll('p').length,
+      tables: doc.querySelectorAll('table').length,
+      images: doc.querySelectorAll('img').length,
+      lists: doc.querySelectorAll('ul, ol').length,
+      links: doc.querySelectorAll('a[href]').length,
+      footnotes: doc.querySelectorAll('.footnote-ref, .studio-footnotes li').length
+    };
   }
 
   function extractLinks(html) {
@@ -139,6 +185,7 @@
     exportBibtexFromLines,
     wordDiffHtml,
     extractOutline,
+    extractDocumentStats,
     extractLinks,
     stripHtml
   };

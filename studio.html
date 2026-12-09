@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="css/remixicon.css">
   <script src="js/tailwind.min.js"></script>
   <script src="js/tailwind-config.js?v=4.2"></script>
-  <link rel="stylesheet" href="css/custom.css?v=4.2">
+  <link rel="stylesheet" href="css/custom.css?v=4.4">
 
   <style>
     .studio-editor-surface {
@@ -323,6 +323,7 @@
                     <option value="H1">H1 Title</option>
                     <option value="H2">H2 Section</option>
                     <option value="H3">H3 Sub</option>
+                    <option value="H4">H4 Sub-sub</option>
                     <option value="BLOCKQUOTE">Quote</option>
                     <option value="PRE">Code Block</option>
                   </select>
@@ -389,6 +390,7 @@
                   </label>
                   <button type="button" data-action="pickMedia" aria-label="Insert from Media Library" class="studio-toolbar-btn" title="Insert from Media Library"><i class="ri-folder-image-line" aria-hidden="true"></i></button>
                   <button type="button" data-action="insertTable" aria-label="Insert Table" class="studio-toolbar-btn" title="Insert Numbered Table"><i class="ri-table-2" aria-hidden="true"></i></button>
+                  <button type="button" data-action="insertToc" aria-label="Insert Table of Contents" class="studio-toolbar-btn text-vermilion" title="မာတိကာ (Table of Contents) ထည့်ရန်"><i class="ri-list-check-2" aria-hidden="true"></i></button>
                   <button type="button" data-action="insertFootnote" aria-label="Insert Footnote" class="studio-toolbar-btn font-mono text-xs font-bold" title="Insert Academic Footnote / Endnote">[^]</button>
                   <button type="button" data-action="openCitations" aria-label="Insert Citation or Manage Bibliography" class="studio-toolbar-btn text-vermilion font-mono text-xs font-bold" title="Citation &amp; DOI Manager ([1])">[Cite]</button>
                   <button type="button" data-action="calloutEditorial" aria-label="Editorial Callout Box" class="studio-toolbar-btn text-vermilion" title="Editorial Callout Box"><i class="ri-chat-quote-line" aria-hidden="true"></i></button>
@@ -405,11 +407,33 @@
                   <button type="button" data-cmd="undo" aria-label="Undo" class="studio-toolbar-btn" title="Undo"><i class="ri-arrow-go-back-line" aria-hidden="true"></i></button>
                   <button type="button" data-cmd="redo" aria-label="Redo" class="studio-toolbar-btn" title="Redo"><i class="ri-arrow-go-forward-line" aria-hidden="true"></i></button>
                   <button type="button" data-cmd="removeFormat" aria-label="Clear Formatting" class="studio-toolbar-btn" title="Clear Formatting"><i class="ri-format-clear" aria-hidden="true"></i></button>
+                  <button id="btn-toggle-find-replace" type="button" aria-pressed="false" aria-label="Find and Replace" class="studio-toolbar-btn" title="Find &amp; Replace (Ctrl+H)"><i class="ri-find-replace-line" aria-hidden="true"></i></button>
                   <button id="btn-toggle-html-mode" type="button" aria-pressed="false" aria-label="Toggle HTML Source" class="studio-toolbar-btn px-2 text-xs font-mono" title="Toggle HTML Source">&lt;/&gt;</button>
                 </div>
 
                 <span id="toolbar-live-status" role="status" class="sr-only"></span>
               </div>
+            </div>
+
+            <!-- Find & Replace Bar (Hidden by default) -->
+            <div id="studio-find-replace-bar" class="hidden px-4 py-2.5 border-b border-hairline bg-cream/80 flex flex-wrap items-center gap-2 text-xs">
+              <div class="flex items-center gap-1.5 flex-1 min-w-[180px]">
+                <i class="ri-search-line text-muted" aria-hidden="true"></i>
+                <input id="find-input" type="text" placeholder="ရှာရန် (Find)..." class="studio-field studio-focusable flex-1 px-2.5 py-1.5 rounded-lg border border-hairline bg-card text-charcoal text-xs">
+              </div>
+              <div class="flex items-center gap-1.5 flex-1 min-w-[180px]">
+                <i class="ri-swap-line text-muted" aria-hidden="true"></i>
+                <input id="replace-input" type="text" placeholder="အစားထိုးရန် (Replace)..." class="studio-field studio-focusable flex-1 px-2.5 py-1.5 rounded-lg border border-hairline bg-card text-charcoal text-xs">
+              </div>
+              <label class="inline-flex items-center gap-1 text-[11px] text-muted cursor-pointer select-none">
+                <input id="find-match-case" type="checkbox" class="rounded">
+                <span>Aa</span>
+              </label>
+              <span id="find-match-count" class="text-[11px] font-mono text-muted px-1"></span>
+              <button id="btn-find-next" type="button" class="studio-focusable px-2.5 py-1 rounded-lg bg-card border border-hairline hover:border-vermilion/50 font-semibold cursor-pointer">Find</button>
+              <button id="btn-replace-one" type="button" class="studio-focusable px-2.5 py-1 rounded-lg bg-card border border-hairline hover:border-vermilion/50 font-semibold cursor-pointer">Replace</button>
+              <button id="btn-replace-all" type="button" class="studio-focusable px-2.5 py-1 rounded-lg bg-vermilion text-white font-semibold cursor-pointer">All</button>
+              <button id="btn-close-find-replace" type="button" aria-label="Close Find and Replace" class="studio-focusable p-1 rounded-lg text-muted hover:text-charcoal cursor-pointer"><i class="ri-close-line" aria-hidden="true"></i></button>
             </div>
 
             <!-- Editor Panes Container (supports single-lang or side-by-side Split Bilingual!) -->
@@ -436,6 +460,7 @@
             <div class="px-5 py-2.5 border-t border-hairline bg-cream/60 rounded-b-3xl flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
               <div class="flex flex-wrap items-center gap-4">
                 <span>စာလုံးအရေအတွက်: <strong id="stat-word-count" class="text-charcoal">0</strong></span>
+                <span>စာလုံး (Chars): <strong id="stat-char-count" class="text-charcoal">0</strong></span>
                 <span>ဖတ်ရှုချိန်: <strong id="stat-read-time" class="text-charcoal">1</strong> min</span>
                 <span>Headings (TOC): <strong id="stat-heading-count" class="text-charcoal">0</strong></span>
               </div>
@@ -451,6 +476,35 @@
 
         <!-- Right Sidebar: Collapsible Panels (on-demand disclosure to reduce noise) -->
         <aside id="compose-sidebar" class="lg:col-span-4 space-y-3">
+
+          <!-- 0. Heading-Based Table of Contents (မာတိကာ & Outline) -->
+          <details open id="details-toc-panel" class="bg-card border border-hairline rounded-2xl p-4 shadow-2xs group">
+            <summary class="font-serif-editorial text-base font-bold flex items-center justify-between cursor-pointer select-none">
+              <span class="flex items-center gap-2"><i class="ri-list-check-2 text-vermilion" aria-hidden="true"></i> မာတိကာ (Heading TOC)</span>
+              <i class="ri-arrow-down-s-line text-muted group-open:rotate-180 transition-transform" aria-hidden="true"></i>
+            </summary>
+            <div class="pt-3 mt-3 border-t border-hairline space-y-2.5 text-xs">
+              <div class="flex flex-wrap items-center justify-between gap-1.5">
+                <select id="toc-depth-select" aria-label="TOC heading depth" class="studio-focusable px-2 py-1 rounded-lg border border-hairline bg-cream text-[11px] font-semibold text-charcoal cursor-pointer">
+                  <option value="3">H1 – H3</option>
+                  <option value="4" selected>H1 – H4</option>
+                  <option value="6">All (H1 – H6)</option>
+                </select>
+                <div class="flex items-center gap-1.5">
+                  <button id="btn-sync-heading-ids" type="button" class="studio-focusable px-2 py-1 rounded-lg bg-cream border border-hairline hover:border-vermilion/40 text-[11px] font-semibold cursor-pointer" title="Heading များကို Anchor ID အလိုအလျောက်တပ်ရန်">
+                    <i class="ri-hashtag" aria-hidden="true"></i> Sync IDs
+                  </button>
+                  <button id="btn-insert-toc-block" type="button" class="studio-focusable px-2.5 py-1 rounded-lg bg-vermilion text-white text-[11px] font-bold cursor-pointer hover:opacity-95" title="စာမူထဲသို့ မာတိကာ Block ထည့်ရန်">
+                    + Insert TOC
+                  </button>
+                </div>
+              </div>
+              <div id="studio-outline-list" class="max-h-60 overflow-y-auto studio-scroll space-y-1 pr-1">
+                <p class="text-[11px] text-muted italic">Heading (H1–H6) များ ရေးသားလိုက်ပါက မာတိကာ အလိုအလျောက် ပေါ်လာပါမည်။</p>
+              </div>
+              <div id="studio-structure-stats" class="pt-2 border-t border-hairline/70 flex flex-wrap gap-2 text-[10px] text-muted"></div>
+            </div>
+          </details>
 
           <!-- 1. Essential Metadata & Excerpt -->
           <details open class="bg-card border border-hairline rounded-2xl p-4 shadow-2xs group">
@@ -1059,8 +1113,8 @@
 
   <script src="js/theme.js"></script>
   <script src="js/data-loader.js?v=4.0"></script>
-  <script src="js/studio-research.js?v=4.0"></script>
+  <script src="js/studio-research.js?v=4.4"></script>
   <script src="js/studio-export.js?v=4.3"></script>
-  <script src="js/studio.js?v=4.3" defer></script>
+  <script src="js/studio.js?v=4.4" defer></script>
 </body>
 </html>

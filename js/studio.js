@@ -406,6 +406,8 @@
         }
         html += '</tbody></table><p><br></p>';
         insertHtmlAtCursor(html);
+      } else if (action === 'insertToc') {
+        insertTocBlockIntoEditor();
       } else if (action === 'insertYoutube') {
         const raw = window.prompt('YouTube URL ထည့်ပါ:');
         if (!raw) return;
@@ -439,16 +441,105 @@
     });
   }
 
+  function syncHeadingIdsInEditor() {
+    const ed = activeEditor();
+    if (!ed || !window.HtetStudioResearch) return [];
+    const maxDepth = Number($('#toc-depth-select')?.value || 4);
+    const headings = Array.from(ed.querySelectorAll('h1, h2, h3, h4, h5, h6'));
+    headings.forEach((h, idx) => {
+      if (h.closest('.studio-toc-block')) return;
+      if (!h.id) {
+        const txt = (h.textContent || '').toLowerCase().replace(/[^\p{L}\p{N}\s-]+/gu, '').trim().replace(/\s+/g, '-').slice(0, 48);
+        h.id = txt ? `sec-${idx + 1}-${txt}` : `sec-${idx + 1}`;
+      }
+    });
+    return window.HtetStudioResearch.extractOutline(ed.innerHTML, maxDepth);
+  }
+
+  function insertTocBlockIntoEditor() {
+    const ed = activeEditor();
+    if (!ed || !window.HtetStudioResearch) return;
+    const outline = syncHeadingIdsInEditor();
+    if (!outline.length) {
+      return toast('မာတိကာထည့်ရန် Heading (H1–H6) အနည်းဆုံး ၁ ခု အရင်ရေးပါ', 'error');
+    }
+    const itemsHtml = outline.map(o =>
+      `<li style="padding-left:${o.relDepth * 16}px"><a href="#${escapeHtml(o.id)}"><span class="toc-num">${escapeHtml(o.number)}.</span> ${escapeHtml(o.text)}</a></li>`
+    ).join('');
+    const tocHtml = `<nav class="studio-toc-block" aria-label="မာတိကာ (Table of Contents)"><strong>မာတိကာ (Table of Contents)</strong><ol>${itemsHtml}</ol></nav><p><br></p>`;
+    const existing = ed.querySelector('.studio-toc-block');
+    if (existing) {
+      existing.outerHTML = `<nav class="studio-toc-block" aria-label="မာတိကာ (Table of Contents)"><strong>မာတိကာ (Table of Contents)</strong><ol>${itemsHtml}</ol></nav>`;
+      scheduleDraftSave();
+      updateWordStats();
+      toast('မာတိကာ (TOC) ကို Update လုပ်ပြီးပါပြီ ✓', 'ok');
+    } else {
+      insertHtmlAtCursor(tocHtml);
+      toast('မာတိကာ (TOC) ကို စာမူထဲသို့ ထည့်သွင်းပြီးပါပြီ ✓', 'ok');
+    }
+  }
+
+  function renderLiveOutline(html) {
+    const listEl = $('#studio-outline-list');
+    const statsEl = $('#studio-structure-stats');
+    if (!listEl || !window.HtetStudioResearch) return;
+    const maxDepth = Number($('#toc-depth-select')?.value || 4);
+    const outline = window.HtetStudioResearch.extractOutline(html, maxDepth);
+    const stats = window.HtetStudioResearch.extractDocumentStats ? window.HtetStudioResearch.extractDocumentStats(html) : null;
+
+    if (!outline.length) {
+      listEl.innerHTML = '<p class="text-[11px] text-muted italic">Heading (H1–H6) များ ရေးသားလိုက်ပါက မာတိကာ အလိုအလျောက် ပေါ်လာပါမည်။</p>';
+    } else {
+      const skippedCount = outline.filter(o => o.skippedLevel).length;
+      listEl.innerHTML = outline.map((o) => `
+        <button type="button" data-outline-idx="${o.index}" class="studio-focusable w-full text-left px-2 py-1.5 rounded-lg hover:bg-cream border border-transparent hover:border-hairline flex items-center gap-1.5 transition-colors cursor-pointer" style="padding-left:${8 + o.relDepth * 12}px">
+          <span class="px-1.5 py-0.5 rounded bg-vermilion/10 text-vermilion font-mono text-[9px] font-bold shrink-0">H${o.level}</span>
+          <span class="font-mono text-[10px] text-muted shrink-0">${escapeHtml(o.number)}.</span>
+          <span class="truncate text-[11px] ${o.relDepth === 0 ? 'font-semibold text-charcoal' : 'text-muted'}">${escapeHtml(o.text)}</span>
+          ${o.skippedLevel ? '<span class="ml-auto text-amber-600 text-[10px]" title="Skipped heading level">⚠</span>' : ''}
+        </button>
+      `).join('') + (skippedCount ? '<p class="text-[10px] text-amber-700 dark:text-amber-300 pt-1">⚠ Heading level ခုန်ကျော်ထားသည်များ တွေ့ရပါသည် (ဥပမာ H1 → H3)။</p>' : '');
+
+      listEl.querySelectorAll('button[data-outline-idx]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.getAttribute('data-outline-idx'));
+          const ed = activeEditor();
+          const targets = Array.from(ed.querySelectorAll('h1, h2, h3, h4, h5, h6'));
+          const target = targets[idx];
+          if (target) {
+            target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            target.classList.add('studio-heading-flash');
+            setTimeout(() => target.classList.remove('studio-heading-flash'), 1200);
+          }
+        });
+      });
+    }
+
+    if (statsEl && stats) {
+      statsEl.innerHTML = [
+        `<span>¶ ${stats.paragraphs}</span>`,
+        `<span>▦ Tables: ${stats.tables}</span>`,
+        `<span>🖼 Images: ${stats.images}</span>`,
+        `<span>🔗 Links: ${stats.links}</span>`,
+        `<span>[^] Notes: ${stats.footnotes}</span>`
+      ].join(' · ');
+    }
+  }
+
   function updateWordStats() {
     const html = activeEditor()?.innerHTML || '';
     const text = (activeEditor()?.innerText || '').trim();
     const words = text ? text.split(/\s+/).length : 0;
+    const chars = text.length;
     const mins = Math.max(1, Math.ceil(words / 180));
-    const outline = window.HtetStudioResearch ? window.HtetStudioResearch.extractOutline(html) : [];
+    const maxDepth = Number($('#toc-depth-select')?.value || 4);
+    const outline = window.HtetStudioResearch ? window.HtetStudioResearch.extractOutline(html, maxDepth) : [];
     $('#stat-word-count').textContent = String(words);
+    if ($('#stat-char-count')) $('#stat-char-count').textContent = String(chars);
     $('#stat-read-time').textContent = String(mins);
     $('#stat-heading-count').textContent = String(outline.length);
-    if ($('#toc-quick-count')) $('#toc-quick-count').textContent = outline.length ? `${outline.length} sections` : '';
+    if ($('#toc-quick-count')) $('#toc-quick-count').textContent = outline.length ? `${outline.length} sections (TOC)` : '';
+    renderLiveOutline(html);
   }
 
   function applyWritingMode(mode) {
@@ -1258,11 +1349,11 @@
       $('#preview-cover').classList.toggle('hidden', !p.image);
       if (p.image) $('#preview-cover').src = p.image;
 
-      const outline = window.HtetStudioResearch ? window.HtetStudioResearch.extractOutline(bodyHtml) : [];
+      const outline = window.HtetStudioResearch ? window.HtetStudioResearch.extractOutline(bodyHtml, 6) : [];
       const tocEl = $('#preview-toc');
       tocEl.classList.toggle('hidden', !outline.length);
       if (outline.length) {
-        tocEl.innerHTML = '<strong>Table of Contents</strong>' + outline.map(o => `<div style="padding-left:${(o.level - 1) * 12}px">• ${escapeHtml(o.text)}</div>`).join('');
+        tocEl.innerHTML = '<strong>မာတိကာ (Table of Contents)</strong>' + outline.map(o => `<div style="padding-left:${o.relDepth * 14}px"><span class="font-mono text-vermilion mr-1">${escapeHtml(o.number)}.</span>${escapeHtml(o.text)}</div>`).join('');
       }
       const refsEl = $('#preview-refs');
       const refs = p.references || [];
@@ -1367,6 +1458,82 @@
         toast('7-day Private Preview URL copied to clipboard ✓', 'ok');
       } catch (err) { toast(err.message, 'error'); }
     });
+
+    // TOC Sidebar & Find/Replace Controls
+    $('#toc-depth-select')?.addEventListener('change', updateWordStats);
+    $('#btn-sync-heading-ids')?.addEventListener('click', () => {
+      const out = syncHeadingIdsInEditor();
+      scheduleDraftSave();
+      updateWordStats();
+      toast(`Heading ${out.length} ခုအား Anchor ID တပ်ဆင်ပြီးပါပြီ ✓`, 'ok');
+    });
+    $('#btn-insert-toc-block')?.addEventListener('click', insertTocBlockIntoEditor);
+    $('#toc-quick-count')?.addEventListener('click', () => {
+      const p = $('#details-toc-panel');
+      if (p) { p.open = true; p.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+    });
+
+    const toggleFindReplace = (force) => {
+      const bar = $('#studio-find-replace-bar');
+      const btn = $('#btn-toggle-find-replace');
+      if (!bar) return;
+      const open = typeof force === 'boolean' ? force : bar.classList.contains('hidden');
+      bar.classList.toggle('hidden', !open);
+      btn?.setAttribute('aria-pressed', open ? 'true' : 'false');
+      if (open) $('#find-input')?.focus();
+    };
+    const countFindMatches = () => {
+      const q = $('#find-input')?.value || '';
+      const out = $('#find-match-count');
+      if (!out) return;
+      if (!q) { out.textContent = ''; return; }
+      const txt = activeEditor()?.innerText || '';
+      const flags = $('#find-match-case')?.checked ? 'g' : 'gi';
+      const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const m = txt.match(new RegExp(escaped, flags));
+      out.textContent = m ? `${m.length} ခု` : '0 ခု';
+    };
+    $('#btn-toggle-find-replace')?.addEventListener('click', () => toggleFindReplace());
+    $('#btn-close-find-replace')?.addEventListener('click', () => toggleFindReplace(false));
+    $('#find-input')?.addEventListener('input', countFindMatches);
+    $('#find-match-case')?.addEventListener('change', countFindMatches);
+    $('#btn-find-next')?.addEventListener('click', () => {
+      const q = $('#find-input')?.value || '';
+      if (!q) return;
+      const matchCase = !!$('#find-match-case')?.checked;
+      window.find(q, matchCase, false, true, false, false, false);
+      countFindMatches();
+    });
+    const replaceInHtmlTextNodes = (all) => {
+      const q = $('#find-input')?.value || '';
+      if (!q) return;
+      const rep = $('#replace-input')?.value ?? '';
+      const ed = activeEditor();
+      const matchCase = !!$('#find-match-case')?.checked;
+      const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const re = new RegExp(escaped, all ? (matchCase ? 'g' : 'gi') : (matchCase ? '' : 'i'));
+      const walker = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT, null);
+      let replaced = 0;
+      const nodes = [];
+      let n;
+      while ((n = walker.nextNode())) nodes.push(n);
+      for (const tn of nodes) {
+        if (re.test(tn.nodeValue)) {
+          tn.nodeValue = tn.nodeValue.replace(re, () => { replaced++; return rep; });
+          if (!all) break;
+        }
+      }
+      if (replaced) {
+        updateWordStats();
+        scheduleDraftSave();
+        countFindMatches();
+        toast(`${replaced} နေရာ အစားထိုးပြီးပါပြီ ✓`, 'ok');
+      } else {
+        toast('ကိုက်ညီသော စာသား မတွေ့ပါ', 'error');
+      }
+    };
+    $('#btn-replace-one')?.addEventListener('click', () => replaceInHtmlTextNodes(false));
+    $('#btn-replace-all')?.addEventListener('click', () => replaceInHtmlTextNodes(true));
 
     // File Imports & R2 Uploads
     $('#import-md-input')?.addEventListener('change', async (e) => {

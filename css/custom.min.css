@@ -2113,6 +2113,13 @@ body.studio-focus-mode .studio-toolbar-sticky{top: 0;}
 .studio-prose table caption::before{counter-increment: tbl-counter;content: "Table " counter(tbl-counter) " — ";font-weight: 700;color: #B83A2D;}
 .studio-prose .footnote-ref a{color: #B83A2D;font-weight: 700;text-decoration: none;padding: 0 2px;}
 .studio-prose .studio-footnotes{margin-top: 2rem;padding-top: 1rem;border-top: 1px solid rgba(120, 113, 108, 0.25);font-size: 0.9rem;}
+.studio-toc-block{margin: 1.25rem 0;padding: 1rem 1.25rem;border-radius: 1rem;border: 1px solid rgba(184, 58, 45, 0.22);background: rgba(184, 58, 45, 0.04);}
+.studio-toc-block > strong{display: block;font-size: 0.9rem;color: #B83A2D;margin-bottom: 0.5rem;}
+.studio-toc-block ol{list-style: none !important;padding-left: 0 !important;margin: 0 !important;display: grid;gap: 0.25rem;}
+.studio-toc-block a{text-decoration: none;color: inherit;font-size: 0.92rem;}
+.studio-toc-block a:hover{color: #B83A2D;text-decoration: underline;}
+.studio-toc-block .toc-num{font-family: ui-monospace, monospace;color: #B83A2D;font-weight: 700;margin-right: 0.25rem;}
+.studio-heading-flash{background: rgba(184, 58, 45, 0.14);border-radius: 0.4rem;transition: background-color 0.6s ease;}
 .studio-diff-add{background: rgba(16, 185, 129, 0.16);padding: 1px 4px;border-radius: 3px;}
 .studio-diff-del{background: rgba(244, 63, 94, 0.16);text-decoration: line-through;padding: 1px 4px;border-radius: 3px;}
 .skip-link{position: fixed;top: 0.75rem;left: 0.75rem;z-index: 9999;padding: 0.6rem 1.1rem;border-radius: 0.75rem;background: #B83A2D;color: #FFFFFF !important;font-size: 0.85rem;font-weight: 700;text-decoration: none;box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28);}
