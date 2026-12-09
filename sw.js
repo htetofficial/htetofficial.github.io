@@ -4,7 +4,7 @@
  * Supports Android, iOS, iPadOS, macOS, and Windows
  */
 
-const CACHE_NAME = 'htet-pwa-v7.9';
+const CACHE_NAME = 'htet-pwa-v8.0';
 const CORE_SHELL_ASSETS = [
   './',
   './index.html',
@@ -33,7 +33,6 @@ const CORE_SHELL_ASSETS = [
   './css/remixicon.css',
   './css/aos.css',
   './js/theme-init.js',
-  './js/theme-init.js?v=2.1',
   './js/tailwind-config.js',
   './js/tailwind.min.js',
   './js/main.js',
@@ -163,7 +162,10 @@ self.addEventListener('fetch', (event) => {
     url.origin !== self.location.origin ||
     url.pathname.startsWith('/api/') ||
     url.pathname.startsWith('/studio') ||
-    url.pathname.startsWith('/media/')
+    url.pathname.startsWith('/media/') ||
+    url.pathname === '/rss.xml' ||
+    url.pathname === '/feed.xml' ||
+    url.pathname === '/sitemap.xml'
   ) return;
 
   // Dynamic editorial JSON & data-loader: always Network-First so new articles/posts show up immediately

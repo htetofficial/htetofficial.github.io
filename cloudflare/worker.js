@@ -51,6 +51,12 @@ export default {
       }
       if (path.startsWith('/api/')) return await handleApi(request, url, env, ctx);
       if (path.startsWith('/media/') && env.CDN_BUCKET) return await serveR2Media(request, url, env);
+      if ((path === '/rss.xml' || path === '/feed.xml') && request.method === 'GET') {
+        return await serveDynamicRss(request, url, env);
+      }
+      if (path === '/sitemap.xml' && request.method === 'GET') {
+        return await serveDynamicSitemap(request, url, env);
+      }
       if ((path === '/data/articles.json' || path === '/data/posts.json' || path === '/data/publications.json') && request.method === 'GET') {
         return await serveMergedDataJson(request, url, env);
       }
@@ -972,6 +978,15 @@ async function handleCheckLinks(req, url, env) {
       if (isBlockedPrivateHost(u.hostname)) {
         return { url: s, ok: false, status: 403, note: 'Blocked private host' };
       }
+      if (u.hostname === 'htet.uk' || u.hostname.endsWith('.htet.uk')) {
+        if (u.pathname === '/api/health') return { url: s, ok: true, status: 200, note: 'Internal API OK' };
+        if (u.pathname.startsWith('/media/') && env.CDN_BUCKET) {
+          const obj = await env.CDN_BUCKET.head(u.pathname.slice(1));
+          return { url: s, ok: !!obj, status: obj ? 200 : 404, note: obj ? 'R2 Media OK' : 'Missing in R2' };
+        }
+        const ghRes = await fetch(`https://htetofficial.github.io${u.pathname}`, { method: 'HEAD' });
+        return { url: s, ok: ghRes.ok, status: ghRes.status, note: ghRes.ok ? 'Site Page OK' : `HTTP ${ghRes.status}` };
+      }
       const ctrl = new AbortController();
       const tid = setTimeout(() => ctrl.abort(), 5000);
       let res = await fetch(u.toString(), { method: 'HEAD', redirect: 'follow', signal: ctrl.signal });
@@ -1209,7 +1224,11 @@ function mergeItems(stat, d1, dels) {
 
 async function serveMergedDataJson(req, url, env) {
   let stat = [];
-  if (env.ASSETS) { const r = await env.ASSETS.fetch(req); if (r.ok) { try { const j = await r.json(); if (Array.isArray(j)) stat = j; } catch {} } }
+  try {
+    const gh = await fetch(`https://htetofficial.github.io${url.pathname}`, { cf: { cacheTtl: 60, cacheEverything: true } });
+    if (gh.ok) { const j = await gh.json(); if (Array.isArray(j)) stat = j; }
+  } catch {}
+  if (!stat.length && env.ASSETS) { const r = await env.ASSETS.fetch(req); if (r.ok) { try { const j = await r.json(); if (Array.isArray(j)) stat = j; } catch {} } }
   const f = await getPublicFeed(env);
   const k = url.pathname === '/data/articles.json' ? 'articles' : url.pathname === '/data/posts.json' ? 'posts' : 'publications';
   return new Response(JSON.stringify(mergeItems(stat, f[k], f.deleted[k])), {
@@ -1228,9 +1247,65 @@ async function serveR2Media(req, url, env) {
   if (req.headers.has('range')) h.set('Accept-Ranges', 'bytes');
   return new Response(obj.body, { status: obj.body ? (req.headers.has('range') ? 206 : 200) : 304, headers: h });
 }
+async function loadMergedArticles(req, url, env) {
+  let stat = [];
+  try {
+    const gh = await fetch('https://htetofficial.github.io/data/articles.json', { cf: { cacheTtl: 60, cacheEverything: true } });
+    if (gh.ok) { const j = await gh.json(); if (Array.isArray(j)) stat = j; }
+  } catch {}
+  if (!stat.length && env.ASSETS) {
+    try { const r = await env.ASSETS.fetch(new Request(new URL('/data/articles.json', url))); if (r.ok) { const j = await r.json(); if (Array.isArray(j)) stat = j; } } catch {}
+  }
+  const f = await getPublicFeed(env);
+  return mergeItems(stat, f.articles, f.deleted.articles);
+}
+
+async function serveDynamicRss(req, url, env) {
+  const articles = (await loadMergedArticles(req, url, env)).slice(0, 40);
+  const nowRfc = new Date().toUTCString();
+  const base = 'https://htet.uk';
+  const itemsXml = articles.map(a => {
+    const id = a.id || a.slug || '';
+    const link = `${base}/article.html?id=${encodeURIComponent(id)}`;
+    const title = escapeHtml(a.title_mm || a.title_en || id);
+    const desc = escapeHtml((a.excerpt_mm || a.excerpt_en || '').replace(/<[^>]*>/g, '').trim());
+    const dt = Date.parse(a.date || '');
+    const pub = Number.isFinite(dt) ? new Date(dt).toUTCString() : nowRfc;
+    return `    <item>\n      <title>${title}</title>\n      <link>${escapeAttr(link)}</link>\n      <guid isPermaLink="true">${escapeAttr(link)}</guid>\n      <pubDate>${pub}</pubDate>\n      <description>${desc}</description>\n    </item>`;
+  }).join('\n');
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">\n  <channel>\n    <title>ထက် (Htet Official) — Essays, Political Philosophy &amp; Research</title>\n    <link>${base}/</link>\n    <description>မြန်မာ Transgirl စာရေးဆရာမ၊ နိုင်ငံရေးဒဿနိကဗေဒ သုတေသီ ထက်၏ ဆောင်းပါးများနှင့် သုတေသနစာတမ်းများ</description>\n    <language>my</language>\n    <lastBuildDate>${nowRfc}</lastBuildDate>\n    <atom:link href="${base}/rss.xml" rel="self" type="application/rss+xml" />\n${itemsXml}\n  </channel>\n</rss>\n`;
+  return new Response(xml, {
+    status: 200,
+    headers: { 'Content-Type': 'application/rss+xml; charset=utf-8', 'Cache-Control': 'public, max-age=120, stale-while-revalidate=600', 'Access-Control-Allow-Origin': '*' }
+  });
+}
+
+async function serveDynamicSitemap(req, url, env) {
+  const articles = await loadMergedArticles(req, url, env);
+  const base = 'https://htet.uk';
+  const today = new Date().toISOString().slice(0, 10);
+  const pages = [
+    ['/', '1.0', 'daily'], ['/articles.html', '0.9', 'daily'], ['/publications.html', '0.9', 'weekly'],
+    ['/journal.html', '0.85', 'daily'], ['/about.html', '0.8', 'monthly'], ['/glossary.html', '0.8', 'monthly'],
+    ['/dictionary.html', '0.8', 'monthly'], ['/translate.html', '0.75', 'monthly'],
+    ['/technology.html', '0.75', 'monthly'], ['/contact.html', '0.6', 'monthly']
+  ];
+  const urlsXml = [
+    ...pages.map(([p, pri, f]) => `  <url><loc>${base}${p}</loc><lastmod>${today}</lastmod><changefreq>${f}</changefreq><priority>${pri}</priority></url>`),
+    ...articles.map(a => `  <url><loc>${base}/article.html?id=${encodeURIComponent(a.id || a.slug || '')}</loc><lastmod>${escapeHtml(String(a.date || today).slice(0, 10))}</lastmod><changefreq>monthly</changefreq><priority>0.8</priority></url>`)
+  ].join('\n');
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urlsXml}\n</urlset>\n`;
+  return new Response(xml, {
+    status: 200,
+    headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=120, stale-while-revalidate=600', 'Access-Control-Allow-Origin': '*' }
+  });
+}
+
 async function serveR2Asset(req, url, env) {
   try {
-    const obj = await env.CDN_BUCKET.get(url.pathname.replace(/^\//, ''), { range: req.headers, onlyIf: req.headers });
+    let key = url.pathname.replace(/^\//, '');
+    if (key === 'downloads/Htet_Official_Research_Bundle.zip') key = 'Htet_Official_Research_Bundle.zip';
+    const obj = await env.CDN_BUCKET.get(key, { range: req.headers, onlyIf: req.headers });
     if (obj) {
       const h = new Headers(); obj.writeHttpMetadata(h);
       h.set('ETag', obj.httpEtag); h.set('Access-Control-Allow-Origin', '*'); h.set('X-Content-Type-Options', 'nosniff');

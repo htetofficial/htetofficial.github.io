@@ -12,6 +12,7 @@
   <meta name="description" content="ရိုးရှင်းလွယ်ကူပြီး အင်တာနက်မရှိဘဲ သုံးနိုင်သော စမတ်ဘာသာပြန်စနစ်။ Mobile, Tablet, Laptop, iOS, Android, Windows, Mac, Linux အတွက် LibreTranslate & 12K+ Parallel Corpus ပေါင်းစပ် ဘာသာပြန်အင်ဂျင်။">
 
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <link rel="canonical" href="https://htet.uk/translate.html">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="assets/favicon.svg">
   <meta name="theme-color" content="#C84B31">
@@ -37,21 +38,8 @@
       font-style: normal;
       font-display: swap;
     }
-    @font-face {
-      font-family: 'Cormorant Garamond';
-      src: url('fonts/CormorantGaramond-Regular.ttf') format('truetype');
-      font-weight: normal;
-      font-style: normal;
-      font-display: swap;
-    }
-    @font-face {
-      font-family: 'Cormorant Garamond';
-      src: url('fonts/CormorantGaramond-Bold.ttf') format('truetype');
-      font-weight: bold;
-      font-style: normal;
-      font-display: swap;
-    }
-    body {
+
+body {
       font-family: 'Pyidaungsu', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     }
     .font-serif-editorial {
@@ -104,9 +92,11 @@
   <!-- Telegram WebApp SDK & Mini App Controller -->
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script src="js/telegram-webapp.js"></script>
+  <link rel="alternate" type="application/rss+xml" title="Htet Official — RSS Feed" href="https://htet.uk/rss.xml">
 </head>
 
 <body class="min-h-screen flex flex-col bg-cream/30 text-charcoal antialiased transition-colors duration-200">
+  <a href="#main-content" class="skip-link">Skip to main content</a>
 
   <!-- Master Minimalist Header -->
   <header class="sticky top-0 z-40 bg-ivory/85 dark:bg-[#121110]/85 backdrop-blur-md border-b border-hairline transition-colors duration-300 w-full max-w-full overflow-x-clip left-0 right-0">
@@ -234,7 +224,7 @@
   </div>
 
   <!-- Main Translator Container -->
-  <main class="flex-1 max-w-5xl mx-auto px-3.5 sm:px-6 lg:px-8 py-6 w-full space-y-6">
+  <main id="main-content" class="flex-1 max-w-5xl mx-auto px-3.5 sm:px-6 lg:px-8 py-6 w-full space-y-6">
     
     <!-- Hero Title & Live Status -->
     <div class="text-center space-y-2">

@@ -7625,3 +7625,32 @@ body.studio-focus-mode .studio-toolbar-sticky {
 }
 .studio-diff-add { background: rgba(16, 185, 129, 0.16); padding: 1px 4px; border-radius: 3px; }
 .studio-diff-del { background: rgba(244, 63, 94, 0.16); text-decoration: line-through; padding: 1px 4px; border-radius: 3px; }
+
+/* ==========================================================================
+   Global Accessible Skip-to-Content Link (WCAG 2.4.1 Bypass Blocks)
+   ========================================================================== */
+.skip-link {
+  position: fixed;
+  top: 0.75rem;
+  left: 0.75rem;
+  z-index: 9999;
+  padding: 0.6rem 1.1rem;
+  border-radius: 0.75rem;
+  background: #B83A2D;
+  color: #FFFFFF !important;
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-decoration: none;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28);
+}
+.skip-link:where(:not(:focus-within, :focus, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}

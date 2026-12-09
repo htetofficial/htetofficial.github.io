@@ -1,5 +1,5 @@
 # Robots.txt for Htet Official Research Portal
-# Website: https://htetofficial.github.io
+# Website: https://htet.uk
 
 User-agent: *
 Allow: /
@@ -11,5 +11,5 @@ Disallow: /studio.html
 Disallow: /studio
 Disallow: /api/
 
-# XML Sitemap
-Sitemap: https://htetofficial.github.io/sitemap.xml
+# XML Sitemap & RSS Feed
+Sitemap: https://htet.uk/sitemap.xml

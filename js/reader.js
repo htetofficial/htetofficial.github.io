@@ -553,7 +553,7 @@
     // --------------------------------------------------------------------------
     updateMetaAndSchema(article, lang) {
       if (!article) return;
-      const baseUrl = 'https://htetofficial.github.io/';
+      const baseUrl = 'https://htet.uk/';
       const slug = article.id || article.slug || '';
       const cleanArticleUrl = `${baseUrl}article.html?id=${encodeURIComponent(slug)}`;
       const pageUrl = article.canonical_url || cleanArticleUrl;
