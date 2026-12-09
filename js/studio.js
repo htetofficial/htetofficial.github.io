@@ -374,17 +374,21 @@
     paras.forEach(p => {
       if (p.closest('.studio-toc-block, .studio-footnotes, table, blockquote')) return;
       const txt = (p.textContent || '').replace(/\s+/g, ' ').trim();
-      if (!txt || txt.length > 140) return;
+      if (!txt || txt.length > 100) return;
       const sentenceCount = txt.split(/[။.!?]+/).filter(x => x.trim().length > 0).length;
-      if (sentenceCount > 2 || /[,၊]$/.test(txt)) return;
+      if (sentenceCount > 1 || /[,၊]$/.test(txt)) return;
 
+      const startsWithProseConnector = /^(?:သို့သော်|ထို့ကြောင့်|ထို့အပြင်|ဥပမာ|သို့ဖြစ်ရာ|အမှန်စင်စစ်|တစ်နည်းအားဖြင့်|တကယ်တော့|အထူးသဖြင့်|အကယ်၍|however\b|therefore\b|moreover\b|furthermore\b|meanwhile\b|in addition\b|for example\b)/i.test(txt);
+      if (startsWithProseConnector) return;
+
+      const hasProseEnding = /(?:[။.]|(?:သည်|ပေ|မည်|ပြီ|၏|တယ်|ဘူး|ပါ)[။\s]*)$/.test(txt);
       const textNoWs = txt.replace(/\s+/g, '');
       const boldText = Array.from(p.querySelectorAll('strong, b')).map(el => el.textContent || '').join('').replace(/\s+/g, '');
       const isAllBold = boldText.length > 0 && boldText.length >= textNoWs.length * 0.85;
-      const isNumberedSection = /^([၀-၉\d]{1,2}[။\)]|\([၀-၉\d]{1,2}\)|အခန်း\s*[\(（]?[၀-၉\d]+|(?:Chapter|Section|Part)\s+[0-9IVX]+)/i.test(txt);
+      const isNumberedSection = /^([၀-၉\d]{1,2}[။\)]|\([၀-၉\d]{1,2}\)|[0-9]{1,2}\.\s+\S|အခန်း\s*[\(（]?[၀-၉\d]+|(?:Chapter|Section|Part)\s+[0-9IVX]+|နိဒါန်း|နိဂုံး|အကျဉ်းချုပ်|ကိုးကားချက်များ)/i.test(txt);
       const isSubSection = /^([၀-၉\d]+\.[၀-၉\d]+|\([က-အa-zA-Z0-9]\))/.test(txt);
 
-      if (isAllBold || (isNumberedSection && txt.length <= 90)) {
+      if ((isNumberedSection && txt.length <= 95 && (isAllBold || txt.length <= 80)) || (isAllBold && !hasProseEnding && txt.length <= 60)) {
         const h = document.createElement(isSubSection ? 'h3' : 'h2');
         h.innerHTML = p.innerHTML;
         p.replaceWith(h);
@@ -568,12 +572,15 @@
     } else {
       const skippedCount = outline.filter(o => o.skippedLevel).length;
       listEl.innerHTML = outline.map((o) => `
-        <button type="button" data-outline-idx="${o.index}" class="studio-focusable w-full text-left px-2 py-1.5 rounded-lg hover:bg-cream border border-transparent hover:border-hairline flex items-center gap-1.5 transition-colors cursor-pointer" style="padding-left:${8 + o.relDepth * 12}px">
-          <span class="px-1.5 py-0.5 rounded bg-vermilion/10 text-vermilion font-mono text-[9px] font-bold shrink-0">H${o.level}</span>
-          <span class="font-mono text-[10px] text-muted shrink-0">${escapeHtml(o.number)}.</span>
-          <span class="truncate text-[11px] ${o.relDepth === 0 ? 'font-semibold text-charcoal' : 'text-muted'}">${escapeHtml(o.text)}</span>
-          ${o.skippedLevel ? '<span class="ml-auto text-amber-600 text-[10px]" title="Skipped heading level">⚠</span>' : ''}
-        </button>
+        <div class="group flex items-center gap-1 rounded-lg hover:bg-cream border border-transparent hover:border-hairline pr-1 transition-colors">
+          <button type="button" data-outline-idx="${o.index}" class="studio-focusable flex-1 min-w-0 text-left px-2 py-1.5 flex items-center gap-1.5 cursor-pointer" style="padding-left:${8 + o.relDepth * 12}px">
+            <span class="px-1.5 py-0.5 rounded bg-vermilion/10 text-vermilion font-mono text-[9px] font-bold shrink-0">H${o.level}</span>
+            <span class="font-mono text-[10px] text-muted shrink-0">${escapeHtml(o.number)}.</span>
+            <span class="truncate text-[11px] ${o.relDepth === 0 ? 'font-semibold text-charcoal' : 'text-muted'}">${escapeHtml(o.text)}</span>
+            ${o.skippedLevel ? '<span class="ml-auto text-amber-600 text-[10px]" title="Skipped heading level">⚠</span>' : ''}
+          </button>
+          <button type="button" data-demote-idx="${o.index}" class="studio-focusable opacity-60 group-hover:opacity-100 px-1.5 py-0.5 rounded text-[10px] font-mono text-muted hover:text-rose-600 hover:bg-rose-500/10 cursor-pointer shrink-0" title="Normal စာပိုဒ် (<p>) သို့ ပြန်ပြောင်းရန်" aria-label="Convert heading to normal paragraph">¶</button>
+        </div>
       `).join('') + (skippedCount ? '<p class="text-[10px] text-amber-700 dark:text-amber-300 pt-1">⚠ Heading level ခုန်ကျော်ထားသည်များ တွေ့ရပါသည် (ဥပမာ H1 → H3)။</p>' : '');
 
       listEl.querySelectorAll('button[data-outline-idx]').forEach(btn => {
@@ -586,6 +593,24 @@
             target.scrollIntoView({ behavior: 'smooth', block: 'center' });
             target.classList.add('studio-heading-flash');
             setTimeout(() => target.classList.remove('studio-heading-flash'), 1200);
+          }
+        });
+      });
+
+      listEl.querySelectorAll('button[data-demote-idx]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const idx = Number(btn.getAttribute('data-demote-idx'));
+          const ed = activeEditor();
+          const targets = Array.from(ed.querySelectorAll('h1, h2, h3, h4, h5, h6'));
+          const target = targets[idx];
+          if (target) {
+            const p = document.createElement('p');
+            p.innerHTML = target.innerHTML;
+            target.replaceWith(p);
+            updateWordStats();
+            scheduleDraftSave();
+            toast('Normal စာပိုဒ် (<p>) သို့ ပြန်ပြောင်းပြီးပါပြီ ✓');
           }
         });
       });

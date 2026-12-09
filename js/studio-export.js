@@ -366,19 +366,30 @@
       return styleMeta.outlineLvl + 1;
     }
 
-    // Heuristic for Burmese & English manual headings (without formal Word Heading styles)
-    const pt = runsInfo.plainText || '';
+    // Strict heuristic for Burmese & English manual headings (avoids promoting bold body sentences)
+    const pt = (runsInfo.plainText || '').trim();
     const sentenceCount = pt.split(/[။.!?]+/).filter(x => x.trim().length > 0).length;
-    if (runsInfo.textLen > 0 && runsInfo.textLen <= 140 && sentenceCount <= 2 && !/[,၊]$/.test(pt)) {
-      const isNumberedMm = /^([၀-၉\d]{1,2}[။\)]|\([၀-၉\d]{1,2}\)|အခန်း\s*[\(（]?[၀-၉\d]+|နိဒါန်း|နိဂုံး|အကျဉ်းချုပ်|ကိုးကားချက်များ|ကျမ်းကိုးစာရင်း|abstract|keywords?|references?|bibliography|introduction|conclusion|methodology)/i.test(pt);
+    if (runsInfo.textLen > 0 && runsInfo.textLen <= 115 && sentenceCount <= 1 && !/[,၊]$/.test(pt)) {
+      const isSectionPrefix = /^([၀-၉\d]{1,2}[။\)]|\([၀-၉\d]{1,2}\)|[0-9]{1,2}\.\s+\S|အခန်း\s*[\(（]?[၀-၉\d]+|(?:Chapter|Section|Part)\s+[0-9IVX]+|နိဒါန်း|နိဂုံး|အကျဉ်းချုပ်|ကိုးကားချက်များ|ကျမ်းကိုးစာရင်း|abstract|keywords?|references?|bibliography|introduction|conclusion|methodology)/i.test(pt);
       const isSubNumbered = /^([၀-၉\d]+\.[၀-၉\d]+|\([က-အa-zA-Z0-9]\))/.test(pt);
+      const startsWithProseConnector = /^(?:သို့သော်|ထို့ကြောင့်|ထို့အပြင်|ဥပမာ|သို့ဖြစ်ရာ|အမှန်စင်စစ်|တစ်နည်းအားဖြင့်|တကယ်တော့|အထူးသဖြင့်|အကယ်၍|however\b|therefore\b|moreover\b|furthermore\b|meanwhile\b|in addition\b|for example\b)/i.test(pt);
+      const hasProseEnding = /(?:[။.]|(?:သည်|ပေ|မည်|ပြီ|၏|တယ်|ဘူး|ပါ)[။\s]*)$/.test(pt);
       const effSz = runsInfo.minSz || defaultSz;
-      if (effSz >= 36) return 1;
-      if (effSz >= 30 || (runsInfo.allBold && effSz >= defaultSz + 4)) return 2;
-      if (runsInfo.allBold && (isNumberedMm || effSz >= defaultSz || runsInfo.textLen <= 85)) {
+
+      // Distinctly larger font size (>= 3pt bigger than body default)
+      if (effSz >= 36 && !startsWithProseConnector && runsInfo.textLen <= 95) return 1;
+      if (effSz >= defaultSz + 6 && !startsWithProseConnector && runsInfo.textLen <= 95 && (!hasProseEnding || isSectionPrefix)) {
         return isSubNumbered ? 3 : 2;
       }
-      if (isNumberedMm && runsInfo.textLen <= 85 && effSz >= defaultSz) return isSubNumbered ? 3 : 2;
+
+      // Same-size bold text: ONLY promote if numbered section prefix OR short non-sentence title
+      if (runsInfo.allBold && !startsWithProseConnector) {
+        if (isSectionPrefix && runsInfo.textLen <= 95) return isSubNumbered ? 3 : 2;
+        if (!hasProseEnding && runsInfo.textLen <= 60) return isSubNumbered ? 3 : 2;
+      }
+      if (isSectionPrefix && runsInfo.textLen <= 80 && effSz >= defaultSz + 2) {
+        return isSubNumbered ? 3 : 2;
+      }
     }
     return 0;
   }
@@ -511,7 +522,9 @@
 
     const stylesData = parseStylesXml(stylesXml);
     const defaultProps = stylesData.docDefaultRPr ? mergeRunProps([stylesData.docDefaultRPr]) : { sz: 24 };
-    const defaultSz = defaultProps.sz || 24;
+    const normalStyle = stylesData.styles.get('Normal') || Array.from(stylesData.styles.values()).find(s => /^normal$/i.test(s.name || ''));
+    const normalProps = normalStyle?.rPr ? mergeRunProps([stylesData.docDefaultRPr, normalStyle.rPr]) : defaultProps;
+    const defaultSz = normalProps.sz || defaultProps.sz || 24;
     const numbering = parseNumberingXml(numberingXml);
     const relsMap = parseRelsXml(relsXml);
     const fnRelsMap = parseRelsXml(fnRelsXml);
