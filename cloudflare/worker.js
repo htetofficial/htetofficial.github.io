@@ -88,11 +88,17 @@ export default {
         }
       }
 
-      // Default Static Asset Serving via Workers Assets
+      // Default Static Asset Serving via Workers Assets (with GitHub Pages fallback for newly pushed assets)
       if (env.ASSETS) {
         const resp = await env.ASSETS.fetch(request);
         if (resp.ok) {
           return decorateAssetResponse(resp, url);
+        }
+        if (resp.status === 404 && request.method === 'GET' && !path.startsWith('/api/')) {
+          try {
+            const ghResp = await fetch(`https://htetofficial.github.io${path}${url.search}`);
+            if (ghResp.ok) return decorateAssetResponse(ghResp, url);
+          } catch {}
         }
         return resp;
       }
@@ -551,7 +557,7 @@ async function handleSessionStatus(request, url, env) {
     method: session?.method || null,
     expiresAt: session ? session.exp * 1000 : null,
     passkeyCount,
-    rpId: getRpId(url),
+    rpId: getRpId(request, url),
     security: rl
   }, 200, request);
 }
@@ -667,8 +673,18 @@ async function handleRevokeSessions(request, url, env, session) {
  * 3. WEBAUTHN / PASSKEYS (APPLE TOUCH ID / GOOGLE PASSKEY)
  * ========================================================================== */
 
-function getRpId(url) {
-  const h = url.hostname.toLowerCase();
+function getEffectiveHost(request, url) {
+  const fwdHost = (request.headers.get('X-Htet-Forwarded-Host') || '').split(',')[0].trim().toLowerCase();
+  if (fwdHost === 'htet.uk' || fwdHost.endsWith('.htet.uk')) return fwdHost;
+  const origin = request.headers.get('Origin');
+  if (origin && isOriginAllowed(origin)) {
+    try { return new URL(origin).hostname.toLowerCase(); } catch {}
+  }
+  return url.hostname.toLowerCase();
+}
+
+function getRpId(request, url) {
+  const h = getEffectiveHost(request, url);
   if (h === 'htet.uk' || h.endsWith('.htet.uk')) return 'htet.uk';
   return h;
 }
@@ -676,7 +692,7 @@ function getRpId(url) {
 async function handlePasskeyRegisterOptions(request, url, env) {
   const body = await readJsonSafe(request);
   const label = String(body?.label || 'Htet Owner Passkey').slice(0, 60);
-  const rpId = getRpId(url);
+  const rpId = getRpId(request, url);
   const chalBytes = crypto.getRandomValues(new Uint8Array(32));
   const challenge = bytesToBase64Url(chalBytes);
   const chalId = crypto.randomUUID();
@@ -793,7 +809,7 @@ async function handlePasskeyLoginOptions(request, url, env) {
     transports: row.transports ? JSON.parse(row.transports) : ['internal', 'hybrid']
   }));
 
-  const rpId = getRpId(url);
+  const rpId = getRpId(request, url);
   const challenge = bytesToBase64Url(crypto.getRandomValues(new Uint8Array(32)));
   const chalId = crypto.randomUUID();
 
