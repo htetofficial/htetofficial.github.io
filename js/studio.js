@@ -375,7 +375,8 @@
       if (p.closest('.studio-toc-block, .studio-footnotes, table, blockquote')) return;
       const txt = (p.textContent || '').replace(/\s+/g, ' ').trim();
       if (!txt || txt.length > 100) return;
-      const sentenceCount = txt.split(/[။.!?]+/).filter(x => x.trim().length > 0).length;
+      const txtBody = txt.replace(/^(?:[၀-၉\d]{1,2}(?:\.[၀-၉\d]{1,2})?[။\)\.]|\([၀-၉\d]{1,2}\))\s*/, '').trim();
+      const sentenceCount = txtBody.split(/[။.!?]+/).filter(x => x.trim().length > 0).length;
       if (sentenceCount > 1 || /[,၊]$/.test(txt)) return;
 
       const startsWithProseConnector = /^(?:သို့သော်|ထို့ကြောင့်|ထို့အပြင်|ဥပမာ|သို့ဖြစ်ရာ|အမှန်စင်စစ်|တစ်နည်းအားဖြင့်|တကယ်တော့|အထူးသဖြင့်|အကယ်၍|however\b|therefore\b|moreover\b|furthermore\b|meanwhile\b|in addition\b|for example\b)/i.test(txt);

@@ -368,7 +368,8 @@
 
     // Strict heuristic for Burmese & English manual headings (avoids promoting bold body sentences)
     const pt = (runsInfo.plainText || '').trim();
-    const sentenceCount = pt.split(/[။.!?]+/).filter(x => x.trim().length > 0).length;
+    const ptBody = pt.replace(/^(?:[၀-၉\d]{1,2}(?:\.[၀-၉\d]{1,2})?[။\)\.]|\([၀-၉\d]{1,2}\))\s*/, '').trim();
+    const sentenceCount = ptBody.split(/[။.!?]+/).filter(x => x.trim().length > 0).length;
     if (runsInfo.textLen > 0 && runsInfo.textLen <= 115 && sentenceCount <= 1 && !/[,၊]$/.test(pt)) {
       const isSectionPrefix = /^([၀-၉\d]{1,2}[။\)]|\([၀-၉\d]{1,2}\)|[0-9]{1,2}\.\s+\S|အခန်း\s*[\(（]?[၀-၉\d]+|(?:Chapter|Section|Part)\s+[0-9IVX]+|နိဒါန်း|နိဂုံး|အကျဉ်းချုပ်|ကိုးကားချက်များ|ကျမ်းကိုးစာရင်း|abstract|keywords?|references?|bibliography|introduction|conclusion|methodology)/i.test(pt);
       const isSubNumbered = /^([၀-၉\d]+\.[၀-၉\d]+|\([က-အa-zA-Z0-9]\))/.test(pt);
