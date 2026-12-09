@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="css/remixicon.css">
   <script src="js/tailwind.min.js"></script>
   <script src="js/tailwind-config.js?v=4.2"></script>
-  <link rel="stylesheet" href="css/custom.css?v=4.4">
+  <link rel="stylesheet" href="css/custom.css?v=4.5">
 
   <style>
     .studio-editor-surface {
@@ -28,22 +28,48 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      padding: 0 0.45rem;
+      padding: 0 0.4rem;
       border-radius: 0.5rem;
-      font-size: 0.92rem;
-      transition: background-color 0.15s ease, color 0.15s ease;
+      font-size: 0.88rem;
+      color: var(--text-charcoal);
+      transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
       cursor: pointer;
     }
     @media (hover: hover) {
       .studio-toolbar-btn:hover {
-        background: rgba(184, 58, 45, 0.14);
+        background: rgba(184, 58, 45, 0.1);
         color: #B83A2D;
       }
     }
     .studio-toolbar-btn[aria-pressed="true"] {
-      background: #B83A2D;
-      color: #ffffff;
-      box-shadow: 0 0 0 1px rgba(184, 58, 45, 0.6);
+      background: rgba(184, 58, 45, 0.15);
+      color: #B83A2D;
+      box-shadow: inset 0 0 0 1px rgba(184, 58, 45, 0.42);
+    }
+    .studio-tb-group {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 2px;
+      padding: 3px;
+      border-radius: 0.75rem;
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+    }
+    .studio-tb-select {
+      height: 28px;
+      padding: 0 0.45rem;
+      border-radius: 0.5rem;
+      background: transparent;
+      border: 1px solid transparent;
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--text-charcoal);
+      cursor: pointer;
+    }
+    .studio-tb-select:hover {
+      background: rgba(184, 58, 45, 0.06);
     }
     .studio-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
     .studio-scroll::-webkit-scrollbar-thumb { background: rgba(120, 113, 108, 0.4); border-radius: 9999px; }
@@ -313,102 +339,108 @@
 
           <!-- Rich Text Writing Surface Card (NO overflow-hidden so Sticky Toolbar sticks cleanly!) -->
           <div class="bg-card border border-hairline rounded-3xl shadow-xs">
-            <!-- State-Aware Sticky Formatting Toolbar -->
+            <!-- State-Aware Sticky Formatting Toolbar (Clean 2-Row Segmented UI) -->
             <div id="rich-toolbar-sticky" class="studio-toolbar-sticky">
-              <div id="rich-toolbar" role="toolbar" aria-label="Rich Text Formatting Toolbar" aria-controls="editor-mm" focusgroup="toolbar wrap" class="studio-toolbar-inner border-b border-hairline bg-cream/95 px-2.5 py-2 flex items-center gap-1 backdrop-blur-md rounded-t-3xl">
+              <div id="rich-toolbar" role="toolbar" aria-label="Rich Text Formatting Toolbar" aria-controls="editor-mm" focusgroup="toolbar wrap" class="studio-toolbar-inner border-b border-hairline bg-cream/95 px-3 py-2 flex flex-col gap-1.5 backdrop-blur-xl rounded-t-3xl">
 
-                <div role="group" aria-label="Paragraph style and fonts" class="flex items-center gap-1">
-                  <select id="tb-block-format" aria-label="Text block style" class="studio-focusable px-2 py-1 rounded-lg bg-card border border-hairline text-xs font-semibold text-charcoal cursor-pointer">
-                    <option value="P">Normal</option>
-                    <option value="H1">H1 Title</option>
-                    <option value="H2">H2 Section</option>
-                    <option value="H3">H3 Sub</option>
-                    <option value="H4">H4 Sub-sub</option>
-                    <option value="BLOCKQUOTE">Quote</option>
-                    <option value="PRE">Code Block</option>
-                  </select>
-                  <select id="tb-font-family" aria-label="Font family" class="studio-focusable px-2 py-1 rounded-lg bg-card border border-hairline text-xs font-medium text-charcoal cursor-pointer">
-                    <option value="">Font</option>
-                    <option value="'Playfair Display', 'Pyidaungsu', serif">Editorial Serif</option>
-                    <option value="'Plus Jakarta Sans', 'Pyidaungsu', sans-serif">Clean Sans</option>
-                    <option value="ui-monospace, SFMono-Regular, monospace">Monospace</option>
-                  </select>
-                  <select id="tb-font-size" aria-label="Font size" class="studio-focusable px-1.5 py-1 rounded-lg bg-card border border-hairline text-xs font-medium text-charcoal cursor-pointer">
-                    <option value="">Size</option>
-                    <option value="2">Small</option>
-                    <option value="3">Normal</option>
-                    <option value="4">Medium</option>
-                    <option value="5">Large</option>
-                    <option value="6">XL</option>
-                  </select>
+                <!-- Row 1: Typography, Inline Formatting, Colors & History/Tools -->
+                <div class="flex flex-wrap items-center justify-between gap-1.5 w-full">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <div role="group" aria-label="Paragraph style and fonts" class="studio-tb-group">
+                      <select id="tb-block-format" aria-label="Text block style" class="studio-focusable studio-tb-select">
+                        <option value="P">Normal</option>
+                        <option value="H1">H1 Title</option>
+                        <option value="H2">H2 Section</option>
+                        <option value="H3">H3 Sub</option>
+                        <option value="H4">H4 Sub-sub</option>
+                        <option value="BLOCKQUOTE">Quote</option>
+                        <option value="PRE">Code Block</option>
+                      </select>
+                      <span class="studio-toolbar-sep !h-4 !mx-0.5"></span>
+                      <select id="tb-font-family" aria-label="Font family" class="studio-focusable studio-tb-select !font-medium">
+                        <option value="">Font</option>
+                        <option value="'Playfair Display', 'Pyidaungsu', serif">Editorial Serif</option>
+                        <option value="'Plus Jakarta Sans', 'Pyidaungsu', sans-serif">Clean Sans</option>
+                        <option value="ui-monospace, SFMono-Regular, monospace">Monospace</option>
+                      </select>
+                      <span class="studio-toolbar-sep !h-4 !mx-0.5"></span>
+                      <select id="tb-font-size" aria-label="Font size" class="studio-focusable studio-tb-select !font-medium">
+                        <option value="">Size</option>
+                        <option value="2">Small</option>
+                        <option value="3">Normal</option>
+                        <option value="4">Medium</option>
+                        <option value="5">Large</option>
+                        <option value="6">XL</option>
+                      </select>
+                    </div>
+
+                    <div role="group" aria-label="Inline formatting" class="studio-tb-group">
+                      <button type="button" data-cmd="bold" aria-pressed="false" aria-label="Bold" class="studio-toolbar-btn font-bold" title="Bold (Ctrl+B)"><i class="ri-bold" aria-hidden="true"></i></button>
+                      <button type="button" data-cmd="italic" aria-pressed="false" aria-label="Italic" class="studio-toolbar-btn italic" title="Italic (Ctrl+I)"><i class="ri-italic" aria-hidden="true"></i></button>
+                      <button type="button" data-cmd="underline" aria-pressed="false" aria-label="Underline" class="studio-toolbar-btn underline" title="Underline (Ctrl+U)"><i class="ri-underline" aria-hidden="true"></i></button>
+                      <button type="button" data-cmd="strikeThrough" aria-pressed="false" aria-label="Strikethrough" class="studio-toolbar-btn" title="Strikethrough"><i class="ri-strikethrough" aria-hidden="true"></i></button>
+                      <button type="button" data-action="highlight" aria-label="Highlight text" class="studio-toolbar-btn" title="Yellow Highlight"><i class="ri-mark-pen-line" aria-hidden="true"></i></button>
+                      <button type="button" data-action="inlineCode" aria-label="Inline code" class="studio-toolbar-btn" title="Inline Code"><i class="ri-code-s-slash-line" aria-hidden="true"></i></button>
+                      <button type="button" data-cmd="superscript" aria-pressed="false" aria-label="Superscript" class="studio-toolbar-btn" title="Superscript"><i class="ri-superscript" aria-hidden="true"></i></button>
+                      <button type="button" data-cmd="subscript" aria-pressed="false" aria-label="Subscript" class="studio-toolbar-btn" title="Subscript"><i class="ri-subscript" aria-hidden="true"></i></button>
+                    </div>
+
+                    <div role="group" aria-label="Colors" class="studio-tb-group">
+                      <label class="inline-flex items-center gap-1 px-1.5 h-7 rounded-md hover:bg-cream cursor-pointer text-[11px]" title="Text Color">
+                        <i class="ri-font-color" aria-hidden="true"></i>
+                        <input id="tb-forecolor" aria-label="Text color" type="color" value="#B83A2D" class="w-3.5 h-3.5 p-0 border-0 bg-transparent cursor-pointer">
+                      </label>
+                      <label class="inline-flex items-center gap-1 px-1.5 h-7 rounded-md hover:bg-cream cursor-pointer text-[11px]" title="Highlight Color">
+                        <i class="ri-paint-fill" aria-hidden="true"></i>
+                        <input id="tb-hilitecolor" aria-label="Background highlight color" type="color" value="#FEF08A" class="w-3.5 h-3.5 p-0 border-0 bg-transparent cursor-pointer">
+                      </label>
+                    </div>
+                  </div>
+
+                  <div role="group" aria-label="Undo, redo, find, and HTML source" class="studio-tb-group ml-auto">
+                    <button type="button" data-cmd="undo" aria-label="Undo" class="studio-toolbar-btn" title="Undo"><i class="ri-arrow-go-back-line" aria-hidden="true"></i></button>
+                    <button type="button" data-cmd="redo" aria-label="Redo" class="studio-toolbar-btn" title="Redo"><i class="ri-arrow-go-forward-line" aria-hidden="true"></i></button>
+                    <button type="button" data-cmd="removeFormat" aria-label="Clear Formatting" class="studio-toolbar-btn" title="Clear Formatting"><i class="ri-format-clear" aria-hidden="true"></i></button>
+                    <span class="studio-toolbar-sep !h-4 !mx-0.5"></span>
+                    <button id="btn-toggle-find-replace" type="button" aria-pressed="false" aria-label="Find and Replace" class="studio-toolbar-btn" title="Find &amp; Replace (Ctrl+H)"><i class="ri-find-replace-line" aria-hidden="true"></i></button>
+                    <button id="btn-toggle-html-mode" type="button" aria-pressed="false" aria-label="Toggle HTML Source" class="studio-toolbar-btn px-2 text-xs font-mono" title="Toggle HTML Source">&lt;/&gt;</button>
+                  </div>
                 </div>
 
-                <span role="separator" aria-orientation="vertical" class="studio-toolbar-sep"></span>
+                <!-- Row 2: Alignment, Lists, Media, TOC & Academic Callouts -->
+                <div class="flex flex-wrap items-center gap-1.5 w-full">
+                  <div role="group" aria-label="Alignment and lists" class="studio-tb-group">
+                    <button type="button" data-cmd="justifyLeft" aria-pressed="false" aria-label="Align Left" class="studio-toolbar-btn" title="Align Left"><i class="ri-align-left" aria-hidden="true"></i></button>
+                    <button type="button" data-cmd="justifyCenter" aria-pressed="false" aria-label="Align Center" class="studio-toolbar-btn" title="Align Center"><i class="ri-align-center" aria-hidden="true"></i></button>
+                    <button type="button" data-cmd="justifyRight" aria-pressed="false" aria-label="Align Right" class="studio-toolbar-btn" title="Align Right"><i class="ri-align-right" aria-hidden="true"></i></button>
+                    <button type="button" data-cmd="justifyFull" aria-pressed="false" aria-label="Justify" class="studio-toolbar-btn" title="Justify"><i class="ri-align-justify" aria-hidden="true"></i></button>
+                    <span class="studio-toolbar-sep !h-4 !mx-0.5"></span>
+                    <button type="button" data-cmd="insertUnorderedList" aria-pressed="false" aria-label="Bullet List" class="studio-toolbar-btn" title="Bullet List"><i class="ri-list-unordered" aria-hidden="true"></i></button>
+                    <button type="button" data-cmd="insertOrderedList" aria-pressed="false" aria-label="Numbered List" class="studio-toolbar-btn" title="Numbered List"><i class="ri-list-ordered" aria-hidden="true"></i></button>
+                  </div>
 
-                <div role="group" aria-label="Inline formatting" class="flex items-center gap-0.5">
-                  <button type="button" data-cmd="bold" aria-pressed="false" aria-label="Bold" class="studio-toolbar-btn font-bold" title="Bold (Ctrl+B)"><i class="ri-bold" aria-hidden="true"></i></button>
-                  <button type="button" data-cmd="italic" aria-pressed="false" aria-label="Italic" class="studio-toolbar-btn italic" title="Italic (Ctrl+I)"><i class="ri-italic" aria-hidden="true"></i></button>
-                  <button type="button" data-cmd="underline" aria-pressed="false" aria-label="Underline" class="studio-toolbar-btn underline" title="Underline (Ctrl+U)"><i class="ri-underline" aria-hidden="true"></i></button>
-                  <button type="button" data-cmd="strikeThrough" aria-pressed="false" aria-label="Strikethrough" class="studio-toolbar-btn" title="Strikethrough"><i class="ri-strikethrough" aria-hidden="true"></i></button>
-                  <button type="button" data-action="highlight" aria-label="Highlight text" class="studio-toolbar-btn" title="Yellow Highlight"><i class="ri-mark-pen-line" aria-hidden="true"></i></button>
-                  <button type="button" data-action="inlineCode" aria-label="Inline code" class="studio-toolbar-btn" title="Inline Code"><i class="ri-code-s-slash-line" aria-hidden="true"></i></button>
-                  <button type="button" data-cmd="superscript" aria-pressed="false" aria-label="Superscript" class="studio-toolbar-btn" title="Superscript"><i class="ri-superscript" aria-hidden="true"></i></button>
-                  <button type="button" data-cmd="subscript" aria-pressed="false" aria-label="Subscript" class="studio-toolbar-btn" title="Subscript"><i class="ri-subscript" aria-hidden="true"></i></button>
-                </div>
+                  <div role="group" aria-label="Links, media, tables, and TOC" class="studio-tb-group">
+                    <button type="button" data-action="insertLink" aria-label="Insert Link" class="studio-toolbar-btn" title="Insert Hyperlink"><i class="ri-link" aria-hidden="true"></i></button>
+                    <label class="studio-toolbar-btn" aria-label="Upload and insert image" title="Upload &amp; Insert Image (R2)">
+                      <i class="ri-image-add-line" aria-hidden="true"></i>
+                      <input id="inline-image-upload-input" type="file" accept="image/*" class="hidden">
+                    </label>
+                    <button type="button" data-action="pickMedia" aria-label="Insert from Media Library" class="studio-toolbar-btn" title="Insert from Media Library"><i class="ri-folder-image-line" aria-hidden="true"></i></button>
+                    <button type="button" data-action="insertTable" aria-label="Insert Table" class="studio-toolbar-btn" title="Insert Numbered Table"><i class="ri-table-2" aria-hidden="true"></i></button>
+                    <button type="button" data-action="insertToc" aria-label="Insert Table of Contents" class="studio-toolbar-btn text-vermilion" title="မာတိကာ (Table of Contents) ထည့်ရန်"><i class="ri-list-check-2" aria-hidden="true"></i></button>
+                    <button type="button" data-action="insertYoutube" aria-label="Embed YouTube Video" class="studio-toolbar-btn" title="Embed YouTube Video"><i class="ri-youtube-line" aria-hidden="true"></i></button>
+                    <button type="button" data-cmd="insertHorizontalRule" aria-label="Insert Horizontal Divider" class="studio-toolbar-btn" title="Divider Line"><i class="ri-separator" aria-hidden="true"></i></button>
+                  </div>
 
-                <span role="separator" aria-orientation="vertical" class="studio-toolbar-sep"></span>
-
-                <div role="group" aria-label="Colors" class="flex items-center gap-1">
-                  <label class="inline-flex items-center gap-1 px-1.5 py-1 rounded-lg bg-card border border-hairline cursor-pointer text-[11px]" title="Text Color">
-                    <i class="ri-font-color" aria-hidden="true"></i>
-                    <input id="tb-forecolor" aria-label="Text color" type="color" value="#B83A2D" class="w-4 h-4 p-0 border-0 bg-transparent cursor-pointer">
-                  </label>
-                  <label class="inline-flex items-center gap-1 px-1.5 py-1 rounded-lg bg-card border border-hairline cursor-pointer text-[11px]" title="Highlight Color">
-                    <i class="ri-paint-fill" aria-hidden="true"></i>
-                    <input id="tb-hilitecolor" aria-label="Background highlight color" type="color" value="#FEF08A" class="w-4 h-4 p-0 border-0 bg-transparent cursor-pointer">
-                  </label>
-                </div>
-
-                <span role="separator" aria-orientation="vertical" class="studio-toolbar-sep"></span>
-
-                <div role="group" aria-label="Alignment and lists" class="flex items-center gap-0.5">
-                  <button type="button" data-cmd="justifyLeft" aria-pressed="false" aria-label="Align Left" class="studio-toolbar-btn" title="Align Left"><i class="ri-align-left" aria-hidden="true"></i></button>
-                  <button type="button" data-cmd="justifyCenter" aria-pressed="false" aria-label="Align Center" class="studio-toolbar-btn" title="Align Center"><i class="ri-align-center" aria-hidden="true"></i></button>
-                  <button type="button" data-cmd="justifyRight" aria-pressed="false" aria-label="Align Right" class="studio-toolbar-btn" title="Align Right"><i class="ri-align-right" aria-hidden="true"></i></button>
-                  <button type="button" data-cmd="justifyFull" aria-pressed="false" aria-label="Justify" class="studio-toolbar-btn" title="Justify"><i class="ri-align-justify" aria-hidden="true"></i></button>
-                  <button type="button" data-cmd="insertUnorderedList" aria-pressed="false" aria-label="Bullet List" class="studio-toolbar-btn" title="Bullet List"><i class="ri-list-unordered" aria-hidden="true"></i></button>
-                  <button type="button" data-cmd="insertOrderedList" aria-pressed="false" aria-label="Numbered List" class="studio-toolbar-btn" title="Numbered List"><i class="ri-list-ordered" aria-hidden="true"></i></button>
-                </div>
-
-                <span role="separator" aria-orientation="vertical" class="studio-toolbar-sep"></span>
-
-                <div role="group" aria-label="Academic and media blocks" class="flex items-center gap-0.5">
-                  <button type="button" data-action="insertLink" aria-label="Insert Link" class="studio-toolbar-btn" title="Insert Hyperlink"><i class="ri-link" aria-hidden="true"></i></button>
-                  <label class="studio-toolbar-btn" aria-label="Upload and insert image" title="Upload &amp; Insert Image (R2)">
-                    <i class="ri-image-add-line" aria-hidden="true"></i>
-                    <input id="inline-image-upload-input" type="file" accept="image/*" class="hidden">
-                  </label>
-                  <button type="button" data-action="pickMedia" aria-label="Insert from Media Library" class="studio-toolbar-btn" title="Insert from Media Library"><i class="ri-folder-image-line" aria-hidden="true"></i></button>
-                  <button type="button" data-action="insertTable" aria-label="Insert Table" class="studio-toolbar-btn" title="Insert Numbered Table"><i class="ri-table-2" aria-hidden="true"></i></button>
-                  <button type="button" data-action="insertToc" aria-label="Insert Table of Contents" class="studio-toolbar-btn text-vermilion" title="မာတိကာ (Table of Contents) ထည့်ရန်"><i class="ri-list-check-2" aria-hidden="true"></i></button>
-                  <button type="button" data-action="insertFootnote" aria-label="Insert Footnote" class="studio-toolbar-btn font-mono text-xs font-bold" title="Insert Academic Footnote / Endnote">[^]</button>
-                  <button type="button" data-action="openCitations" aria-label="Insert Citation or Manage Bibliography" class="studio-toolbar-btn text-vermilion font-mono text-xs font-bold" title="Citation &amp; DOI Manager ([1])">[Cite]</button>
-                  <button type="button" data-action="calloutEditorial" aria-label="Editorial Callout Box" class="studio-toolbar-btn text-vermilion" title="Editorial Callout Box"><i class="ri-chat-quote-line" aria-hidden="true"></i></button>
-                  <button type="button" data-action="calloutAmber" aria-label="Highlight Note Box" class="studio-toolbar-btn text-amber-600" title="Note / Highlight Box"><i class="ri-lightbulb-flash-line" aria-hidden="true"></i></button>
-                  <button type="button" data-action="calloutRose" aria-label="Statement Callout Box" class="studio-toolbar-btn text-rose-600" title="Statement Callout"><i class="ri-megaphone-line" aria-hidden="true"></i></button>
-                  <button type="button" data-action="calloutEmerald" aria-label="Reflection Callout Box" class="studio-toolbar-btn text-emerald-600" title="Reflection Callout"><i class="ri-sparkling-line" aria-hidden="true"></i></button>
-                  <button type="button" data-action="insertYoutube" aria-label="Embed YouTube Video" class="studio-toolbar-btn" title="Embed YouTube Video"><i class="ri-youtube-line" aria-hidden="true"></i></button>
-                  <button type="button" data-cmd="insertHorizontalRule" aria-label="Insert Horizontal Divider" class="studio-toolbar-btn" title="Divider Line"><i class="ri-separator" aria-hidden="true"></i></button>
-                </div>
-
-                <span role="separator" aria-orientation="vertical" class="studio-toolbar-sep"></span>
-
-                <div role="group" aria-label="Undo, redo, and HTML source" class="flex items-center gap-0.5">
-                  <button type="button" data-cmd="undo" aria-label="Undo" class="studio-toolbar-btn" title="Undo"><i class="ri-arrow-go-back-line" aria-hidden="true"></i></button>
-                  <button type="button" data-cmd="redo" aria-label="Redo" class="studio-toolbar-btn" title="Redo"><i class="ri-arrow-go-forward-line" aria-hidden="true"></i></button>
-                  <button type="button" data-cmd="removeFormat" aria-label="Clear Formatting" class="studio-toolbar-btn" title="Clear Formatting"><i class="ri-format-clear" aria-hidden="true"></i></button>
-                  <button id="btn-toggle-find-replace" type="button" aria-pressed="false" aria-label="Find and Replace" class="studio-toolbar-btn" title="Find &amp; Replace (Ctrl+H)"><i class="ri-find-replace-line" aria-hidden="true"></i></button>
-                  <button id="btn-toggle-html-mode" type="button" aria-pressed="false" aria-label="Toggle HTML Source" class="studio-toolbar-btn px-2 text-xs font-mono" title="Toggle HTML Source">&lt;/&gt;</button>
+                  <div role="group" aria-label="Academic citations and callouts" class="studio-tb-group">
+                    <button type="button" data-action="insertFootnote" aria-label="Insert Footnote" class="studio-toolbar-btn font-mono text-xs font-bold" title="Insert Academic Footnote / Endnote">[^]</button>
+                    <button type="button" data-action="openCitations" aria-label="Insert Citation or Manage Bibliography" class="studio-toolbar-btn text-vermilion font-mono text-xs font-bold" title="Citation &amp; DOI Manager ([1])">[Cite]</button>
+                    <span class="studio-toolbar-sep !h-4 !mx-0.5"></span>
+                    <button type="button" data-action="calloutEditorial" aria-label="Editorial Callout Box" class="studio-toolbar-btn text-vermilion" title="Editorial Callout Box"><i class="ri-chat-quote-line" aria-hidden="true"></i></button>
+                    <button type="button" data-action="calloutAmber" aria-label="Highlight Note Box" class="studio-toolbar-btn text-amber-600" title="Note / Highlight Box"><i class="ri-lightbulb-flash-line" aria-hidden="true"></i></button>
+                    <button type="button" data-action="calloutRose" aria-label="Statement Callout Box" class="studio-toolbar-btn text-rose-600" title="Statement Callout"><i class="ri-megaphone-line" aria-hidden="true"></i></button>
+                    <button type="button" data-action="calloutEmerald" aria-label="Reflection Callout Box" class="studio-toolbar-btn text-emerald-600" title="Reflection Callout"><i class="ri-sparkling-line" aria-hidden="true"></i></button>
+                  </div>
                 </div>
 
                 <span id="toolbar-live-status" role="status" class="sr-only"></span>
@@ -474,8 +506,8 @@
           </div>
         </div>
 
-        <!-- Right Sidebar: Collapsible Panels (on-demand disclosure to reduce noise) -->
-        <aside id="compose-sidebar" class="lg:col-span-4 space-y-3">
+        <!-- Right Sidebar: Sticky Collapsible Panels (stays alongside editor when scrolling!) -->
+        <aside id="compose-sidebar" class="lg:col-span-4 space-y-3 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-5.75rem)] lg:overflow-y-auto studio-scroll lg:pr-1">
 
           <!-- 0. Heading-Based Table of Contents (မာတိကာ & Outline) -->
           <details open id="details-toc-panel" class="bg-card border border-hairline rounded-2xl p-4 shadow-2xs group">

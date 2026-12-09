@@ -2092,7 +2092,7 @@ html[data-theme="amoled"] .studio-prose:empty::before{color: #d6d3d1;opacity: 0.
 .studio-focusable:focus-visible,
 .studio-toolbar-btn:focus-visible,
 .studio-tab-btn:focus-visible{outline: 3px solid #B83A2D;outline-offset: 2px;}
-:root{--studio-target: 32px;}
+:root{--studio-target: 30px;}
 @media (pointer: coarse){:root{--studio-target: 44px;}
 }
 .studio-toolbar-btn{min-inline-size: var(--studio-target);min-block-size: var(--studio-target);}

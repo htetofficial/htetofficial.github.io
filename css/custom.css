@@ -7584,7 +7584,7 @@ html[data-theme="amoled"] .studio-prose:empty::before {
   outline-offset: 2px;
 }
 
-:root { --studio-target: 32px; }
+:root { --studio-target: 30px; }
 @media (pointer: coarse) {
   :root { --studio-target: 44px; }
 }
