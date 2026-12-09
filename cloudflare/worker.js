@@ -38,6 +38,8 @@ const MAX_UPLOAD_BYTES = 50 * 1024 * 1024; // 50 MB for audio/video/manuscripts
 const SESSION_TTL = 12 * 3600;
 const RL_MAX = 5;
 const RL_LOCK = 15 * 60;
+const RL_GLOBAL_MAX = 15;
+const RL_GLOBAL_LOCK = 30 * 60;
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
@@ -185,11 +187,14 @@ async function handleApi(request, url, env, ctx) {
   if (path === '/api/admin/doi' && method === 'GET') return handleDoiLookup(request, url);
   if (path === '/api/admin/check-links' && method === 'POST') return handleCheckLinks(request, url, env);
 
-  // Database Backup & Recovery
+  // Database Backup & Recovery (Download, R2 Snapshots List, 1-Click Restore)
   if (path === '/api/admin/backup' && method === 'GET') return handleExportBackup(request, url, env);
+  if (path === '/api/admin/backups' && method === 'GET') return handleListR2Backups(request, env);
+  if (path === '/api/admin/backup/r2' && method === 'GET') return handleDownloadR2Backup(request, url, env);
   if (path === '/api/admin/backup/restore' && method === 'POST') return handleRestoreBackup(request, env);
+  if (path === '/api/admin/backup/restore-r2' && method === 'POST') return handleRestoreR2Backup(request, env);
 
-  // Passkeys, Credentials, Self-Audit & Analytics
+  // Passkeys, Credentials, Active Sessions, Self-Audit & Analytics
   if (path === '/api/admin/passkeys' && method === 'GET') {
     const r = await env.DB.prepare('SELECT id, label, algorithm, sign_count, transports, created_at, last_used_at FROM passkeys ORDER BY created_at DESC').all();
     return jsonRes({ passkeys: r.results || [] }, 200, request);
@@ -202,12 +207,35 @@ async function handleApi(request, url, env, ctx) {
   }
   if (path === '/api/admin/security/credentials' && method === 'POST') return handleUpdateCredentials(request, url, env);
   if (path === '/api/admin/security/revoke-sessions' && method === 'POST') return handleRevokeSessions(request, url, env, session);
+  if (path.startsWith('/api/admin/security/sessions/') && method === 'DELETE') {
+    const jti = decodeURIComponent(path.slice(30));
+    return handleRevokeSingleSession(request, env, session, jti);
+  }
   if (path === '/api/admin/security/audit' && method === 'GET') {
-    const [logs, pk] = await Promise.all([
+    const [logs, pk, activeSessions, globalRl] = await Promise.all([
       env.DB.prepare('SELECT id, event, ip_hash, ua, details, created_at FROM audit_logs ORDER BY created_at DESC LIMIT 80').all(),
-      env.DB.prepare('SELECT COUNT(*) AS cnt FROM passkeys').first()
+      env.DB.prepare('SELECT COUNT(*) AS cnt FROM passkeys').first(),
+      getActiveSessionsList(env),
+      checkGlobalRL(env)
     ]);
-    return jsonRes({ logs: logs.results || [], passkeyCount: Number(pk?.cnt || 0), sessionVersion: await getSessionVersion(env) }, 200, request);
+    await touchActiveSession(env, session.jti);
+    return jsonRes({
+      logs: logs.results || [],
+      passkeyCount: Number(pk?.cnt || 0),
+      sessionVersion: await getSessionVersion(env),
+      currentJti: session.jti || null,
+      activeSessions: activeSessions.map(s => ({ ...s, current: !!session.jti && s.jti === session.jti })),
+      securityPolicy: {
+        maxFailsPerIp: RL_MAX,
+        lockMinutes: RL_LOCK / 60,
+        globalMaxFails: RL_GLOBAL_MAX,
+        globalLockMinutes: RL_GLOBAL_LOCK / 60,
+        globalFailsActive: globalRl.fails || 0,
+        globalLocked: !!globalRl.locked,
+        sessionTtlHours: SESSION_TTL / 3600,
+        sameSite: 'Strict'
+      }
+    }, 200, request);
   }
   if (path === '/api/admin/security/self-audit' && method === 'GET') return handleSecuritySelfAudit(request, url, env, session);
   if (path === '/api/admin/analytics' && method === 'GET') return handleGetAnalytics(request, env);
@@ -241,7 +269,14 @@ async function checkRL(req, env) {
   const fails = raw?.fails || 0;
   return { locked: false, fails, remaining: Math.max(0, RL_MAX - fails) };
 }
-async function failAuth(req, env, reason) {
+async function checkGlobalRL(env) {
+  if (!env.KV) return { locked: false, fails: 0 };
+  const raw = await env.KV.get('rl:global:auth', 'json');
+  const now = Math.floor(Date.now() / 1000);
+  if (raw?.lockedUntil > now) return { locked: true, lockedUntil: raw.lockedUntil, retryAfter: raw.lockedUntil - now, fails: raw.fails || RL_GLOBAL_MAX };
+  return { locked: false, fails: raw?.fails || 0 };
+}
+async function failAuth(req, env, reason, countGlobal = true) {
   const key = `rl:auth:${await ipHashOf(req)}`;
   const now = Math.floor(Date.now() / 1000);
   let st = { fails: 0, lockedUntil: 0 };
@@ -251,12 +286,25 @@ async function failAuth(req, env, reason) {
     st.fails = (st.fails || 0) + 1;
     if (st.fails >= RL_MAX) st.lockedUntil = now + RL_LOCK;
     await env.KV.put(key, JSON.stringify(st), { expirationTtl: 3600 });
+
+    if (countGlobal) {
+      const gEx = await env.KV.get('rl:global:auth', 'json');
+      const gSt = (gEx && (!gEx.lockedUntil || gEx.lockedUntil > now - 3600)) ? gEx : { fails: 0, lockedUntil: 0 };
+      gSt.fails = (gSt.fails || 0) + 1;
+      if (gSt.fails >= RL_GLOBAL_MAX) gSt.lockedUntil = now + RL_GLOBAL_LOCK;
+      await env.KV.put('rl:global:auth', JSON.stringify(gSt), { expirationTtl: 3600 });
+    }
   }
   await logAudit(req, env, st.fails >= RL_MAX ? 'AUTH_LOCKOUT' : 'AUTH_FAIL', reason);
   return { fails: st.fails, lockedUntil: st.lockedUntil, remaining: Math.max(0, RL_MAX - st.fails) };
 }
 async function clearRL(req, env) {
-  if (env.KV) await env.KV.delete(`rl:auth:${await ipHashOf(req)}`);
+  if (env.KV) {
+    await Promise.all([
+      env.KV.delete(`rl:auth:${await ipHashOf(req)}`),
+      env.KV.delete('rl:global:auth')
+    ]);
+  }
 }
 async function getSessionVersion(env) {
   if (!env.DB) return 1;
@@ -315,6 +363,9 @@ async function verifyJwt(tok, env) {
   const p = safeJson(dec.decode(fromB64u(parts[1])));
   if (!p || p.role !== 'owner' || !p.exp || p.exp < Math.floor(Date.now() / 1000)) return null;
   if (Number(p.sv || 1) !== await getSessionVersion(env)) return null;
+  if (env.KV && p.jti) {
+    try { if (await env.KV.get(`sess:revoked:${p.jti}`)) return null; } catch {}
+  }
   return p;
 }
 async function authRequest(req, env) {
@@ -327,29 +378,114 @@ async function authRequest(req, env) {
   return tok ? await verifyJwt(tok, env) : null;
 }
 function sessionCookieHdr(tok, url, maxAge = SESSION_TTL) {
-  return [`${cookieName(url)}=${encodeURIComponent(tok)}`, 'Path=/', 'HttpOnly', 'SameSite=Lax', `Max-Age=${maxAge}`, ...(url.protocol === 'https:' ? ['Secure'] : [])].join('; ');
+  return [`${cookieName(url)}=${encodeURIComponent(tok)}`, 'Path=/', 'HttpOnly', 'SameSite=Strict', `Max-Age=${maxAge}`, ...(url.protocol === 'https:' ? ['Secure'] : [])].join('; ');
 }
-async function issueSession(req, url, env, method, extra = {}) {
+function parseDeviceLabel(ua = '') {
+  const s = String(ua);
+  let browser = 'Browser';
+  if (/Edg\//i.test(s)) browser = 'Edge';
+  else if (/Chrome\//i.test(s) && !/Edg\//i.test(s)) browser = 'Chrome';
+  else if (/Firefox\//i.test(s)) browser = 'Firefox';
+  else if (/Safari\//i.test(s) && !/Chrome|Chromium/i.test(s)) browser = 'Safari';
+  let os = '';
+  if (/iPhone/i.test(s)) os = 'iPhone';
+  else if (/iPad/i.test(s)) os = 'iPad';
+  else if (/Macintosh|Mac OS X/i.test(s)) os = 'macOS';
+  else if (/Windows/i.test(s)) os = 'Windows';
+  else if (/Android/i.test(s)) os = 'Android';
+  else if (/Linux/i.test(s)) os = 'Linux';
+  return os ? `${browser} · ${os}` : browser;
+}
+function maskIp(ip = '') {
+  const s = String(ip).trim();
+  if (s.includes('.')) {
+    const pts = s.split('.');
+    return pts.length === 4 ? `${pts[0]}.${pts[1]}.*.*` : s;
+  }
+  if (s.includes(':')) {
+    const pts = s.split(':').filter(Boolean);
+    return pts.slice(0, 3).join(':') + ':*:*';
+  }
+  return 'hidden';
+}
+async function getActiveSessionsList(env) {
+  if (!env.KV) return [];
+  try {
+    const list = await env.KV.get('sess:list', 'json');
+    const nowMs = Date.now();
+    return Array.isArray(list) ? list.filter(x => x && x.expiresAt > nowMs) : [];
+  } catch { return []; }
+}
+async function saveActiveSessionsList(env, list) {
+  if (!env.KV) return;
+  try { await env.KV.put('sess:list', JSON.stringify(list.slice(0, 25)), { expirationTtl: SESSION_TTL }); } catch {}
+}
+async function recordActiveSession(req, env, jti, method, nowSec, sv, replaceAllOthers = false) {
+  const ua = String(req.headers.get('User-Agent') || '').slice(0, 160);
+  const ip = req.headers.get('CF-Connecting-IP') || '';
+  const cf = req.cf || {};
+  const location = [cf.city, cf.country].filter(Boolean).join(', ') || (cf.colo ? `Edge ${cf.colo}` : 'Direct');
+  const entry = {
+    jti,
+    method,
+    sv,
+    device: parseDeviceLabel(ua),
+    ua: ua.slice(0, 90),
+    ipHash: await ipHashOf(req),
+    ipMasked: maskIp(ip),
+    location,
+    createdAt: nowSec * 1000,
+    lastSeenAt: nowSec * 1000,
+    expiresAt: (nowSec + SESSION_TTL) * 1000
+  };
+  const list = replaceAllOthers ? [] : await getActiveSessionsList(env);
+  list.unshift(entry);
+  await saveActiveSessionsList(env, list);
+}
+async function touchActiveSession(env, jti) {
+  if (!env.KV || !jti) return;
+  const list = await getActiveSessionsList(env);
+  const target = list.find(x => x.jti === jti);
+  if (target && Date.now() - Number(target.lastSeenAt || 0) > 60000) {
+    target.lastSeenAt = Date.now();
+    await saveActiveSessionsList(env, list);
+  }
+}
+async function revokeSessionByJti(env, jti) {
+  if (!env.KV || !jti) return;
+  await env.KV.put(`sess:revoked:${jti}`, '1', { expirationTtl: SESSION_TTL });
+  const list = await getActiveSessionsList(env);
+  await saveActiveSessionsList(env, list.filter(x => x.jti !== jti));
+}
+async function issueSession(req, url, env, method, extra = {}, replaceAllOthers = false) {
   const now = Math.floor(Date.now() / 1000);
-  const tok = await signJwt({ sub: 'htet-owner', role: 'owner', method, sv: await getSessionVersion(env), iat: now, exp: now + SESSION_TTL, jti: crypto.randomUUID() }, env);
-  return jsonRes({ ok: true, authenticated: true, method, expiresAt: (now + SESSION_TTL) * 1000, ...extra }, 200, req, { 'Set-Cookie': sessionCookieHdr(tok, url) });
+  const jti = crypto.randomUUID();
+  const sv = await getSessionVersion(env);
+  const tok = await signJwt({ sub: 'htet-owner', role: 'owner', method, sv, iat: now, exp: now + SESSION_TTL, jti }, env);
+  await recordActiveSession(req, env, jti, method, now, sv, replaceAllOthers);
+  return jsonRes({ ok: true, authenticated: true, method, jti, expiresAt: (now + SESSION_TTL) * 1000, ...extra }, 200, req, { 'Set-Cookie': sessionCookieHdr(tok, url) });
 }
 async function handleSessionStatus(req, url, env) {
-  const s = await authRequest(req, env), rl = await checkRL(req, env);
+  const [s, rl, globalRl] = await Promise.all([authRequest(req, env), checkRL(req, env), checkGlobalRL(env)]);
+  if (s?.jti) await touchActiveSession(env, s.jti);
   let passkeyCount = 0;
   if (env.DB) { try { const r = await env.DB.prepare('SELECT COUNT(*) AS cnt FROM passkeys').first(); passkeyCount = Number(r?.cnt || 0); } catch {} }
-  return jsonRes({ authenticated: !!s, method: s?.method || null, expiresAt: s ? s.exp * 1000 : null, passkeyCount, rpId: getRpId(req, url), security: rl }, 200, req);
+  return jsonRes({ authenticated: !!s, method: s?.method || null, jti: s?.jti || null, expiresAt: s ? s.exp * 1000 : null, passkeyCount, rpId: getRpId(req, url), security: { ...rl, globalLocked: !!globalRl.locked, globalLockedUntil: globalRl.lockedUntil || null } }, 200, req);
 }
 async function handlePasswordLogin(req, url, env) {
-  const rl = await checkRL(req, env);
+  const [rl, globalRl] = await Promise.all([checkRL(req, env), checkGlobalRL(env)]);
+  if (globalRl.locked) return jsonRes({ error: 'Global Brute-Force Shield active (30m). Use a registered Passkey or wait.', lockedUntil: globalRl.lockedUntil * 1000, remaining: 0 }, 429, req, { 'Retry-After': String(globalRl.retryAfter) });
   if (rl.locked) return jsonRes({ error: 'Too many failed attempts. Locked for 15 minutes.', lockedUntil: rl.lockedUntil * 1000, remaining: 0 }, 429, req, { 'Retry-After': String(rl.retryAfter) });
   const b = await readJson(req);
   const { passwordHash, passcodeHash } = await getCredHashes(env);
   if (!passwordHash) return jsonRes({ error: 'Credentials not configured' }, 500, req);
-  const passOk = await verifyPbkdf2(String(b?.password || ''), passwordHash);
-  const pinOk = passcodeHash ? await verifyPbkdf2(String(b?.passcode || ''), passcodeHash) : true;
+  // Verify both in parallel to normalize execution timing across password vs PIN checks
+  const [passOk, pinOk] = await Promise.all([
+    verifyPbkdf2(String(b?.password || ''), passwordHash),
+    passcodeHash ? verifyPbkdf2(String(b?.passcode || ''), passcodeHash) : Promise.resolve(true)
+  ]);
   if (!passOk || !pinOk) {
-    const f = await failAuth(req, env, !passOk ? 'Invalid password' : 'Invalid PIN');
+    const f = await failAuth(req, env, !passOk ? 'Invalid password' : 'Invalid PIN', true);
     const lockedNow = f.lockedUntil > Math.floor(Date.now() / 1000);
     return jsonRes({ error: lockedNow ? 'Locked after 5 failed attempts (15m).' : 'Incorrect password or 6-digit PIN.', remaining: f.remaining, lockedUntil: f.lockedUntil ? f.lockedUntil * 1000 : null }, lockedNow ? 429 : 401, req);
   }
@@ -358,6 +494,8 @@ async function handlePasswordLogin(req, url, env) {
   return issueSession(req, url, env, 'password+pin');
 }
 async function handleLogout(req, url, env) {
+  const s = await authRequest(req, env);
+  if (s?.jti) await revokeSessionByJti(env, s.jti);
   await logAudit(req, env, 'AUTH_LOGOUT', 'Signed out');
   return jsonRes({ ok: true, authenticated: false }, 200, req, { 'Set-Cookie': sessionCookieHdr('', url, 0), 'Clear-Site-Data': '"cookies"' });
 }
@@ -365,8 +503,14 @@ async function handleUpdateCredentials(req, url, env) {
   const rl = await checkRL(req, env);
   if (rl.locked) return jsonRes({ error: 'Locked' }, 429, req);
   const b = await readJson(req), newPw = String(b?.newPassword || ''), newPin = String(b?.newPasscode || '').trim();
-  if (newPw && newPw.length < 10) return jsonRes({ error: 'Password min 10 chars' }, 400, req);
-  if (newPin && !/^\d{6}$/.test(newPin)) return jsonRes({ error: 'PIN must be 6 digits' }, 400, req);
+  if (newPw) {
+    if (newPw.length < 12) return jsonRes({ error: 'Strong password requires at least 12 characters' }, 400, req);
+    const hasAlpha = /[A-Za-z]/.test(newPw), hasDigitOrSym = /[\d\W_]/.test(newPw);
+    if (!hasAlpha || !hasDigitOrSym) return jsonRes({ error: 'Password must mix letters with numbers or symbols' }, 400, req);
+  }
+  if (newPin && (!/^\d{6}$/.test(newPin) || /^(\d)\1{5}$/.test(newPin) || newPin === '123456' || newPin === '654321')) {
+    return jsonRes({ error: 'PIN must be 6 non-trivial digits' }, 400, req);
+  }
   if (!newPw && !newPin) return jsonRes({ error: 'Provide new password or PIN' }, 400, req);
   const { passwordHash } = await getCredHashes(env);
   if (!await verifyPbkdf2(String(b?.currentPassword || ''), passwordHash)) {
@@ -378,14 +522,21 @@ async function handleUpdateCredentials(req, url, env) {
   if (newPin) await env.DB.prepare('INSERT OR REPLACE INTO auth_config (key, value, updated_at) VALUES (?, ?, ?)').bind('passcode_hash', await hashPbkdf2(newPin), now).run();
   const sv = (await getSessionVersion(env)) + 1;
   await env.DB.prepare('INSERT OR REPLACE INTO auth_config (key, value, updated_at) VALUES (?, ?, ?)').bind('session_version', String(sv), now).run();
-  await logAudit(req, env, 'CREDENTIALS_UPDATED', 'Rotated credentials');
-  return issueSession(req, url, env, 'credentials-rotated', { sessionVersion: sv });
+  await logAudit(req, env, 'CREDENTIALS_UPDATED', 'Rotated credentials & invalidated older sessions');
+  return issueSession(req, url, env, 'credentials-rotated', { sessionVersion: sv }, true);
 }
 async function handleRevokeSessions(req, url, env, session) {
   const sv = (await getSessionVersion(env)) + 1;
   await env.DB.prepare('INSERT OR REPLACE INTO auth_config (key, value, updated_at) VALUES (?, ?, ?)').bind('session_version', String(sv), Date.now()).run();
-  await logAudit(req, env, 'SESSIONS_REVOKED', `Bumped sv=${sv}`);
-  return issueSession(req, url, env, session.method || 'owner', { sessionVersion: sv });
+  await logAudit(req, env, 'SESSIONS_REVOKED', `Bumped sv=${sv} (kicked all other sessions)`);
+  return issueSession(req, url, env, session.method || 'owner', { sessionVersion: sv }, true);
+}
+async function handleRevokeSingleSession(req, env, currentSession, targetJti) {
+  if (!targetJti || targetJti.length < 8) return jsonRes({ error: 'Invalid session id' }, 400, req);
+  if (currentSession?.jti && targetJti === currentSession.jti) return jsonRes({ error: 'Use Sign Out to end your current session' }, 400, req);
+  await revokeSessionByJti(env, targetJti);
+  await logAudit(req, env, 'SESSION_REVOKED_ONE', `Revoked device session ${targetJti.slice(0, 8)}...`);
+  return jsonRes({ ok: true, revoked: targetJti }, 200, req);
 }
 
 /* ==========================================================================
@@ -1007,6 +1158,11 @@ async function handleCheckLinks(req, url, env) {
 /* ==========================================================================
  * Database Backup, Restore & P0 Live Security Self-Audit
  * ======================================================================== */
+async function sha256Hex(str) {
+  const digest = await crypto.subtle.digest('SHA-256', enc.encode(String(str || '')));
+  return toHex(new Uint8Array(digest));
+}
+
 async function handleExportBackup(req, url, env) {
   if (!env.DB) return jsonRes({ error: 'DB missing' }, 500, req);
   const [articles, posts, publications, deleted, revisions, media, drafts, analytics, sources, logs] = await Promise.all([
@@ -1021,30 +1177,32 @@ async function handleExportBackup(req, url, env) {
     env.DB.prepare('SELECT * FROM analytics_sources').all(),
     env.DB.prepare('SELECT * FROM audit_logs ORDER BY created_at DESC LIMIT 200').all()
   ]);
+  const tables = {
+    articles: articles.results || [],
+    posts: posts.results || [],
+    publications: publications.results || [],
+    deleted_items: deleted.results || [],
+    revisions: revisions.results || [],
+    media_items: media.results || [],
+    drafts: drafts.results || [],
+    analytics_daily: analytics.results || [],
+    analytics_sources: sources.results || [],
+    audit_logs: logs.results || []
+  };
   const snapshot = {
     schema: 'htet-studio-backup-v4',
     exportedAt: new Date().toISOString(),
     domain: getEffectiveHost(req, url),
+    integritySha256: await sha256Hex(JSON.stringify(tables)),
     counts: {
-      articles: articles.results?.length || 0,
-      posts: posts.results?.length || 0,
-      publications: publications.results?.length || 0,
-      revisions: revisions.results?.length || 0,
-      media_items: media.results?.length || 0,
-      drafts: drafts.results?.length || 0
+      articles: tables.articles.length,
+      posts: tables.posts.length,
+      publications: tables.publications.length,
+      revisions: tables.revisions.length,
+      media_items: tables.media_items.length,
+      drafts: tables.drafts.length
     },
-    tables: {
-      articles: articles.results || [],
-      posts: posts.results || [],
-      publications: publications.results || [],
-      deleted_items: deleted.results || [],
-      revisions: revisions.results || [],
-      media_items: media.results || [],
-      drafts: drafts.results || [],
-      analytics_daily: analytics.results || [],
-      analytics_sources: sources.results || [],
-      audit_logs: logs.results || []
-    }
+    tables
   };
   let r2Key = null;
   if (url.searchParams.get('saveToR2') === '1' && env.CDN_BUCKET) {
@@ -1056,11 +1214,41 @@ async function handleExportBackup(req, url, env) {
   return jsonRes(snapshot, 200, req);
 }
 
-async function handleRestoreBackup(req, env) {
-  if (!env.DB) return jsonRes({ error: 'DB missing' }, 500, req);
-  const b = await readJson(req);
+async function handleListR2Backups(req, env) {
+  if (!env.CDN_BUCKET) return jsonRes({ snapshots: [] }, 200, req);
+  const listed = await env.CDN_BUCKET.list({ prefix: 'backups/', limit: 50 });
+  const snapshots = (listed.objects || [])
+    .map(o => ({ key: o.key, size: o.size || 0, uploaded: o.uploaded ? o.uploaded.toISOString() : null }))
+    .sort((a, b) => String(b.uploaded || '').localeCompare(String(a.uploaded || '')));
+  return jsonRes({ snapshots }, 200, req);
+}
+
+async function handleDownloadR2Backup(req, url, env) {
+  const key = url.searchParams.get('key') || '';
+  if (!env.CDN_BUCKET || !key.startsWith('backups/')) return jsonRes({ error: 'Invalid backup key' }, 400, req);
+  const obj = await env.CDN_BUCKET.get(key);
+  if (!obj) return jsonRes({ error: 'Snapshot not found' }, 404, req);
+  return new Response(obj.body, {
+    status: 200,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Content-Disposition': `attachment; filename="${key.split('/').pop()}"`,
+      'Cache-Control': 'no-store',
+      ...corsHeaders(req)
+    }
+  });
+}
+
+async function applyBackupSnapshot(req, env, b, sourceLabel = 'JSON') {
   const t = b?.tables;
   if (!t || typeof t !== 'object') return jsonRes({ error: 'Invalid backup snapshot structure' }, 400, req);
+  if (b.integritySha256) {
+    const computed = await sha256Hex(JSON.stringify(t));
+    if (computed !== b.integritySha256) {
+      await logAudit(req, env, 'BACKUP_TAMPER_REJECTED', `Checksum mismatch on ${sourceLabel}`);
+      return jsonRes({ error: 'Backup integrity SHA-256 verification failed — file may be corrupted or modified.' }, 400, req);
+    }
+  }
   let restored = 0;
   const now = Date.now();
   for (const kind of ['articles', 'posts', 'publications']) {
@@ -1088,8 +1276,25 @@ async function handleRestoreBackup(req, env) {
     await env.DB.prepare('INSERT OR REPLACE INTO drafts (id, kind, title, payload, device_label, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
       .bind(dr.id, dr.kind, dr.title || '', typeof dr.payload === 'string' ? dr.payload : JSON.stringify(dr.payload), dr.device_label || 'Restored', Number(dr.updated_at || now)).run();
   }
-  await logAudit(req, env, 'BACKUP_RESTORED', `Restored ${restored} items`);
-  return jsonRes({ ok: true, restored }, 200, req);
+  await logAudit(req, env, 'BACKUP_RESTORED', `Restored ${restored} items (${sourceLabel})`);
+  return jsonRes({ ok: true, restored, verifiedIntegrity: !!b.integritySha256 }, 200, req);
+}
+
+async function handleRestoreBackup(req, env) {
+  if (!env.DB) return jsonRes({ error: 'DB missing' }, 500, req);
+  const b = await readJson(req);
+  return applyBackupSnapshot(req, env, b, 'Local JSON');
+}
+
+async function handleRestoreR2Backup(req, env) {
+  if (!env.DB || !env.CDN_BUCKET) return jsonRes({ error: 'DB or R2 missing' }, 500, req);
+  const body = await readJson(req);
+  const key = String(body?.key || '');
+  if (!key.startsWith('backups/')) return jsonRes({ error: 'Invalid R2 backup key' }, 400, req);
+  const obj = await env.CDN_BUCKET.get(key);
+  if (!obj) return jsonRes({ error: 'R2 backup snapshot not found' }, 404, req);
+  const snap = safeJson(await obj.text());
+  return applyBackupSnapshot(req, env, snap, `R2:${key.split('/').pop()}`);
 }
 
 async function handleSecuritySelfAudit(req, url, env, session) {
@@ -1363,7 +1568,12 @@ function decorateHtml(resp, url, noIndex) {
   h.set('X-Content-Type-Options', 'nosniff');
   h.set('Content-Security-Policy', SECURITY_CSP);
   h.set('Content-Type', 'text/html; charset=utf-8');
-  if (noIndex || url.pathname.startsWith('/studio')) { h.set('X-Robots-Tag', 'noindex, nofollow, noarchive'); h.set('Cache-Control', 'no-store'); }
+  if (noIndex || url.pathname.startsWith('/studio')) {
+    h.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
+    h.set('Cache-Control', 'no-store');
+    h.set('Referrer-Policy', 'no-referrer');
+    h.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
+  }
   return new Response(resp.body, { status: resp.status, headers: h });
 }
 function decorateAsset(resp, url) {
@@ -1387,7 +1597,7 @@ function corsHeaders(req) {
   return h;
 }
 function jsonRes(data, status, req, extra = {}) {
-  return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'X-Robots-Tag': 'noindex, nofollow, noarchive', ...corsHeaders(req), ...extra } });
+  return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow, noarchive', ...corsHeaders(req), ...extra } });
 }
 async function readJson(req) { try { return await req.json(); } catch { return null; } }
 function safeJson(s) { try { return JSON.parse(s); } catch { return null; } }

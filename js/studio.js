@@ -153,10 +153,53 @@
     $('#studio-logout-btn').classList.toggle('hidden', !auth);
     $('#studio-logout-btn').classList.toggle('flex', auth);
     $('#studio-session-pill').classList.toggle('hidden', !auth);
-    $('#studio-session-pill').classList.toggle('flex', auth);
+    $('#studio-session-pill').classList.toggle('xl:flex', auth);
     if (auth && $('#studio-auth-method-label')) {
       $('#studio-auth-method-label').textContent = state.method ? `Owner (${state.method})` : 'Owner Active';
     }
+    syncStickyHeaderVisibility();
+  }
+
+  function updateStickyHeaderTitle() {
+    const titleMm = $('#field-title-mm')?.value.trim() || '';
+    const titleEn = $('#field-title-en')?.value.trim() || '';
+    const title = activeEditorLang() === 'en' ? (titleEn || titleMm) : (titleMm || titleEn);
+    const out = $('#sticky-article-title-text');
+    if (out) out.textContent = title || 'စာမူအသစ် (Untitled Draft)';
+    const btn = $('#studio-sticky-title-btn');
+    if (btn) btn.title = title ? `${title} — Click to edit title` : 'Click to jump to Article Title';
+  }
+
+  function syncStickyHeaderVisibility() {
+    const auth = state.authenticated;
+    const isCompose = state.activeTab === 'compose';
+    const menuWrap = $('#studio-header-menu-wrap');
+    const centerWrap = $('#studio-sticky-center');
+    const langWrap = $('#sticky-lang-group');
+
+    if (menuWrap) menuWrap.classList.toggle('hidden', !auth);
+    if (centerWrap) {
+      centerWrap.classList.toggle('hidden', !(auth && isCompose));
+      centerWrap.classList.toggle('flex', auth && isCompose);
+    }
+    if (langWrap) {
+      langWrap.classList.toggle('hidden', !(auth && isCompose));
+      langWrap.classList.toggle('inline-flex', auth && isCompose);
+    }
+    const tabLabels = {
+      compose: 'Compose',
+      manage: 'Library',
+      media: 'Media',
+      calendar: 'Calendar',
+      analytics: 'Analytics',
+      security: 'Security'
+    };
+    if ($('#studio-nav-menu-label')) $('#studio-nav-menu-label').textContent = tabLabels[state.activeTab] || 'Menu';
+    $$('#studio-nav-menu-dropdown [data-menu-tab]').forEach(it => {
+      const on = it.getAttribute('data-menu-tab') === state.activeTab;
+      it.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    if (auth) updateStickyHeaderTitle();
   }
 
   async function handlePasswordSignIn(e) {
@@ -1134,9 +1177,10 @@
     state.editorLang = lang;
     $$('.editor-lang-btn').forEach(b => {
       const active = b.getAttribute('data-editor-lang') === lang;
+      const inSticky = !!b.closest('#sticky-lang-group');
       b.className = active
-        ? 'editor-lang-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-vermilion text-white cursor-pointer'
-        : 'editor-lang-btn px-2.5 py-1 rounded-lg text-xs font-bold text-muted hover:text-charcoal cursor-pointer';
+        ? `editor-lang-btn ${inSticky ? 'px-2 py-1 text-[11px]' : 'px-2.5 py-1 text-xs'} rounded-lg font-bold bg-vermilion text-white cursor-pointer`
+        : `editor-lang-btn ${inSticky ? 'px-2 py-1 text-[11px]' : 'px-2.5 py-1 text-xs'} rounded-lg font-bold text-muted hover:text-charcoal cursor-pointer`;
     });
     const split = lang === 'split';
     $('#lang-fields-mm').classList.toggle('hidden', lang === 'en');
@@ -1146,6 +1190,7 @@
     $('#editors-grid').classList.toggle('lg:grid-cols-2', split);
     if (lang === 'en') state.lastFocusedEditor = 'en';
     else if (lang === 'mm') state.lastFocusedEditor = 'mm';
+    updateStickyHeaderTitle();
     updateToolbarStates();
     updateWordStats();
   }
@@ -1385,6 +1430,7 @@
     $('#html-source-en').value = '';
     $('#cover-preview-box').classList.add('hidden');
     renderStudioReferencesList();
+    updateStickyHeaderTitle();
     updateToolbarStates();
     updateWordStats();
     localStorage.removeItem(DRAFT_KEY);
@@ -1440,6 +1486,7 @@
 
     switchStudioTab('compose');
     renderStudioReferencesList();
+    updateStickyHeaderTitle();
     updateWordStats();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
@@ -1473,6 +1520,7 @@
       $('#editor-mm').innerHTML = p.content_mm || '';
       $('#editor-en').innerHTML = p.content_en || '';
       renderStudioReferencesList();
+      updateStickyHeaderTitle();
       $('#draft-autosave-status').textContent = 'Restored local draft';
     } catch {}
   }
@@ -1660,6 +1708,44 @@
     return item.status || (item.published === false ? 'draft' : 'published');
   }
 
+  function renderLibraryStats(showingCount, collectionTotal) {
+    const articles = getMergedKindList('articles');
+    const posts = getMergedKindList('posts');
+    const pubs = getMergedKindList('publications');
+    const deleted = state.adminItems.deleted || [];
+    const grandTotal = articles.length + posts.length + pubs.length;
+
+    if ($('#tab-lib-count-badge')) $('#tab-lib-count-badge').textContent = String(grandTotal);
+    if ($('#menu-lib-count-badge')) $('#menu-lib-count-badge').textContent = String(grandTotal);
+
+    const strip = $('#library-stats-strip');
+    if (!strip) return;
+    const curKind = $('#library-filter-kind')?.value || 'articles';
+    const baseList = curKind === 'deleted' ? deleted : getMergedKindList(curKind);
+    const countsBySt = { published: 0, draft: 0, scheduled: 0, in_review: 0, archived: 0 };
+    if (curKind !== 'deleted') {
+      baseList.forEach(item => {
+        const s = itemStatusOf(item);
+        if (s in countsBySt) countsBySt[s]++;
+      });
+    }
+
+    strip.innerHTML = `
+      <span class="px-2.5 py-1 rounded-xl bg-charcoal text-ivory font-semibold">စုစုပေါင်း: <strong class="font-mono">${grandTotal}</strong></span>
+      <button type="button" data-lib-quick-kind="articles" class="px-2.5 py-1 rounded-xl border ${curKind === 'articles' ? 'border-vermilion bg-vermilion/10 text-vermilion font-bold' : 'border-hairline bg-cream text-charcoal hover:border-vermilion/40'} cursor-pointer">Articles: <strong class="font-mono">${articles.length}</strong></button>
+      <button type="button" data-lib-quick-kind="posts" class="px-2.5 py-1 rounded-xl border ${curKind === 'posts' ? 'border-vermilion bg-vermilion/10 text-vermilion font-bold' : 'border-hairline bg-cream text-charcoal hover:border-vermilion/40'} cursor-pointer">Posts: <strong class="font-mono">${posts.length}</strong></button>
+      <button type="button" data-lib-quick-kind="publications" class="px-2.5 py-1 rounded-xl border ${curKind === 'publications' ? 'border-vermilion bg-vermilion/10 text-vermilion font-bold' : 'border-hairline bg-cream text-charcoal hover:border-vermilion/40'} cursor-pointer">Publications: <strong class="font-mono">${pubs.length}</strong></button>
+      <button type="button" data-lib-quick-kind="deleted" class="px-2.5 py-1 rounded-xl border ${curKind === 'deleted' ? 'border-rose-500 bg-rose-500/10 text-rose-700 font-bold' : 'border-hairline bg-cream text-muted hover:text-charcoal'} cursor-pointer">Trash: <strong class="font-mono">${deleted.length}</strong></button>
+      ${curKind !== 'deleted' ? `
+        <span class="hidden sm:inline text-muted">|</span>
+        <button type="button" data-lib-quick-status="published" class="px-2 py-1 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-semibold cursor-pointer">Published: ${countsBySt.published}</button>
+        <button type="button" data-lib-quick-status="draft" class="px-2 py-1 rounded-lg bg-amber-500/10 text-amber-700 dark:text-amber-300 font-semibold cursor-pointer">Draft: ${countsBySt.draft}</button>
+        <button type="button" data-lib-quick-status="scheduled" class="px-2 py-1 rounded-lg bg-sky-500/10 text-sky-700 dark:text-sky-300 font-semibold cursor-pointer">Scheduled: ${countsBySt.scheduled}</button>
+      ` : ''}
+      <span class="ml-auto text-[11px] font-mono text-muted">Showing <strong class="text-charcoal">${showingCount}</strong> of ${collectionTotal}</span>
+    `;
+  }
+
   function renderLibraryList() {
     const kind = $('#library-filter-kind').value;
     const stFilter = $('#library-filter-status')?.value || 'all';
@@ -1673,6 +1759,7 @@
     if (kind === 'deleted') {
       container.className = 'divide-y divide-hairline';
       const deleted = state.adminItems.deleted || [];
+      renderLibraryStats(deleted.length, deleted.length);
       if (!deleted.length) return (container.innerHTML = '<div class="py-10 text-center text-xs text-muted">ဖျက်ထားသော စာမူများ မရှိပါ။</div>');
       deleted.forEach(d => {
         const row = document.createElement('div');
@@ -1691,7 +1778,8 @@
       return;
     }
 
-    let items = getMergedKindList(kind).filter(i => {
+    const rawKindList = getMergedKindList(kind);
+    let items = rawKindList.filter(i => {
       const st = itemStatusOf(i);
       if (stFilter !== 'all' && st !== stFilter) return false;
       if (yrFilter !== 'all' && !String(i.date || '').startsWith(yrFilter)) return false;
@@ -1711,6 +1799,7 @@
       return String(b.date || '').localeCompare(String(a.date || ''));
     });
 
+    renderLibraryStats(items.length, rawKindList.length);
     if (!items.length) return (container.innerHTML = '<div class="py-10 text-center text-xs text-muted">စာမူများ မတွေ့ရှိပါ။</div>');
 
     const statusBadge = {
@@ -1791,18 +1880,62 @@
     if (!gridEl) return;
     const d = new Date(state.calDate.getFullYear(), state.calDate.getMonth(), 1);
     const y = d.getFullYear(), m = d.getMonth();
-    $('#cal-month-label').textContent = d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+    const monthFullName = d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+    $('#cal-month-label').textContent = monthFullName;
 
     const itemsByDay = {};
+    const monthCounts = Array.from({ length: 12 }, () => ({ total: 0, articles: 0, posts: 0, publications: 0 }));
+    let yearTotal = 0;
+    const yearKind = { articles: 0, posts: 0, publications: 0 };
+
     ['articles', 'posts', 'publications'].forEach(k => {
       getMergedKindList(k).forEach(it => {
         const ds = String(it.scheduled_at || it.date || '').slice(0, 10);
+        if (ds.startsWith(`${y}-`)) {
+          const mmIdx = parseInt(ds.slice(5, 7), 10) - 1;
+          if (mmIdx >= 0 && mmIdx < 12) {
+            monthCounts[mmIdx].total++;
+            monthCounts[mmIdx][k]++;
+            yearTotal++;
+            yearKind[k]++;
+          }
+        }
         if (ds.startsWith(`${y}-${String(m + 1).padStart(2, '0')}`)) {
           itemsByDay[ds] = itemsByDay[ds] || [];
           itemsByDay[ds].push({ kind: k, item: it });
         }
       });
     });
+
+    const curMc = monthCounts[m];
+    const summaryEl = $('#cal-stats-summary');
+    if (summaryEl) {
+      summaryEl.innerHTML = `
+        <span class="px-3 py-1 rounded-xl bg-vermilion/10 text-vermilion border border-vermilion/25 font-bold">📅 ${escapeHtml(monthFullName)}: <span class="font-mono">${curMc.total}</span> ခု</span>
+        <span class="px-2.5 py-1 rounded-xl bg-cream border border-hairline text-charcoal">Articles: <strong>${curMc.articles}</strong> · Posts: <strong>${curMc.posts}</strong> · Pubs: <strong>${curMc.publications}</strong></span>
+        <span class="px-3 py-1 rounded-xl bg-charcoal text-ivory font-bold ml-auto">🗓️ ${y} တစ်နှစ်စာ စုစုပေါင်း: <span class="font-mono">${yearTotal}</span> ခု <span class="font-normal opacity-80">(A:${yearKind.articles} · P:${yearKind.posts} · B:${yearKind.publications})</span></span>
+      `;
+    }
+
+    const breakdownEl = $('#cal-year-breakdown');
+    if (breakdownEl) {
+      const shortMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      breakdownEl.innerHTML = shortMonths.map((mn, idx) => {
+        const cnt = monthCounts[idx].total;
+        const active = idx === m;
+        return `
+          <button type="button" data-cal-jump-month="${idx}" class="px-2 py-1.5 rounded-xl border text-center transition-colors cursor-pointer ${active ? 'border-vermilion bg-vermilion/12 text-vermilion font-bold shadow-2xs' : (cnt > 0 ? 'border-hairline bg-cream text-charcoal hover:border-vermilion/40 font-semibold' : 'border-hairline/60 bg-cream/40 text-muted hover:text-charcoal')}">
+            <div class="text-[10px] uppercase tracking-wider">${mn}</div>
+            <div class="font-mono text-xs ${cnt > 0 ? '' : 'opacity-60'}">${cnt}</div>
+          </button>`;
+      }).join('');
+      breakdownEl.querySelectorAll('[data-cal-jump-month]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.calDate.setMonth(Number(btn.getAttribute('data-cal-jump-month')));
+          renderCalendar();
+        });
+      });
+    }
 
     const firstDay = d.getDay();
     const daysInMonth = new Date(y, m + 1, 0).getDate();
@@ -1857,11 +1990,54 @@
     } catch {}
   }
 
+  async function refreshR2Backups() {
+    const box = $('#r2-backups-list');
+    if (!box) return;
+    try {
+      const res = await apiFetch('/api/admin/backups');
+      const list = res.snapshots || [];
+      if (!list.length) {
+        box.innerHTML = '<p class="text-[11px] text-muted italic">R2 တွင် Snapshot Backup မသိမ်းရသေးပါ။</p>';
+        return;
+      }
+      box.innerHTML = '';
+      list.forEach(s => {
+        const name = s.key.split('/').pop();
+        const kb = (Number(s.size || 0) / 1024).toFixed(1);
+        const dt = s.uploaded ? new Date(s.uploaded).toLocaleString() : '';
+        const row = document.createElement('div');
+        row.className = 'flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-cream border border-hairline';
+        row.innerHTML = `
+          <div class="min-w-0 flex-1">
+            <div class="font-mono text-[11px] font-semibold text-charcoal truncate" title="${escapeHtml(name)}">${escapeHtml(name)}</div>
+            <div class="text-[10px] text-muted">${escapeHtml(dt)} · ${kb} KB</div>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" class="r2-dl-btn px-2 py-1 rounded-lg bg-card border border-hairline hover:border-vermilion/40 text-[11px] font-semibold cursor-pointer">Download</button>
+            <button type="button" class="r2-rest-btn px-2 py-1 rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-[11px] font-bold cursor-pointer">Restore</button>
+          </div>`;
+        row.querySelector('.r2-dl-btn').addEventListener('click', () => {
+          window.open(`${API_BASE}/api/admin/backup/r2?key=${encodeURIComponent(s.key)}`, '_blank', 'noopener');
+        });
+        row.querySelector('.r2-rest-btn').addEventListener('click', async () => {
+          if (!window.confirm(`R2 Snapshot "${name}" မှ ပြန်လည် Restore လုပ်ရန် သေချာပါသလား?`)) return;
+          const r = await apiFetch('/api/admin/backup/restore-r2', { method: 'POST', body: JSON.stringify({ key: s.key }) });
+          toast(`R2 Snapshot မှ ${r.restored} items Restore လုပ်ပြီးပါပြီ ✓`, 'ok');
+          await loadLibraryAndSiteItems();
+        });
+        box.appendChild(row);
+      });
+    } catch (err) {
+      box.innerHTML = `<p class="text-[11px] text-rose-600">${escapeHtml(err.message)}</p>`;
+    }
+  }
+
   async function refreshSecurityTab() {
     try {
       const [pkRes, auditRes] = await Promise.all([
         apiFetch('/api/admin/passkeys'),
-        apiFetch('/api/admin/security/audit')
+        apiFetch('/api/admin/security/audit'),
+        refreshR2Backups()
       ]);
       const passkeys = pkRes.passkeys || [];
       $('#ana-passkey-count').textContent = String(passkeys.length);
@@ -1879,6 +2055,52 @@
         });
         pkList.appendChild(div);
       });
+
+      const pol = auditRes.securityPolicy || {};
+      const polBox = $('#security-policy-badges');
+      if (polBox) {
+        polBox.innerHTML = [
+          `<span class="px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 font-semibold">🛡️ Cookie: HttpOnly + SameSite=${escapeHtml(pol.sameSite || 'Strict')}</span>`,
+          `<span class="px-2.5 py-1 rounded-full bg-cream border border-hairline text-charcoal">🔐 IP Lockout: ${pol.maxFailsPerIp || 5} fails / ${pol.lockMinutes || 15}m</span>`,
+          `<span class="px-2.5 py-1 rounded-full ${pol.globalLocked ? 'bg-rose-500/15 text-rose-700 border-rose-500/30 font-bold' : 'bg-cream border-hairline text-charcoal'}">🌐 Global Shield: ${pol.globalFailsActive || 0}/${pol.globalMaxFails || 15} fails</span>`,
+          `<span class="px-2.5 py-1 rounded-full bg-cream border border-hairline text-charcoal">⏱️ Session TTL: ${pol.sessionTtlHours || 12}h (v${auditRes.sessionVersion || 1})</span>`
+        ].join('');
+      }
+
+      const sessions = auditRes.activeSessions || [];
+      if ($('#active-sessions-count')) $('#active-sessions-count').textContent = String(sessions.length);
+      const sessList = $('#active-sessions-list');
+      if (sessList) {
+        sessList.innerHTML = sessions.length ? '' : '<p class="text-xs text-muted col-span-full py-2">Active session မှတ်တမ်း မရှိသေးပါ (အသစ် Login ဝင်ပြီးပါက ဤနေရာတွင် ပေါ်လာပါမည်)။</p>';
+        sessions.forEach(s => {
+          const card = document.createElement('div');
+          card.className = `p-3.5 rounded-2xl border ${s.current ? 'border-emerald-500/40 bg-emerald-500/5' : 'border-hairline bg-cream'} flex items-start justify-between gap-3`;
+          card.innerHTML = `
+            <div class="min-w-0 space-y-1">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="font-bold text-charcoal">${escapeHtml(s.device || 'Browser')}</span>
+                ${s.current ? '<span class="px-1.5 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold">This Device</span>' : ''}
+                <span class="px-1.5 py-0.5 rounded bg-card border border-hairline font-mono text-[10px] text-vermilion">${escapeHtml(s.method || 'owner')}</span>
+              </div>
+              <div class="text-[11px] text-muted">📍 ${escapeHtml(s.location || 'Edge')} · IP: <span class="font-mono">${escapeHtml(s.ipMasked || 'hidden')}</span> (${escapeHtml(s.ipHash || '')})</div>
+              <div class="text-[10px] text-muted">Login: ${new Date(s.createdAt).toLocaleString()} · Active: ${new Date(s.lastSeenAt || s.createdAt).toLocaleTimeString()}</div>
+            </div>
+            ${s.current
+              ? '<span class="text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 shrink-0">Active Now</span>'
+              : `<button type="button" data-revoke-jti="${escapeHtml(s.jti)}" class="px-2.5 py-1 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-500/25 text-[11px] font-bold cursor-pointer shrink-0">Kick Out</button>`
+            }`;
+          const btn = card.querySelector('[data-revoke-jti]');
+          if (btn) {
+            btn.addEventListener('click', async () => {
+              await apiFetch(`/api/admin/security/sessions/${encodeURIComponent(s.jti)}`, { method: 'DELETE' });
+              toast(`${s.device || 'Device'} session ကို ဖြုတ်ချပြီးပါပြီ ✓`, 'ok');
+              await refreshSecurityTab();
+            });
+          }
+          sessList.appendChild(card);
+        });
+      }
+
       $('#audit-log-tbody').innerHTML = (auditRes.logs || []).map(l => `<tr><td class="py-2 pr-3 font-mono whitespace-nowrap text-muted">${new Date(l.created_at).toLocaleString()}</td><td class="py-2 pr-3 font-semibold">${escapeHtml(l.event)}</td><td class="py-2 pr-3 text-muted">${escapeHtml(l.details || '')}</td><td class="py-2 font-mono text-muted">${escapeHtml(l.ip_hash || '')}</td></tr>`).join('');
     } catch (err) {
       console.error('Security refresh error:', err);
@@ -1914,6 +2136,7 @@
     });
     $$('.studio-tab-panel').forEach(p => p.classList.add('hidden'));
     $(`#tab-${tabName}`)?.classList.remove('hidden');
+    syncStickyHeaderVisibility();
     if (tabName === 'manage') renderLibraryList();
     if (tabName === 'media') refreshMediaLibrary();
     if (tabName === 'calendar') renderCalendar();
@@ -1998,6 +2221,39 @@
 
     $$('.studio-tab-btn').forEach(b => b.addEventListener('click', () => switchStudioTab(b.getAttribute('data-studio-tab'))));
     $$('.editor-lang-btn').forEach(b => b.addEventListener('click', () => switchEditorLang(b.getAttribute('data-editor-lang'))));
+
+    $('#studio-nav-menu-btn')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const menu = $('#studio-nav-menu-dropdown');
+      const btn = $('#studio-nav-menu-btn');
+      if (!menu || !btn) return;
+      const open = menu.classList.contains('hidden');
+      menu.classList.toggle('hidden', !open);
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+    $('#studio-nav-menu-dropdown')?.addEventListener('click', (e) => {
+      const item = e.target.closest('[data-menu-tab]');
+      if (!item) return;
+      const targetTab = item.getAttribute('data-menu-tab');
+      $('#studio-nav-menu-dropdown')?.classList.add('hidden');
+      $('#studio-nav-menu-btn')?.setAttribute('aria-expanded', 'false');
+      switchStudioTab(targetTab);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('#studio-header-menu-wrap')) {
+        $('#studio-nav-menu-dropdown')?.classList.add('hidden');
+        $('#studio-nav-menu-btn')?.setAttribute('aria-expanded', 'false');
+      }
+    });
+    $('#studio-sticky-title-btn')?.addEventListener('click', () => {
+      const fld = activeEditorLang() === 'en' ? $('#field-title-en') : $('#field-title-mm');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      setTimeout(() => fld?.focus(), 250);
+    });
+    ['#field-title-mm', '#field-title-en'].forEach(sel => {
+      $(sel)?.addEventListener('input', () => { updateStickyHeaderTitle(); scheduleDraftSave(); });
+    });
 
     $('#compose-writing-mode')?.addEventListener('change', (e) => applyWritingMode(e.target.value));
     $('#field-workflow-status')?.addEventListener('change', (e) => setWorkflowStatus(e.target.value));
@@ -2588,19 +2844,38 @@
       $(sel)?.addEventListener('change', renderLibraryList);
     });
     $('#library-search-input')?.addEventListener('input', renderLibraryList);
+    $('#library-stats-strip')?.addEventListener('click', (e) => {
+      const qk = e.target.closest('[data-lib-quick-kind]');
+      if (qk) {
+        $('#library-filter-kind').value = qk.getAttribute('data-lib-quick-kind');
+        $('#library-filter-status').value = 'all';
+        renderLibraryList();
+        return;
+      }
+      const qs = e.target.closest('[data-lib-quick-status]');
+      if (qs) {
+        $('#library-filter-status').value = qs.getAttribute('data-lib-quick-status');
+        renderLibraryList();
+      }
+    });
     $('#btn-refresh-library')?.addEventListener('click', loadLibraryAndSiteItems);
+    $('#cal-prev-year')?.addEventListener('click', () => { state.calDate.setFullYear(state.calDate.getFullYear() - 1); renderCalendar(); });
+    $('#cal-next-year')?.addEventListener('click', () => { state.calDate.setFullYear(state.calDate.getFullYear() + 1); renderCalendar(); });
     $('#cal-prev-month')?.addEventListener('click', () => { state.calDate.setMonth(state.calDate.getMonth() - 1); renderCalendar(); });
     $('#cal-next-month')?.addEventListener('click', () => { state.calDate.setMonth(state.calDate.getMonth() + 1); renderCalendar(); });
+    $('#cal-today-btn')?.addEventListener('click', () => { state.calDate = new Date(); renderCalendar(); });
 
     // Backup, Restore & P0 Self-Audit
     const doBackup = async (saveToR2 = false) => {
       const snap = await apiFetch(`/api/admin/backup${saveToR2 ? '?saveToR2=1' : ''}`);
       window.HtetStudioExport.downloadBlob(new Blob([JSON.stringify(snap, null, 2)], { type: 'application/json' }), `htet-studio-backup-${new Date().toISOString().slice(0, 10)}.json`);
-      toast(saveToR2 ? 'Backup saved to R2 & downloaded ✓' : 'Full database backup downloaded ✓', 'ok');
+      toast(saveToR2 ? 'Backup saved to R2 & downloaded (SHA-256 verified) ✓' : 'Full database backup downloaded (SHA-256 verified) ✓', 'ok');
+      if (saveToR2) await refreshR2Backups();
     };
     $('#btn-bulk-export-json')?.addEventListener('click', () => doBackup(false).catch(e => toast(e.message, 'error')));
     $('#btn-download-backup')?.addEventListener('click', () => doBackup(false).catch(e => toast(e.message, 'error')));
     $('#btn-r2-backup')?.addEventListener('click', () => doBackup(true).catch(e => toast(e.message, 'error')));
+    $('#btn-refresh-r2-backups')?.addEventListener('click', refreshR2Backups);
     $('#restore-backup-input')?.addEventListener('change', async (e) => {
       const file = e.target.files?.[0]; if (!file) return;
       try {
@@ -2615,13 +2890,16 @@
     $('#btn-run-self-audit')?.addEventListener('click', runSelfAudit);
     $('#btn-register-passkey')?.addEventListener('click', handleRegisterPasskey);
     $('#btn-refresh-audit')?.addEventListener('click', refreshSecurityTab);
-    $('#btn-revoke-sessions')?.addEventListener('click', async () => {
+    $('#btn-refresh-sessions')?.addEventListener('click', refreshSecurityTab);
+    const revokeAllOtherSessions = async () => {
       try {
         await apiFetch('/api/admin/security/revoke-sessions', { method: 'POST', body: '{}' });
         toast('အခြား Session များအားလုံးကို ပိတ်သိမ်းပြီးပါပြီ ✓', 'ok');
         await refreshSecurityTab();
       } catch (err) { toast(err.message, 'error'); }
-    });
+    };
+    $('#btn-revoke-sessions')?.addEventListener('click', revokeAllOtherSessions);
+    $('#btn-revoke-sessions-top')?.addEventListener('click', revokeAllOtherSessions);
     $('#change-credentials-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       try {

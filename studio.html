@@ -147,41 +147,87 @@
 <body class="bg-ivory text-charcoal min-h-screen font-sans-ui antialiased selection:bg-vermilion/20">
   <a href="#main-content" class="skip-link">Skip to main content</a>
 
-  <!-- Top Utility Header -->
+  <!-- Top Utility & Sticky Scroll Workspace Header -->
   <header id="studio-site-header" class="sticky top-0 z-40 border-b border-hairline bg-card/95 backdrop-blur-md">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-      <div class="flex items-center gap-3 min-w-0">
-        <a href="index.html" class="studio-focusable flex items-center gap-2.5 group shrink-0" title="Back to Public Site">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-3">
+      <div class="flex items-center gap-2 sm:gap-2.5 min-w-0 shrink-0">
+        <a href="index.html" class="studio-focusable flex items-center gap-2 group shrink-0" title="Back to Public Site">
           <img src="assets/seal-stamp.svg" alt="Htet Seal" class="w-8 h-8 rounded-lg shadow-2xs group-hover:scale-105 transition-transform">
-          <div class="leading-tight">
-            <span class="font-serif-editorial font-bold text-base sm:text-lg tracking-tight block">Htet Studio</span>
-            <span class="text-[10px] uppercase tracking-widest text-muted block">Editorial &amp; Research CMS</span>
+          <div class="leading-tight hidden sm:block">
+            <span class="font-serif-editorial font-bold text-sm sm:text-base tracking-tight block">Htet Studio</span>
+            <span class="text-[9px] uppercase tracking-widest text-muted block">Editorial &amp; Research CMS</span>
           </div>
         </a>
-        <span id="studio-env-badge" class="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
+
+        <span id="studio-env-badge" class="hidden xl:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
           <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
           <span>htet.uk · D1 + R2</span>
         </span>
+
+        <!-- Always-Accessible Tab Menu Button (Works seamlessly while scrolling!) -->
+        <div id="studio-header-menu-wrap" class="hidden relative">
+          <button id="studio-nav-menu-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Studio Menu" class="studio-focusable px-2.5 py-1.5 rounded-xl bg-cream border border-hairline hover:border-vermilion/50 text-xs font-bold text-charcoal inline-flex items-center gap-1.5 cursor-pointer shadow-2xs">
+            <i class="ri-menu-line text-vermilion text-sm" aria-hidden="true"></i>
+            <span id="studio-nav-menu-label" class="hidden md:inline">Compose</span>
+            <i class="ri-arrow-down-s-line text-xs opacity-70" aria-hidden="true"></i>
+          </button>
+          <div id="studio-nav-menu-dropdown" role="menu" aria-label="Studio Navigation Menu" class="studio-tb-menu studio-scroll hidden min-w-[240px]">
+            <button type="button" role="menuitem" data-menu-tab="compose" class="studio-tb-menu-item font-semibold">
+              <span class="flex items-center gap-2"><i class="ri-quill-pen-fill text-vermilion" aria-hidden="true"></i>ရေးသားရန် (Compose)</span>
+            </button>
+            <button type="button" role="menuitem" data-menu-tab="manage" class="studio-tb-menu-item font-semibold">
+              <span class="flex items-center gap-2"><i class="ri-folder-open-line text-vermilion" aria-hidden="true"></i>စာမူစာရင်း (Library)</span>
+              <span id="menu-lib-count-badge" class="px-1.5 py-0.5 rounded-full bg-vermilion/10 text-vermilion font-mono text-[10px] font-bold">0</span>
+            </button>
+            <button type="button" role="menuitem" data-menu-tab="media" class="studio-tb-menu-item font-semibold">
+              <span class="flex items-center gap-2"><i class="ri-gallery-line text-vermilion" aria-hidden="true"></i>Media Library</span>
+            </button>
+            <button type="button" role="menuitem" data-menu-tab="calendar" class="studio-tb-menu-item font-semibold">
+              <span class="flex items-center gap-2"><i class="ri-calendar-event-line text-vermilion" aria-hidden="true"></i>Calendar</span>
+            </button>
+            <button type="button" role="menuitem" data-menu-tab="analytics" class="studio-tb-menu-item font-semibold">
+              <span class="flex items-center gap-2"><i class="ri-bar-chart-grouped-line text-vermilion" aria-hidden="true"></i>Analytics</span>
+            </button>
+            <button type="button" role="menuitem" data-menu-tab="security" class="studio-tb-menu-item font-semibold">
+              <span class="flex items-center gap-2"><i class="ri-shield-user-line text-vermilion" aria-hidden="true"></i>Security &amp; Backup</span>
+            </button>
+          </div>
+        </div>
       </div>
 
-      <div class="flex items-center gap-2">
-        <div id="studio-session-pill" class="hidden items-center gap-2 px-3 py-1.5 rounded-xl bg-cream border border-hairline text-xs">
+      <!-- Sticky Live Article Title (Always visible at top even while scrolling!) -->
+      <div id="studio-sticky-center" class="hidden flex-1 min-w-0 justify-center px-1 sm:px-2">
+        <button id="studio-sticky-title-btn" type="button" title="Scroll to Article Title" class="studio-focusable max-w-full inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-cream/90 border border-hairline hover:border-vermilion/45 text-xs font-serif-editorial font-bold text-charcoal cursor-pointer transition-colors">
+          <i class="ri-article-line text-vermilion shrink-0" aria-hidden="true"></i>
+          <span id="sticky-article-title-text" class="truncate max-w-[120px] sm:max-w-[240px] lg:max-w-[360px]">စာမူအသစ် (Untitled Draft)</span>
+        </button>
+      </div>
+
+      <div class="flex items-center gap-1.5 shrink-0">
+        <!-- Sticky MM / EN / Split Language Switcher (Always reachable while scrolling!) -->
+        <div id="sticky-lang-group" class="hidden items-center bg-cream p-0.5 rounded-xl border border-hairline shrink-0" role="group" aria-label="Sticky Editor Language View">
+          <button type="button" data-editor-lang="mm" class="editor-lang-btn px-2 py-1 rounded-lg text-[11px] font-bold bg-vermilion text-white cursor-pointer" title="Burmese Editor">🇲🇲<span class="hidden sm:inline"> MM</span></button>
+          <button type="button" data-editor-lang="en" class="editor-lang-btn px-2 py-1 rounded-lg text-[11px] font-bold text-muted hover:text-charcoal cursor-pointer" title="English Editor">🇬🇧<span class="hidden sm:inline"> EN</span></button>
+          <button type="button" data-editor-lang="split" class="editor-lang-btn px-2 py-1 rounded-lg text-[11px] font-bold text-muted hover:text-charcoal cursor-pointer" title="Side-by-side Bilingual Editor">⇄<span class="hidden md:inline"> Split</span></button>
+        </div>
+
+        <div id="studio-session-pill" class="hidden xl:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-cream border border-hairline text-[11px]">
           <i class="ri-shield-check-fill text-emerald-600" aria-hidden="true"></i>
-          <span id="studio-auth-method-label" class="font-medium">Owner Active</span>
+          <span id="studio-auth-method-label" class="font-medium truncate max-w-[140px]">Owner Active</span>
         </div>
 
         <button id="studio-theme-cycle-btn" type="button" aria-label="Switch Theme" class="studio-focusable p-2 rounded-xl border border-hairline bg-cream hover:bg-taupe-light/40 text-charcoal transition-colors cursor-pointer" title="Switch Theme">
           <i class="ri-contrast-2-line text-base" aria-hidden="true"></i>
         </button>
 
-        <a href="index.html" class="studio-focusable px-3 py-1.5 rounded-xl border border-hairline bg-cream hover:bg-taupe-light/40 text-xs font-medium flex items-center gap-1.5 transition-colors">
+        <a href="index.html" class="studio-focusable px-2.5 py-1.5 rounded-xl border border-hairline bg-cream hover:bg-taupe-light/40 text-xs font-medium hidden sm:flex items-center gap-1 transition-colors" title="View Public Site">
           <i class="ri-external-link-line" aria-hidden="true"></i>
-          <span class="hidden sm:inline">View Site</span>
+          <span class="hidden xl:inline">View Site</span>
         </a>
 
-        <button id="studio-logout-btn" type="button" class="studio-focusable hidden px-3 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-500/25 text-xs font-semibold items-center gap-1.5 transition-colors cursor-pointer">
+        <button id="studio-logout-btn" type="button" class="studio-focusable hidden px-2.5 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-500/25 text-xs font-semibold items-center gap-1 transition-colors cursor-pointer" title="Sign Out">
           <i class="ri-logout-box-r-line" aria-hidden="true"></i>
-          <span class="hidden sm:inline">Sign Out</span>
+          <span class="hidden md:inline">Sign Out</span>
         </button>
       </div>
     </div>
@@ -280,6 +326,7 @@
         <button type="button" data-studio-tab="manage" class="studio-tab-btn px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 text-muted hover:text-charcoal hover:bg-cream cursor-pointer">
           <i class="ri-folder-open-line" aria-hidden="true"></i>
           <span>စာမူစာရင်း (Library)</span>
+          <span id="tab-lib-count-badge" class="px-1.5 py-0.5 rounded-full bg-cream border border-hairline text-[10px] font-mono font-bold text-charcoal">0</span>
         </button>
         <button type="button" data-studio-tab="media" class="studio-tab-btn px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 text-muted hover:text-charcoal hover:bg-cream cursor-pointer">
           <i class="ri-gallery-line" aria-hidden="true"></i>
@@ -916,6 +963,9 @@
           </div>
         </div>
 
+        <!-- Library Live Summary Counts Strip -->
+        <div id="library-stats-strip" class="flex flex-wrap items-center gap-2 pt-2 border-t border-hairline text-xs"></div>
+
         <!-- Filters & Sorting Row -->
         <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 pt-2 border-t border-hairline">
           <select id="library-filter-kind" aria-label="Collection Type" class="studio-focusable px-3 py-2 rounded-xl border border-hairline bg-cream text-xs font-semibold">
@@ -992,12 +1042,18 @@
           <h2 class="font-serif-editorial text-xl font-bold">Editorial Content Calendar</h2>
           <p class="text-xs text-muted">Scheduled, Published နှင့် Draft ရက်စွဲများကို ပြက္ခဒိန်ဖြင့် ကြည့်ရှုစီမံနိုင်ပါသည်</p>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button id="cal-prev-year" type="button" aria-label="Previous Year" class="studio-focusable px-2.5 py-1.5 rounded-xl bg-cream border border-hairline text-xs font-semibold cursor-pointer" title="Previous Year">« Y</button>
           <button id="cal-prev-month" type="button" aria-label="Previous Month" class="studio-focusable px-3 py-1.5 rounded-xl bg-cream border border-hairline text-xs font-semibold cursor-pointer">◀ Prev</button>
           <strong id="cal-month-label" class="text-sm font-serif-editorial min-w-[130px] text-center"></strong>
           <button id="cal-next-month" type="button" aria-label="Next Month" class="studio-focusable px-3 py-1.5 rounded-xl bg-cream border border-hairline text-xs font-semibold cursor-pointer">Next ▶</button>
+          <button id="cal-next-year" type="button" aria-label="Next Year" class="studio-focusable px-2.5 py-1.5 rounded-xl bg-cream border border-hairline text-xs font-semibold cursor-pointer" title="Next Year">Y »</button>
+          <button id="cal-today-btn" type="button" class="studio-focusable px-2.5 py-1.5 rounded-xl bg-vermilion/10 text-vermilion border border-vermilion/30 text-xs font-bold cursor-pointer">Today</button>
         </div>
       </div>
+      <!-- Monthly & Yearly Calendar Summary + 12-Month Breakdown -->
+      <div id="cal-stats-summary" class="flex flex-wrap items-center gap-2 text-xs"></div>
+      <div id="cal-year-breakdown" class="grid grid-cols-3 sm:grid-cols-6 lg:grid-cols-12 gap-1.5 text-[11px]"></div>
       <div id="calendar-grid-container" class="overflow-x-auto"></div>
     </section>
 
@@ -1073,7 +1129,7 @@
               <i class="ri-database-2-line text-vermilion" aria-hidden="true"></i>
               <span>Database Backup &amp; Recovery</span>
             </h2>
-            <p class="text-xs text-muted">ဆောင်းပါး၊ Draft၊ Revisions၊ Media နှင့် Analytics အားလုံးကို JSON ဖြင့် Backup/Restore လုပ်နိုင်ပါသည်</p>
+            <p class="text-xs text-muted">ဆောင်းပါး၊ Draft၊ Revisions၊ Media နှင့် Analytics အားလုံးကို SHA-256 Integrity Checksum ပါ JSON ဖြင့် Backup/Restore လုပ်နိုင်ပါသည်</p>
           </div>
           <div class="flex flex-wrap gap-2">
             <button id="btn-download-backup" type="button" class="studio-focusable px-3.5 py-2.5 rounded-xl bg-vermilion text-white text-xs font-bold cursor-pointer hover:opacity-95">
@@ -1087,7 +1143,38 @@
               <input id="restore-backup-input" type="file" accept=".json" class="hidden">
             </label>
           </div>
+          <div class="pt-3 border-t border-hairline space-y-2">
+            <div class="flex items-center justify-between text-xs font-semibold text-charcoal">
+              <span class="flex items-center gap-1.5"><i class="ri-cloud-line text-vermilion" aria-hidden="true"></i> R2 Cloud Backup Snapshots</span>
+              <button id="btn-refresh-r2-backups" type="button" class="text-[11px] text-vermilion hover:underline cursor-pointer">Refresh</button>
+            </div>
+            <div id="r2-backups-list" class="space-y-1.5 max-h-48 overflow-y-auto studio-scroll text-xs">
+              <p class="text-[11px] text-muted">R2 Snapshot များ စစ်ဆေးနေပါသည်...</p>
+            </div>
+          </div>
         </div>
+      </div>
+
+      <!-- Active Login Sessions & Brute-Force Protection Shield -->
+      <div class="bg-card border border-hairline rounded-3xl p-5 sm:p-6 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="font-serif-editorial text-lg font-bold flex items-center gap-2">
+              <i class="ri-macbook-line text-vermilion" aria-hidden="true"></i>
+              <span>လက်ရှိ Login ဝင်ထားသည့် စက်များ (Active Sessions)</span>
+              <span id="active-sessions-count" class="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-[11px] font-mono font-bold">0</span>
+            </h2>
+            <p class="text-xs text-muted">မိမိမသိသည့် စက် (သို့) Browser တွေ့ရှိပါက ချက်ချင်း Kick Out (Revoke) လုပ်ပြီး ထုတ်ပစ်နိုင်ပါသည်</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="btn-refresh-sessions" type="button" class="studio-focusable px-3 py-1.5 rounded-xl bg-cream border border-hairline text-xs font-semibold cursor-pointer">Refresh</button>
+            <button id="btn-revoke-sessions-top" type="button" class="studio-focusable px-3 py-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300 text-xs font-semibold cursor-pointer">
+              <i class="ri-shield-flash-line" aria-hidden="true"></i> Kick All Others
+            </button>
+          </div>
+        </div>
+        <div id="security-policy-badges" class="flex flex-wrap items-center gap-1.5 text-[11px]"></div>
+        <div id="active-sessions-list" class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs"></div>
       </div>
 
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
@@ -1121,8 +1208,8 @@
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label for="sec-new-pw" class="block text-[11px] font-semibold text-charcoal mb-1">Password အသစ် (Min 10 chars)</label>
-                <input id="sec-new-pw" type="password" minlength="10" placeholder="Leave blank to keep" class="studio-field studio-focusable w-full px-3.5 py-2.5 rounded-xl border border-hairline bg-cream text-xs text-charcoal">
+                <label for="sec-new-pw" class="block text-[11px] font-semibold text-charcoal mb-1">Password အသစ် (Min 12 chars + digits/symbols)</label>
+                <input id="sec-new-pw" type="password" minlength="12" placeholder="Leave blank to keep" class="studio-field studio-focusable w-full px-3.5 py-2.5 rounded-xl border border-hairline bg-cream text-xs text-charcoal">
               </div>
               <div>
                 <label for="sec-new-pin" class="block text-[11px] font-semibold text-charcoal mb-1">6-Digit PIN အသစ်</label>
@@ -1340,6 +1427,6 @@
   <script src="js/data-loader.js?v=4.0"></script>
   <script src="js/studio-research.js?v=4.6"></script>
   <script src="js/studio-export.js?v=4.9"></script>
-  <script src="js/studio.js?v=5.1" defer></script>
+  <script src="js/studio.js?v=5.2" defer></script>
 </body>
 </html>
