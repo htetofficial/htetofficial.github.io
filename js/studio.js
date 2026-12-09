@@ -435,8 +435,13 @@
       });
       if (created.length) {
         const r = document.createRange();
-        r.setStartBefore(created[0]);
-        r.setEndAfter(created[created.length - 1]);
+        if (created.length === 1) {
+          r.selectNodeContents(created[0]);
+        } else {
+          r.setStart(created[0], 0);
+          const last = created[created.length - 1];
+          r.setEnd(last, last.childNodes.length);
+        }
         sel.removeAllRanges();
         sel.addRange(r);
       }
