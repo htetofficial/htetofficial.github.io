@@ -4274,7 +4274,7 @@
 
     localController = window.HtetStudioLocal?.buildStudioLocalController({
       collectPayload,
-      loadFormFromItem,
+      loadItemIntoComposer,
       activeEditor,
       insertHtmlAtCursor,
       toast,

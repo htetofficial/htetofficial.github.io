@@ -339,8 +339,9 @@
         if (name.endsWith('.json')) {
           const parsed = JSON.parse(text);
           const item = parsed.payload || (Array.isArray(parsed.items) ? parsed.items[0] : parsed);
-          if (item && bridge.loadFormFromItem) {
-            bridge.loadFormFromItem(parsed.kind || 'articles', item);
+          const loadFn = bridge.loadItemIntoComposer || bridge.loadFormFromItem;
+          if (item && loadFn) {
+            loadFn(parsed.kind || 'articles', item);
             bridge.toast?.(`Loaded "${name}" into Studio Editor ✓`, 'ok');
             return;
           }
