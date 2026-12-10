@@ -190,6 +190,11 @@
           <button type="button" data-editor-lang="split" class="editor-lang-btn px-2 py-1 rounded-lg text-[11px] font-bold text-muted hover:text-charcoal cursor-pointer" title="Side-by-side Bilingual Editor">⇄<span class="hidden md:inline"> Split</span></button>
         </div>
 
+        <button id="studio-intrusion-pill" type="button" class="studio-focusable hidden items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-700 dark:text-rose-300 border border-rose-500/35 text-[11px] font-bold animate-pulse cursor-pointer" title="View Unauthorized /studio Access Alerts">
+          <i class="ri-alarm-warning-fill text-rose-600" aria-hidden="true"></i>
+          <span id="studio-intrusion-pill-label">0 Alerts</span>
+        </button>
+
         <div id="studio-session-pill" class="hidden xl:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-cream border border-hairline text-[11px]">
           <i class="ri-shield-check-fill text-emerald-600" aria-hidden="true"></i>
           <span id="studio-auth-method-label" class="font-medium truncate max-w-[140px]">Owner Active</span>
@@ -1161,6 +1166,56 @@
         </div>
       </div>
 
+      <!-- Unauthorized /studio Access & Geolocation Intrusion Radar -->
+      <div id="intrusion-alerts-section" class="bg-card border border-hairline rounded-3xl p-5 sm:p-6 space-y-4">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 class="font-serif-editorial text-lg font-bold flex flex-wrap items-center gap-2">
+              <i class="ri-radar-line text-rose-600" aria-hidden="true"></i>
+              <span>/studio ဝင်ရောက်မှုနှင့် တည်နေရာ စောင့်ကြည့်စနစ် (Intrusion Radar)</span>
+              <span id="intrusion-alerts-count" class="px-2 py-0.5 rounded-full bg-cream border border-hairline text-muted text-[11px] font-mono font-bold">0 Unread</span>
+            </h2>
+            <p class="text-xs text-muted mt-0.5">Public link တွင် မပါဝင်သော <span class="font-mono">/studio</span> လင့်ခ်ကို Login မရှိဘဲ တမင်ဝင်ရောက်သူ (သို့) စမ်းသပ်တိုက်ခိုက်သူများ၏ တည်နေရာ၊ မြေပုံ၊ IP၊ ISP နှင့် စက်အချက်အလက်အစုံအလင်ကို မှတ်တမ်းတင် သတိပေးပါသည်</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="btn-toggle-alert-config" type="button" class="studio-focusable px-3 py-1.5 rounded-xl bg-cream border border-hairline hover:border-vermilion/40 text-xs font-semibold cursor-pointer">
+              🔔 Telegram / Webhook Alerts
+            </button>
+            <button id="btn-refresh-intrusions" type="button" class="studio-focusable px-3 py-1.5 rounded-xl bg-cream border border-hairline text-xs font-semibold cursor-pointer">Refresh</button>
+            <button id="btn-ack-intrusions" type="button" class="studio-focusable px-3 py-1.5 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-xs font-bold cursor-pointer">
+              ✓ Mark All Read
+            </button>
+            <button id="btn-clear-intrusions" type="button" class="studio-focusable px-3 py-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300 text-xs font-semibold cursor-pointer">
+              Clear Log
+            </button>
+          </div>
+        </div>
+
+        <div id="alert-config-panel" class="hidden rounded-2xl border border-hairline bg-cream p-4 space-y-3 text-xs">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="font-bold text-charcoal flex items-center gap-1.5">
+              <i class="ri-notification-3-line text-vermilion" aria-hidden="true"></i> Real-Time Phone / Webhook Push Notifications (Optional)
+            </span>
+            <span id="alert-config-status" class="text-[11px] font-mono text-muted">Not configured (In-Studio Radar active)</span>
+          </div>
+          <p class="text-[11px] text-muted">တစ်စုံတစ်ယောက် <span class="font-mono">htet.uk/studio</span> ကို ဖွင့်လိုက်သည်နှင့် ဖုန်းထဲသို့ တိုက်ရိုက်သတိပေးစာ ရောက်စေရန် Telegram Bot Token + Chat ID (သို့မဟုတ် HTTPS Webhook URL - Discord/Slack/ntfy) ကို ထည့်သွင်းထားနိုင်ပါသည်</p>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <input id="alert-tg-token" type="password" autocomplete="off" placeholder="Telegram Bot Token (123456:ABC...)" class="studio-field studio-focusable px-3 py-2 rounded-xl border border-hairline bg-card font-mono text-[11px]">
+            <input id="alert-tg-chat" type="text" autocomplete="off" placeholder="Telegram Chat ID (e.g. 987654321)" class="studio-field studio-focusable px-3 py-2 rounded-xl border border-hairline bg-card font-mono text-[11px]">
+            <input id="alert-webhook-url" type="url" autocomplete="off" placeholder="HTTPS Webhook URL (Discord/Slack/ntfy)" class="studio-field studio-focusable px-3 py-2 rounded-xl border border-hairline bg-card font-mono text-[11px]">
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="btn-save-alert-config" type="button" class="studio-focusable px-3.5 py-2 rounded-xl bg-vermilion text-white text-xs font-bold cursor-pointer">Save &amp; Send Test Alert</button>
+            <button id="btn-test-alert-config" type="button" class="studio-focusable px-3 py-2 rounded-xl bg-card border border-hairline text-xs font-semibold cursor-pointer">Send Test Only</button>
+            <button id="btn-clear-alert-config" type="button" class="studio-focusable px-3 py-2 rounded-xl bg-rose-500/10 text-rose-700 border border-rose-500/25 text-xs font-semibold cursor-pointer">Disable Push Alerts</button>
+          </div>
+        </div>
+
+        <div id="intrusion-alerts-list" class="space-y-2.5 text-xs">
+          <p class="text-xs text-muted py-2">ဝင်ရောက်မှုမှတ်တမ်းများ စစ်ဆေးနေပါသည်...</p>
+        </div>
+      </div>
+
       <!-- Active Login Sessions & Brute-Force Protection Shield -->
       <div class="bg-card border border-hairline rounded-3xl p-5 sm:p-6 space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-3">
@@ -1487,6 +1542,6 @@
   <script src="js/data-loader.js?v=4.0"></script>
   <script src="js/studio-research.js?v=4.6"></script>
   <script src="js/studio-export.js?v=5.4"></script>
-  <script src="js/studio.js?v=5.5" defer></script>
+  <script src="js/studio.js?v=5.6" defer></script>
 </body>
 </html>

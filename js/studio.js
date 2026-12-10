@@ -174,6 +174,10 @@
     $('#studio-logout-btn').classList.toggle('flex', auth);
     $('#studio-session-pill').classList.toggle('hidden', !auth);
     $('#studio-session-pill').classList.toggle('xl:flex', auth);
+    if (!auth && $('#studio-intrusion-pill')) {
+      $('#studio-intrusion-pill').classList.add('hidden');
+      $('#studio-intrusion-pill').classList.remove('flex');
+    }
     if (auth && $('#studio-auth-method-label')) {
       $('#studio-auth-method-label').textContent = state.method ? `Owner (${state.method})` : 'Owner Active';
     }
@@ -1689,7 +1693,7 @@
       loadLibraryAndSiteItems(),
       refreshMediaLibrary(),
       refreshAnalyticsTab(),
-      refreshSecurityTab(),
+      refreshSecurityTab(true),
       refreshCloudDrafts()
     ]);
     $('#btn-refresh-previews')?.click();
@@ -2062,7 +2066,101 @@
     }
   }
 
-  async function refreshSecurityTab() {
+  function renderIntrusionAlerts(payload, alertConfig = null, notifyNew = false) {
+    const items = Array.isArray(payload?.items) ? payload.items : [];
+    const unread = Number(payload?.unreadCount || 0);
+    const readAt = Number(payload?.readAt || 0);
+
+    const pill = $('#studio-intrusion-pill');
+    const pillLbl = $('#studio-intrusion-pill-label');
+    if (pill && pillLbl) {
+      pill.classList.toggle('hidden', unread === 0);
+      pill.classList.toggle('flex', unread > 0);
+      pillLbl.textContent = unread === 1 ? '1 Alert' : `${unread} Alerts`;
+    }
+
+    const countBadge = $('#intrusion-alerts-count');
+    if (countBadge) {
+      countBadge.textContent = `${unread} Unread`;
+      countBadge.className = unread > 0
+        ? 'px-2 py-0.5 rounded-full bg-rose-500 text-white text-[11px] font-mono font-bold'
+        : 'px-2 py-0.5 rounded-full bg-cream border border-hairline text-muted text-[11px] font-mono font-bold';
+    }
+
+    if (alertConfig && $('#alert-config-status')) {
+      const parts = [];
+      if (alertConfig.telegramConfigured) parts.push(`Telegram (${alertConfig.telegramChatMasked || 'configured'})`);
+      if (alertConfig.webhookConfigured) parts.push(`Webhook (${alertConfig.webhookHost || 'HTTPS'})`);
+      $('#alert-config-status').textContent = parts.length
+        ? `Active: ${parts.join(' + ')}`
+        : 'Not configured (In-Studio Radar Active)';
+    }
+
+    if (notifyNew && unread > 0 && unread > (state._lastUnreadAlerts || 0)) {
+      toast(`🚨 လုံခြုံရေးသတိပေးချက်: ခွင့်ပြုချက်မရှိဘဲ /studio ဝင်ရောက်မှုအသစ် ${unread} ကြိမ် တွေ့ရှိထားပါသည်`, 'error');
+    }
+    state._lastUnreadAlerts = unread;
+
+    const listEl = $('#intrusion-alerts-list');
+    if (!listEl) return;
+    if (!items.length) {
+      listEl.innerHTML = '<div class="p-4 rounded-2xl bg-cream border border-hairline text-xs text-muted flex items-center gap-2"><i class="ri-shield-check-line text-emerald-600 text-base" aria-hidden="true"></i><span>မည်သည့် ခွင့်ပြုချက်မရှိ ဝင်ရောက်မှုမှတ်တမ်းမျှ မရှိသေးပါ။</span></div>';
+      return;
+    }
+
+    listEl.innerHTML = items.map(a => {
+      const isUnread = Number(a.timestamp || 0) > readAt;
+      const isCrit = a.severity === 'critical';
+      const sevCls = isCrit
+        ? 'bg-rose-600 text-white'
+        : (a.severity === 'warn' ? 'bg-amber-500 text-white' : 'bg-slate-600 text-white');
+      const cardBorder = isUnread
+        ? (isCrit ? 'border-rose-500/60 bg-rose-500/5' : 'border-amber-500/50 bg-amber-500/5')
+        : 'border-hairline bg-cream';
+      const dt = a.timestamp ? new Date(a.timestamp).toLocaleString() : '';
+      const hasCoords = Boolean(a.latitude && a.longitude);
+      const mapUrl = hasCoords ? `https://maps.google.com/?q=${encodeURIComponent(`${a.latitude},${a.longitude}`)}` : '';
+      const ownerBadge = a.ownerSignedInMethod
+        ? `<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 text-[10px] font-semibold">Owner Later Signed In (${escapeHtml(a.ownerSignedInMethod)})</span>`
+        : '<span class="px-2 py-0.5 rounded-full bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-500/25 text-[10px] font-semibold">Unverified Visitor</span>';
+      const ispText = [a.asOrganization || 'Unknown ISP', a.asn ? `AS${a.asn}` : ''].filter(Boolean).join(' · ');
+      const geoMeta = [a.location || 'Unknown', a.postalCode ? `ZIP ${a.postalCode}` : '', a.timezone ? `TZ ${a.timezone}` : '', a.continent ? `Region ${a.continent}` : '', a.colo ? `CF Edge ${a.colo}` : ''].filter(Boolean).join(' · ');
+
+      return `
+        <article class="p-3.5 rounded-2xl border ${cardBorder} space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold uppercase ${sevCls}">${escapeHtml(a.severity || 'warn')}</span>
+              ${isUnread ? '<span class="px-1.5 py-0.5 rounded-md bg-vermilion text-white text-[10px] font-bold">NEW</span>' : ''}
+              <span class="font-bold text-charcoal text-xs sm:text-sm">${escapeHtml(a.title || a.event)}</span>
+              <span class="px-1.5 py-0.5 rounded bg-card border border-hairline font-mono text-[10px] text-muted">${escapeHtml(a.event || '')}</span>
+              ${ownerBadge}
+            </div>
+            <time class="text-[11px] font-mono text-muted">${escapeHtml(dt)}</time>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-[11px]">
+            <div class="p-2 rounded-xl bg-card border border-hairline">
+              <div class="text-[10px] uppercase tracking-wider text-muted font-semibold mb-0.5">📍 Location &amp; Edge</div>
+              <div class="font-semibold text-charcoal">${escapeHtml(geoMeta)}</div>
+              ${hasCoords ? `<div class="mt-0.5 flex items-center gap-2"><span class="font-mono text-muted">${escapeHtml(a.latitude)}, ${escapeHtml(a.longitude)}</span><a href="${mapUrl}" target="_blank" rel="noopener noreferrer" class="text-vermilion font-bold hover:underline">Open Map ↗</a></div>` : ''}
+            </div>
+            <div class="p-2 rounded-xl bg-card border border-hairline">
+              <div class="text-[10px] uppercase tracking-wider text-muted font-semibold mb-0.5">🌐 IP &amp; Network</div>
+              <div class="font-mono font-bold text-charcoal">${escapeHtml(a.ip || a.ipMasked || 'hidden')} <span class="font-normal text-muted">(hash ${escapeHtml(a.ipHash || '-')})</span></div>
+              <div class="text-muted truncate" title="${escapeHtml(ispText)}">${escapeHtml(ispText)}${a.tlsVersion ? ` · ${escapeHtml(a.tlsVersion)}` : ''}</div>
+            </div>
+            <div class="p-2 rounded-xl bg-card border border-hairline">
+              <div class="text-[10px] uppercase tracking-wider text-muted font-semibold mb-0.5">💻 Device, Path &amp; Referer</div>
+              <div class="font-semibold text-charcoal">${escapeHtml(a.device || 'Unknown')} · <span class="font-mono text-vermilion">${escapeHtml(a.method || 'GET')} ${escapeHtml(a.path || '/studio')}</span></div>
+              <div class="text-muted truncate" title="${escapeHtml(a.referer || 'Direct / No Referer')}">${a.referer ? `From: ${escapeHtml(a.referer)}` : 'Direct URL Entry (No Referer)'}${a.acceptLanguage ? ` · Lang: ${escapeHtml(a.acceptLanguage)}` : ''}</div>
+            </div>
+          </div>
+          ${a.details || a.ua ? `<div class="text-[10px] font-mono text-muted break-all pt-0.5">${a.details ? `${escapeHtml(a.details)} — ` : ''}UA: ${escapeHtml(a.ua || '-')}</div>` : ''}
+        </article>`;
+    }).join('');
+  }
+
+  async function refreshSecurityTab(notifyNew = false) {
     try {
       const [pkRes, auditRes] = await Promise.all([
         apiFetch('/api/admin/passkeys'),
@@ -2130,6 +2228,8 @@
           sessList.appendChild(card);
         });
       }
+
+      renderIntrusionAlerts(auditRes.intrusionAlerts, auditRes.alertConfig, notifyNew);
 
       $('#audit-log-tbody').innerHTML = (auditRes.logs || []).map(l => `<tr><td class="py-2 pr-3 font-mono whitespace-nowrap text-muted">${new Date(l.created_at).toLocaleString()}</td><td class="py-2 pr-3 font-semibold">${escapeHtml(l.event)}</td><td class="py-2 pr-3 text-muted">${escapeHtml(l.details || '')}</td><td class="py-2 font-mono text-muted">${escapeHtml(l.ip_hash || '')}</td></tr>`).join('');
     } catch (err) {
@@ -3135,8 +3235,71 @@
 
     $('#btn-run-self-audit')?.addEventListener('click', runSelfAudit);
     $('#btn-register-passkey')?.addEventListener('click', handleRegisterPasskey);
-    $('#btn-refresh-audit')?.addEventListener('click', refreshSecurityTab);
-    $('#btn-refresh-sessions')?.addEventListener('click', refreshSecurityTab);
+    $('#btn-refresh-audit')?.addEventListener('click', () => refreshSecurityTab(false));
+    $('#btn-refresh-sessions')?.addEventListener('click', () => refreshSecurityTab(false));
+
+    // Intrusion Radar & Push Alerts wiring
+    $('#studio-intrusion-pill')?.addEventListener('click', () => {
+      switchStudioTab('security');
+      setTimeout(() => $('#intrusion-alerts-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 120);
+    });
+    $('#btn-refresh-intrusions')?.addEventListener('click', () => refreshSecurityTab(false));
+    $('#btn-ack-intrusions')?.addEventListener('click', async () => {
+      try {
+        await apiFetch('/api/admin/security/alerts/ack', { method: 'POST', body: '{}' });
+        toast('ဝင်ရောက်မှုသတိပေးချက်များကို ဖတ်ရှုပြီးအဖြစ် မှတ်သားပြီးပါပြီ ✓', 'ok');
+        await refreshSecurityTab(false);
+      } catch (err) { toast(err.message, 'error'); }
+    });
+    $('#btn-clear-intrusions')?.addEventListener('click', async () => {
+      if (!window.confirm('ဝင်ရောက်မှုသတိပေးချက်မှတ်တမ်းအားလုံးကို ရှင်းလင်းဖျက်ပစ်ရန် သေချာပါသလား?')) return;
+      try {
+        await apiFetch('/api/admin/security/alerts/ack', { method: 'POST', body: JSON.stringify({ clear: true }) });
+        toast('သတိပေးချက်မှတ်တမ်းများကို ရှင်းလင်းပြီးပါပြီ ✓', 'ok');
+        await refreshSecurityTab(false);
+      } catch (err) { toast(err.message, 'error'); }
+    });
+    $('#btn-toggle-alert-config')?.addEventListener('click', () => {
+      $('#alert-config-panel')?.classList.toggle('hidden');
+    });
+    $('#btn-save-alert-config')?.addEventListener('click', async () => {
+      try {
+        const res = await apiFetch('/api/admin/security/alert-config', {
+          method: 'POST',
+          body: JSON.stringify({
+            telegramBotToken: $('#alert-tg-token')?.value.trim() || '',
+            telegramChatId: $('#alert-tg-chat')?.value.trim() || '',
+            webhookUrl: $('#alert-webhook-url')?.value.trim() || '',
+            sendTest: true
+          })
+        });
+        if ($('#alert-tg-token')) $('#alert-tg-token').value = '';
+        if ($('#alert-webhook-url')) $('#alert-webhook-url').value = '';
+        toast('Push Alert ဆက်တင်သိမ်းဆည်းပြီး Test Alert ပို့လိုက်ပါပြီ ✓', 'ok');
+        await refreshSecurityTab(false);
+      } catch (err) { toast(err.message, 'error'); }
+    });
+    $('#btn-test-alert-config')?.addEventListener('click', async () => {
+      try {
+        await apiFetch('/api/admin/security/alert-config', { method: 'POST', body: JSON.stringify({ testOnly: true, sendTest: true }) });
+        toast('Test Alert ပို့လွှတ်ပြီးပါပြီ ✓', 'ok');
+      } catch (err) { toast(err.message, 'error'); }
+    });
+    $('#btn-clear-alert-config')?.addEventListener('click', async () => {
+      if (!window.confirm('Telegram နှင့် Webhook Push Alert ချိတ်ဆက်မှုများကို ဖျက်သိမ်းရန် သေချာပါသလား?')) return;
+      try {
+        await apiFetch('/api/admin/security/alert-config', { method: 'POST', body: JSON.stringify({ clearTelegram: true, clearWebhook: true }) });
+        toast('Push Alert ချိတ်ဆက်မှုများကို ပိတ်သိမ်းပြီးပါပြီ ✓', 'ok');
+        await refreshSecurityTab(false);
+      } catch (err) { toast(err.message, 'error'); }
+    });
+    setInterval(async () => {
+      if (!state.authenticated || document.visibilityState !== 'visible') return;
+      try {
+        const res = await apiFetch('/api/admin/security/alerts');
+        renderIntrusionAlerts(res, null, true);
+      } catch {}
+    }, 60000);
     const revokeAllOtherSessions = async () => {
       try {
         await apiFetch('/api/admin/security/revoke-sessions', { method: 'POST', body: '{}' });

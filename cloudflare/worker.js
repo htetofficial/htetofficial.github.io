@@ -72,7 +72,7 @@ export default {
       }
       if (path.startsWith('/api/')) return await handleApi(request, url, env, ctx);
       const isGetOrHead = request.method === 'GET' || request.method === 'HEAD';
-      if (path.startsWith('/private-media/') && env.CDN_BUCKET) return await servePrivateR2Media(request, url, env);
+      if (path.startsWith('/private-media/') && env.CDN_BUCKET) return await servePrivateR2Media(request, url, env, ctx);
       if (path.startsWith('/media/') && env.CDN_BUCKET) return await serveR2Media(request, url, env);
       if ((path === '/rss.xml' || path === '/feed.xml') && isGetOrHead) {
         return await serveDynamicRss(request, url, env);
@@ -93,6 +93,18 @@ export default {
         if (r2Res) return r2Res;
       }
       if (path === '/studio' || path === '/studio/' || path === '/studio.html') {
+        if (isGetOrHead && ctx && typeof ctx.waitUntil === 'function') {
+          const studioSession = await authRequest(request, env);
+          if (!studioSession) {
+            ctx.waitUntil(recordIntrusionAlert(request, env, {
+              severity: 'warn',
+              event: 'STUDIO_UNAUTH_VISIT',
+              title: 'Direct /studio Access (Unauthenticated)',
+              details: `Someone navigated directly to ${path}${url.search}`,
+              dedupePath: '/studio'
+            }));
+          }
+        }
         try {
           const ghStudio = await fetch('https://htetofficial.github.io/studio.html', { cf: { cacheTtl: 15, cacheEverything: true } });
           if (ghStudio.ok) return decorateHtml(ghStudio, url, true);
@@ -147,7 +159,7 @@ async function handleApi(request, url, env, ctx) {
   }
 
   if (path.startsWith('/api/private-media/') && (method === 'GET' || method === 'HEAD') && env.CDN_BUCKET) {
-    return await servePrivateR2Media(request, url, env);
+    return await servePrivateR2Media(request, url, env, ctx);
   }
 
   if (path === '/api/analytics/visit' && method === 'POST') {
@@ -166,7 +178,17 @@ async function handleApi(request, url, env, ctx) {
   if (path === '/api/auth/passkey/login-verify' && method === 'POST') return handlePasskeyLoginVerify(request, url, env);
 
   const session = await authRequest(request, env);
-  if (!session) return jsonRes({ error: 'Authentication required' }, 401, request);
+  if (!session) {
+    if (ctx && typeof ctx.waitUntil === 'function') {
+      ctx.waitUntil(recordIntrusionAlert(request, env, {
+        severity: 'critical',
+        event: 'ADMIN_API_401',
+        title: 'Unauthorized Admin API Probe',
+        details: `${method} ${path} rejected (no owner session)`
+      }));
+    }
+    return jsonRes({ error: 'Authentication required' }, 401, request);
+  }
 
   if (path === '/api/auth/passkey/register-options' && method === 'POST') return handlePasskeyRegisterOptions(request, url, env);
   if (path === '/api/auth/passkey/register-verify' && method === 'POST') return handlePasskeyRegisterVerify(request, url, env);
@@ -248,11 +270,13 @@ async function handleApi(request, url, env, ctx) {
     return handleRevokeSingleSession(request, env, session, jti);
   }
   if (path === '/api/admin/security/audit' && method === 'GET') {
-    const [logs, pk, activeSessions, globalRl] = await Promise.all([
+    const [logs, pk, activeSessions, globalRl, intrusionAlerts, alertConfig] = await Promise.all([
       env.DB.prepare('SELECT id, event, ip_hash, ua, details, created_at FROM audit_logs ORDER BY created_at DESC LIMIT 80').all(),
       env.DB.prepare('SELECT COUNT(*) AS cnt FROM passkeys').first(),
       getActiveSessionsList(env),
-      checkGlobalRL(env)
+      checkGlobalRL(env),
+      getIntrusionAlertsPayload(env),
+      getAlertConfigPublic(env)
     ]);
     await touchActiveSession(env, session.jti);
     return jsonRes({
@@ -261,6 +285,8 @@ async function handleApi(request, url, env, ctx) {
       sessionVersion: await getSessionVersion(env),
       currentJti: session.jti || null,
       activeSessions: activeSessions.map(s => ({ ...s, current: !!session.jti && s.jti === session.jti })),
+      intrusionAlerts,
+      alertConfig,
       securityPolicy: {
         maxFailsPerIp: RL_MAX,
         lockMinutes: RL_LOCK / 60,
@@ -272,6 +298,15 @@ async function handleApi(request, url, env, ctx) {
         sameSite: 'Strict'
       }
     }, 200, request);
+  }
+  if (path === '/api/admin/security/alerts' && method === 'GET') {
+    return jsonRes(await getIntrusionAlertsPayload(env), 200, request);
+  }
+  if (path === '/api/admin/security/alerts/ack' && method === 'POST') {
+    return handleAckIntrusionAlerts(request, env);
+  }
+  if (path === '/api/admin/security/alert-config' && method === 'POST') {
+    return handleSaveAlertConfig(request, url, env, session);
   }
   if (path === '/api/admin/security/self-audit' && method === 'GET') return handleSecuritySelfAudit(request, url, env, session);
   if (path === '/api/admin/analytics' && method === 'GET') return handleGetAnalytics(request, env);
@@ -331,7 +366,12 @@ async function failAuth(req, env, reason, countGlobal = true) {
       await env.KV.put('rl:global:auth', JSON.stringify(gSt), { expirationTtl: 3600 });
     }
   }
-  await logAudit(req, env, st.fails >= RL_MAX ? 'AUTH_LOCKOUT' : 'AUTH_FAIL', reason);
+  await recordIntrusionAlert(req, env, {
+    severity: 'critical',
+    event: st.fails >= RL_MAX ? 'AUTH_LOCKOUT' : 'AUTH_FAIL',
+    title: st.fails >= RL_MAX ? 'Brute-Force Lockout Triggered' : 'Failed Studio Login Attempt',
+    details: `${reason} (attempt #${st.fails}/${RL_MAX})`
+  });
   return { fails: st.fails, lockedUntil: st.lockedUntil, remaining: Math.max(0, RL_MAX - st.fails) };
 }
 async function clearRL(req, env) {
@@ -432,6 +472,14 @@ function sessionCookieHdr(tok, url, maxAge = SESSION_TTL) {
 }
 function parseDeviceLabel(ua = '') {
   const s = String(ua);
+  if (/curl\//i.test(s)) return 'curl · CLI';
+  if (/python-requests|httpx|aiohttp|urllib/i.test(s)) return 'Python HTTP Client';
+  if (/Go-http-client/i.test(s)) return 'Go HTTP Client';
+  if (/Wget\//i.test(s)) return 'Wget · CLI';
+  if (/Googlebot|Bingbot|Bytespider|AhrefsBot|SemrushBot|GPTBot|ClaudeBot|YandexBot|HeadlessChrome/i.test(s)) {
+    const m = s.match(/(Googlebot|Bingbot|Bytespider|AhrefsBot|SemrushBot|GPTBot|ClaudeBot|YandexBot|HeadlessChrome)/i);
+    return `${m ? m[1] : 'Bot'} · Automated`;
+  }
   let browser = 'Browser';
   if (/Edg\//i.test(s)) browser = 'Edge';
   else if (/Chrome\//i.test(s) && !/Edg\//i.test(s)) browser = 'Chrome';
@@ -458,6 +506,236 @@ function maskIp(ip = '') {
   }
   return 'hidden';
 }
+async function extractClientForensics(req) {
+  const ua = String(req.headers.get('User-Agent') || '').slice(0, 260);
+  const ip = String(req.headers.get('CF-Connecting-IP') || req.headers.get('X-Forwarded-For')?.split(',')[0] || '').trim() || '127.0.0.1';
+  const cf = req.cf || {};
+  const city = String(cf.city || '');
+  const region = String(cf.region || cf.regionCode || '');
+  const country = String(cf.country || '');
+  const location = [city, region, country].filter(Boolean).join(', ') || (cf.colo ? `Edge ${cf.colo}` : 'Direct');
+  return {
+    ip: ip.slice(0, 64),
+    ipMasked: maskIp(ip),
+    ipHash: await ipHashOf(req),
+    device: parseDeviceLabel(ua),
+    ua,
+    referer: String(req.headers.get('Referer') || '').slice(0, 240),
+    acceptLanguage: String(req.headers.get('Accept-Language') || '').slice(0, 80),
+    rayId: String(req.headers.get('CF-Ray') || '').slice(0, 48),
+    location,
+    city,
+    region,
+    country,
+    continent: String(cf.continent || ''),
+    postalCode: String(cf.postalCode || ''),
+    timezone: String(cf.timezone || ''),
+    latitude: cf.latitude != null ? String(cf.latitude) : '',
+    longitude: cf.longitude != null ? String(cf.longitude) : '',
+    colo: String(cf.colo || ''),
+    asn: cf.asn != null ? Number(cf.asn) : null,
+    asOrganization: String(cf.asOrganization || ''),
+    httpProtocol: String(cf.httpProtocol || ''),
+    tlsVersion: String(cf.tlsVersion || '')
+  };
+}
+async function getIntrusionAlertsList(env) {
+  if (!env.KV) return [];
+  try {
+    const raw = await env.KV.get('studio:alerts:list', 'json');
+    return Array.isArray(raw) ? raw : [];
+  } catch { return []; }
+}
+async function getIntrusionAlertsPayload(env) {
+  if (!env.KV) return { items: [], unreadCount: 0, readAt: 0 };
+  const [items, readRaw] = await Promise.all([
+    getIntrusionAlertsList(env),
+    env.KV.get('studio:alerts:readAt')
+  ]);
+  const readAt = Number(readRaw || 0) || 0;
+  const unreadCount = items.filter(a => Number(a.timestamp || 0) > readAt).length;
+  return { items: items.slice(0, 60), unreadCount, readAt };
+}
+async function markRecentVisitSignedIn(env, ipHash, method) {
+  if (!env.KV || !ipHash) return;
+  try {
+    const list = await getIntrusionAlertsList(env);
+    const cutoff = Date.now() - 10 * 60 * 1000;
+    let changed = false;
+    for (const item of list) {
+      if (item.ipHash === ipHash && item.event === 'STUDIO_UNAUTH_VISIT' && Number(item.timestamp || 0) >= cutoff && !item.ownerSignedInMethod) {
+        item.ownerSignedInMethod = method;
+        changed = true;
+      }
+    }
+    if (changed) await env.KV.put('studio:alerts:list', JSON.stringify(list.slice(0, 100)), { expirationTtl: 30 * 86400 });
+  } catch {}
+}
+async function getAlertConfigInternal(env) {
+  let tgToken = String(env.TELEGRAM_BOT_TOKEN || '').trim();
+  let tgChatId = String(env.TELEGRAM_CHAT_ID || '').trim();
+  let webhookUrl = String(env.ALERT_WEBHOOK_URL || '').trim();
+  if (env.DB) {
+    try {
+      const r = await env.DB.prepare("SELECT key, value FROM auth_config WHERE key IN ('alert_tg_token','alert_tg_chat_id','alert_webhook_url')").all();
+      for (const row of r.results || []) {
+        if (row.key === 'alert_tg_token' && row.value) tgToken = String(row.value).trim();
+        if (row.key === 'alert_tg_chat_id' && row.value) tgChatId = String(row.value).trim();
+        if (row.key === 'alert_webhook_url' && row.value) webhookUrl = String(row.value).trim();
+      }
+    } catch {}
+  }
+  return { tgToken, tgChatId, webhookUrl };
+}
+async function getAlertConfigPublic(env) {
+  const cfg = await getAlertConfigInternal(env);
+  let webhookHost = '';
+  try { if (cfg.webhookUrl) webhookHost = new URL(cfg.webhookUrl).hostname; } catch {}
+  const chat = cfg.tgChatId;
+  return {
+    telegramConfigured: Boolean(cfg.tgToken && cfg.tgChatId),
+    telegramChatMasked: chat ? (chat.length > 4 ? `${chat.slice(0, 2)}***${chat.slice(-2)}` : '***') : '',
+    webhookConfigured: Boolean(cfg.webhookUrl),
+    webhookHost
+  };
+}
+async function dispatchOutOfBandAlert(env, alert) {
+  try {
+    const cfg = await getAlertConfigInternal(env);
+    if (!cfg.tgToken && !cfg.webhookUrl) return;
+    const coords = (alert.latitude && alert.longitude) ? `${alert.latitude}, ${alert.longitude}` : '';
+    const mapUrl = coords ? `https://maps.google.com/?q=${encodeURIComponent(`${alert.latitude},${alert.longitude}`)}` : '';
+    const ygTime = new Date(alert.timestamp).toLocaleString('en-GB', { timeZone: 'Asia/Yangon', hour12: false });
+    const lines = [
+      `🚨 Htet Studio Security Alert [${String(alert.severity || 'warn').toUpperCase()}]`,
+      `• Event: ${alert.title || alert.event} (${alert.event})`,
+      `• Details: ${alert.details || alert.path}`,
+      `• Time (MMT): ${ygTime}`,
+      `• Location: ${alert.location}${alert.postalCode ? ` (${alert.postalCode})` : ''}`,
+      alert.timezone ? `• Visitor TZ: ${alert.timezone}` : '',
+      coords ? `• Coordinates: ${coords}\n• Map: ${mapUrl}` : '',
+      `• IP: ${alert.ip} (hash ${alert.ipHash})`,
+      `• Network: ${alert.asOrganization || 'Unknown ISP'}${alert.asn ? ` (AS${alert.asn})` : ''} · Edge ${alert.colo || '-'}`,
+      `• Device: ${alert.device}`,
+      alert.referer ? `• Referer: ${alert.referer}` : '',
+      alert.acceptLanguage ? `• Lang: ${alert.acceptLanguage}` : '',
+      alert.ua ? `• UA: ${alert.ua}` : ''
+    ].filter(Boolean).join('\n');
+
+    const tasks = [];
+    if (cfg.tgToken && cfg.tgChatId) {
+      tasks.push(fetch(`https://api.telegram.org/bot${cfg.tgToken}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chat_id: cfg.tgChatId, text: lines, disable_web_page_preview: true })
+      }).catch(() => {}));
+    }
+    if (cfg.webhookUrl) {
+      tasks.push(fetch(cfg.webhookUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'User-Agent': 'HtetStudio-SecurityMonitor/1.0' },
+        body: JSON.stringify({ content: lines, text: lines, alert })
+      }).catch(() => {}));
+    }
+    await Promise.all(tasks);
+  } catch {}
+}
+async function recordIntrusionAlert(req, env, opts = {}) {
+  try {
+    const f = await extractClientForensics(req);
+    const u = new URL(req.url);
+    const event = String(opts.event || 'STUDIO_ALERT');
+    const severity = String(opts.severity || 'warn');
+    if (env.KV && (event === 'STUDIO_UNAUTH_VISIT' || event === 'PRIVATE_MEDIA_403' || event === 'ADMIN_API_401')) {
+      const dedupeKey = `alert:dedupe:${f.ipHash}:${event}:${opts.dedupePath || u.pathname}`;
+      const seen = await env.KV.get(dedupeKey);
+      if (seen) return null;
+      await env.KV.put(dedupeKey, '1', { expirationTtl: 60 });
+    }
+    const alert = {
+      id: crypto.randomUUID().slice(0, 12),
+      timestamp: Date.now(),
+      severity,
+      event,
+      title: String(opts.title || event),
+      details: String(opts.details || ''),
+      path: `${u.pathname}${u.search}`.slice(0, 180),
+      method: req.method || 'GET',
+      ...f
+    };
+    if (env.KV) {
+      const list = await getIntrusionAlertsList(env);
+      list.unshift(alert);
+      await env.KV.put('studio:alerts:list', JSON.stringify(list.slice(0, 100)), { expirationTtl: 30 * 86400 });
+    }
+    await logAudit(req, env, event, `${opts.details || alert.path} | ${f.location} | IP ${f.ip} | ${f.asOrganization || (f.asn ? `AS${f.asn}` : '')} | ${f.device}`);
+    await dispatchOutOfBandAlert(env, alert);
+    return alert;
+  } catch { return null; }
+}
+async function handleAckIntrusionAlerts(req, env) {
+  if (!env.KV) return jsonRes({ ok: true, unreadCount: 0 }, 200, req);
+  const b = await readJson(req);
+  if (b?.clear === true) {
+    await env.KV.delete('studio:alerts:list');
+    await env.KV.put('studio:alerts:readAt', String(Date.now()), { expirationTtl: 90 * 86400 });
+    await logAudit(req, env, 'SECURITY_ALERTS_CLEARED', 'Cleared intrusion alert history');
+    return jsonRes({ ok: true, cleared: true, unreadCount: 0 }, 200, req);
+  }
+  await env.KV.put('studio:alerts:readAt', String(Date.now()), { expirationTtl: 90 * 86400 });
+  return jsonRes({ ok: true, unreadCount: 0 }, 200, req);
+}
+async function handleSaveAlertConfig(req, url, env, session) {
+  if (!env.DB) return jsonRes({ error: 'DB missing' }, 500, req);
+  const b = await readJson(req);
+  if (!b?.testOnly) {
+    const stepErr = await requireFreshStepUp(req, env, session);
+    if (stepErr) return stepErr;
+  }
+  const now = Date.now();
+  if (!b?.testOnly) {
+    if (b?.clearTelegram) {
+      await env.DB.prepare("DELETE FROM auth_config WHERE key IN ('alert_tg_token','alert_tg_chat_id')").run();
+    } else if (b?.telegramBotToken || b?.telegramChatId) {
+      const tok = String(b.telegramBotToken || '').trim();
+      const cid = String(b.telegramChatId || '').trim();
+      if (tok) {
+        if (!/^\d{6,14}:[A-Za-z0-9_-]{20,}$/.test(tok)) return jsonRes({ error: 'Telegram Bot Token format မှားယွင်းနေပါသည်' }, 400, req);
+        await env.DB.prepare('INSERT OR REPLACE INTO auth_config (key, value, updated_at) VALUES (?, ?, ?)').bind('alert_tg_token', tok, now).run();
+      }
+      if (cid) {
+        if (!/^-?\d{4,20}$/.test(cid)) return jsonRes({ error: 'Telegram Chat ID format မှားယွင်းနေပါသည်' }, 400, req);
+        await env.DB.prepare('INSERT OR REPLACE INTO auth_config (key, value, updated_at) VALUES (?, ?, ?)').bind('alert_tg_chat_id', cid, now).run();
+      }
+    }
+    if (b?.clearWebhook) {
+      await env.DB.prepare("DELETE FROM auth_config WHERE key = 'alert_webhook_url'").run();
+    } else if (typeof b?.webhookUrl === 'string' && b.webhookUrl.trim()) {
+      let wu;
+      try { wu = new URL(b.webhookUrl.trim()); } catch { return jsonRes({ error: 'Invalid Webhook URL' }, 400, req); }
+      if (wu.protocol !== 'https:' || isBlockedPrivateHost(wu.hostname)) {
+        return jsonRes({ error: 'Webhook URL must use public HTTPS host' }, 400, req);
+      }
+      await env.DB.prepare('INSERT OR REPLACE INTO auth_config (key, value, updated_at) VALUES (?, ?, ?)').bind('alert_webhook_url', wu.toString(), now).run();
+    }
+    await logAudit(req, env, 'ALERT_CONFIG_UPDATED', 'Updated intrusion alert delivery settings');
+  }
+  if (b?.sendTest) {
+    const f = await extractClientForensics(req);
+    await dispatchOutOfBandAlert(env, {
+      id: 'test-alert',
+      timestamp: Date.now(),
+      severity: 'info',
+      event: 'STUDIO_ALERT_TEST',
+      title: 'Test Intrusion Alert from Htet Studio',
+      details: 'Instant alert delivery is configured and working properly.',
+      path: '/studio',
+      method: 'TEST',
+      ...f
+    });
+  }
+  return jsonRes({ ok: true, alertConfig: await getAlertConfigPublic(env) }, 200, req);
+}
 async function getActiveSessionsList(env) {
   if (!env.KV) return [];
   try {
@@ -471,26 +749,26 @@ async function saveActiveSessionsList(env, list) {
   try { await env.KV.put('sess:list', JSON.stringify(list.slice(0, 25)), { expirationTtl: SESSION_TTL }); } catch {}
 }
 async function recordActiveSession(req, env, jti, method, nowSec, sv, replaceAllOthers = false) {
-  const ua = String(req.headers.get('User-Agent') || '').slice(0, 160);
-  const ip = req.headers.get('CF-Connecting-IP') || '';
-  const cf = req.cf || {};
-  const location = [cf.city, cf.country].filter(Boolean).join(', ') || (cf.colo ? `Edge ${cf.colo}` : 'Direct');
+  const f = await extractClientForensics(req);
   const entry = {
     jti,
     method,
     sv,
-    device: parseDeviceLabel(ua),
-    ua: ua.slice(0, 90),
-    ipHash: await ipHashOf(req),
-    ipMasked: maskIp(ip),
-    location,
+    device: f.device,
+    ua: f.ua.slice(0, 90),
+    ipHash: f.ipHash,
+    ipMasked: f.ipMasked,
+    location: f.location,
     createdAt: nowSec * 1000,
     lastSeenAt: nowSec * 1000,
     expiresAt: (nowSec + SESSION_TTL) * 1000
   };
   const list = replaceAllOthers ? [] : await getActiveSessionsList(env);
   list.unshift(entry);
-  await saveActiveSessionsList(env, list);
+  await Promise.all([
+    saveActiveSessionsList(env, list),
+    markRecentVisitSignedIn(env, f.ipHash, method)
+  ]);
 }
 async function touchActiveSession(env, jti) {
   if (!env.KV || !jti) return;
@@ -1780,7 +2058,7 @@ async function serveMergedDataJson(req, url, env) {
   });
 }
 
-async function servePrivateR2Media(req, url, env) {
+async function servePrivateR2Media(req, url, env, ctx) {
   const session = await authRequest(req, env);
   let allowed = !!session;
   if (!allowed && env.KV) {
@@ -1791,7 +2069,17 @@ async function servePrivateR2Media(req, url, env) {
     }
   }
   const denyHdrs = { 'Cache-Control': 'private, no-store, max-age=0', 'CDN-Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' };
-  if (!allowed) return new Response('Forbidden — Private Draft Media', { status: 403, headers: denyHdrs });
+  if (!allowed) {
+    const alertJob = recordIntrusionAlert(req, env, {
+      severity: 'critical',
+      event: 'PRIVATE_MEDIA_403',
+      title: 'Blocked Private Draft Media Access',
+      details: `Unauthorized request to ${url.pathname}`
+    });
+    if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(alertJob);
+    else await alertJob;
+    return new Response('Forbidden — Private Draft Media', { status: 403, headers: denyHdrs });
+  }
   const key = url.pathname.replace(/^\/(?:api\/)?/, '');
   const obj = await env.CDN_BUCKET.get(key, { range: req.headers, onlyIf: req.headers });
   if (!obj) return new Response('Private media not found', { status: 404, headers: denyHdrs });
