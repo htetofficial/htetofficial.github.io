@@ -153,8 +153,8 @@
     async function fetchLocalBridge(path, opts = {}) {
       const url = `${getBridgeBase()}${path}`;
       const ctrl = new AbortController();
-      const timeoutMs = opts.timeoutMs || 6000;
-      const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+      const timeoutMs = opts.timeoutMs || 8000;
+      const timer = setTimeout(() => ctrl.abort(new Error(`Local Bridge request timed out after ${Math.round(timeoutMs / 1000)}s`)), timeoutMs);
       try {
         const res = await fetch(url, {
           ...opts,
@@ -168,6 +168,13 @@
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error || `Bridge HTTP ${res.status}`);
         return data;
+      } catch (err) {
+        if (err?.name === 'AbortError' || /abort/i.test(String(err))) {
+          throw new Error(typeof ctrl.signal.reason === 'string'
+            ? ctrl.signal.reason
+            : (ctrl.signal.reason?.message || 'MacBook AI request timed out — try again or use a faster model.'));
+        }
+        throw err;
       } finally {
         clearTimeout(timer);
       }
@@ -397,19 +404,41 @@
       }).join('');
     }
 
-    async function callAiChat(messages, modelOverride = '') {
+    async function callAiChat(messages, modelOverride = '', chatOpts = {}) {
       const model = modelOverride || getModelName();
+      const onToken = typeof chatOpts.onToken === 'function' ? chatOpts.onToken : null;
+      const t0 = Date.now();
+
       if (lastStatus?.direct?.ok && !lastStatus?.bridgeVersion) {
         const d = lastStatus.direct;
-        const t0 = Date.now();
         if (d.provider === 'ollama-direct') {
-          const r = await fetch(`${d.base}/api/chat`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ model, messages, stream: false })
-          });
+          const payload = {
+            model,
+            messages,
+            stream: Boolean(onToken),
+            keep_alive: '15m',
+            options: { temperature: 0.4, num_ctx: chatOpts.numCtx || 4096, ...(chatOpts.numPredict ? { num_predict: chatOpts.numPredict } : {}) }
+          };
+          if (typeof chatOpts.think === 'boolean') payload.think = chatOpts.think;
+          if (chatOpts.format === 'json') payload.format = 'json';
+          const r = await fetch(`${d.base}/api/chat`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+          if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error || 'Direct Ollama error'); }
+          if (onToken && r.body) {
+            const reader = r.body.getReader(), dec = new TextDecoder();
+            let buf = '', acc = '';
+            while (true) {
+              const { value, done } = await reader.read();
+              if (done) break;
+              buf += dec.decode(value, { stream: true });
+              const lines = buf.split('\n'); buf = lines.pop() || '';
+              for (const ln of lines) {
+                if (!ln.trim()) continue;
+                try { const j = JSON.parse(ln); if (j.message?.content) { acc += j.message.content; onToken(stripThinkingBlocks(acc)); } } catch {}
+              }
+            }
+            return { reply: stripThinkingBlocks(acc), model, durationMs: Date.now() - t0 };
+          }
           const j = await r.json();
-          if (!r.ok) throw new Error(j.error || 'Direct Ollama error');
           return { reply: stripThinkingBlocks(j.message?.content || ''), model: j.model || model, durationMs: Date.now() - t0 };
         }
         const r = await fetch(`${d.base}/v1/chat/completions`, {
@@ -422,12 +451,69 @@
         return { reply: stripThinkingBlocks(j.choices?.[0]?.message?.content || ''), model: j.model || model, durationMs: Date.now() - t0 };
       }
 
-      const data = await fetchLocalBridge('/api/local/ai/chat', {
-        method: 'POST',
-        timeoutMs: 120000,
-        body: JSON.stringify({ model, messages })
-      });
-      return { ...data, reply: stripThinkingBlocks(data.reply || '') };
+      // Via Mac Bridge with streaming support + 10-minute generous ceiling so M2 never aborts mid-generation
+      const ctrl = new AbortController();
+      const timeoutMs = chatOpts.timeoutMs || 600000;
+      const timer = setTimeout(() => ctrl.abort(new Error('MacBook AI timed out after 10 minutes.')), timeoutMs);
+      try {
+        const useStream = Boolean(onToken);
+        const res = await fetch(`${getBridgeBase()}/api/local/ai/chat`, {
+          method: 'POST',
+          signal: ctrl.signal,
+          headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'HtetStudio' },
+          body: JSON.stringify({
+            model,
+            messages,
+            stream: useStream,
+            think: chatOpts.think,
+            format: chatOpts.format,
+            numCtx: chatOpts.numCtx || 4096,
+            numPredict: chatOpts.numPredict
+          })
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.error || `AI Bridge HTTP ${res.status}`);
+        }
+        if (useStream && res.body && (res.headers.get('content-type') || '').includes('ndjson')) {
+          const reader = res.body.getReader();
+          const dec = new TextDecoder();
+          let tail = '', acc = '', thinkingAcc = '';
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            tail += dec.decode(value, { stream: true });
+            const lines = tail.split('\n');
+            tail = lines.pop() || '';
+            for (const line of lines) {
+              if (!line.trim()) continue;
+              try {
+                const j = JSON.parse(line);
+                if (j.error) throw new Error(j.error);
+                if (j.message?.thinking) thinkingAcc += j.message.thinking;
+                if (j.message?.content) acc += j.message.content;
+                const clean = stripThinkingBlocks(acc);
+                if (clean) onToken(clean);
+                else if (thinkingAcc) onToken(`💭 Thinking (${thinkingAcc.length} chars)...`);
+              } catch (e) {
+                if (e.message && !e.message.includes('JSON')) throw e;
+              }
+            }
+          }
+          return { reply: stripThinkingBlocks(acc), model, durationMs: Date.now() - t0 };
+        }
+        const data = await res.json();
+        return { ...data, reply: stripThinkingBlocks(data.reply || '') };
+      } catch (err) {
+        if (err?.name === 'AbortError' || /abort/i.test(String(err))) {
+          throw new Error(typeof ctrl.signal.reason === 'string'
+            ? ctrl.signal.reason
+            : (ctrl.signal.reason?.message || 'MacBook AI generation took too long — try Qwen 3.5 0.8B/2B/4B or shorter excerpt.'));
+        }
+        throw err;
+      } finally {
+        clearTimeout(timer);
+      }
     }
 
     async function pullOllamaModel(modelRef, route = '/api/local/ai/pull') {
@@ -535,14 +621,14 @@
       const payload = bridge.collectPayload?.() || {};
       const bodyMm = ($('#editor-mm')?.innerText || '').trim();
       const bodyEn = ($('#editor-en')?.innerText || '').trim();
-      const sample = (bodyMm || bodyEn).slice(0, 6000);
+      const sample = (bodyMm || bodyEn).slice(0, 2800);
       if (!sample) return bridge.toast?.('စာမူထဲတွင် စာသားအနည်းငယ် ထည့်သွင်းပြီးမှ AI Auto-Complete ကို နှိပ်ပါ', 'info');
 
       const outBox = $('#copilot-output');
       const actBox = $('#copilot-output-actions');
       if (outBox) {
         outBox.classList.remove('hidden');
-        outBox.textContent = `🤖 AI Supervisor analyzing missing fields (${audit?.missingFields?.join(', ') || 'SEO & Polish'})...`;
+        outBox.textContent = `🤖 AI Supervisor analyzing missing fields (${audit?.missingFields?.join(', ') || 'SEO & Polish'})... (Fast JSON Mode)`;
       }
 
       const system = 'You are Htet Studio Metadata, SEO & Research Supervisor AI. Reply ONLY with a valid raw JSON object (no markdown fences) containing the requested fields.';
@@ -574,7 +660,19 @@ Manuscript excerpt:
 ${sample}`;
 
       try {
-        const res = await callAiChat([{ role: 'system', content: system }, { role: 'user', content: prompt }]);
+        const res = await callAiChat(
+          [{ role: 'system', content: system }, { role: 'user', content: prompt }],
+          '',
+          {
+            think: false,
+            format: 'json',
+            numCtx: 4096,
+            numPredict: 750,
+            onToken: (partial) => {
+              if (outBox) outBox.textContent = `🤖 Generating Metadata JSON...\n${partial}`;
+            }
+          }
+        );
         const json = extractJsonBlock(res.reply);
         const applied = [];
         const fillEmpty = (sel, val, label) => {
@@ -689,10 +787,24 @@ ${sample}`;
         return;
       }
       try {
-        const res = await callAiChat([
-          { role: 'system', content: spec.system },
-          { role: 'user', content: spec.buildPrompt(activeTxt.slice(0, 6500), payload, mmFull, enFull) }
-        ]);
+        const res = await callAiChat(
+          [
+            { role: 'system', content: spec.system },
+            { role: 'user', content: spec.buildPrompt(activeTxt.slice(0, 4200), payload, mmFull, enFull) }
+          ],
+          '',
+          {
+            think: taskKey === 'argument_logic',
+            numCtx: 4096,
+            onToken: (partial) => {
+              if (outBox) {
+                outBox.textContent = taskKey === 'english_refine'
+                  ? partial
+                  : `${lines.join('\n')}\n\n=== Streaming Local AI... ===\n${partial}`;
+              }
+            }
+          }
+        );
         lastCopilotReply = res.reply || '';
         const finalOut = taskKey === 'english_refine'
           ? lastCopilotReply
@@ -886,10 +998,18 @@ ${sample}`;
       if (metaBox) metaBox.textContent = '';
 
       try {
-        const data = await callAiChat([
-          { role: 'system', content: systemOverride || 'You are Htet Studio Local AI running privately on the author’s MacBook. Support formal Myanmar Unicode and English research writing accurately.' },
-          { role: 'user', content: userText }
-        ], model);
+        const data = await callAiChat(
+          [
+            { role: 'system', content: systemOverride || 'You are Htet Studio Local AI running privately on the author’s MacBook. Support formal Myanmar Unicode and English research writing accurately.' },
+            { role: 'user', content: userText }
+          ],
+          model,
+          {
+            think: false,
+            numCtx: 4096,
+            onToken: (partial) => { if (outBox) outBox.textContent = partial; }
+          }
+        );
         lastAiReply = data.reply || '(Empty response)';
         if (outBox) outBox.textContent = lastAiReply;
         if (metaBox) metaBox.textContent = `Model: ${data.model || model} · ${((data.durationMs || 0) / 1000).toFixed(1)}s · 100% Local Private`;
@@ -1061,10 +1181,18 @@ ${sample}`;
         const { text: docText } = getSelectedOrArticleText();
         const userMsg = docText ? `${q}\n\n[Article Context]\n${docText.slice(0, 5500)}` : q;
         try {
-          const res = await callAiChat([
-            { role: 'system', content: 'You are Htet Studio integrated Compose Copilot. Give clear, concise academic & editorial help.' },
-            { role: 'user', content: userMsg }
-          ]);
+          const res = await callAiChat(
+            [
+              { role: 'system', content: 'You are Htet Studio integrated Compose Copilot. Give clear, concise academic & editorial help.' },
+              { role: 'user', content: userMsg }
+            ],
+            '',
+            {
+              think: false,
+              numCtx: 4096,
+              onToken: (partial) => { if (outBox) outBox.textContent = partial; }
+            }
+          );
           lastCopilotReply = res.reply || '';
           if (outBox) outBox.textContent = lastCopilotReply;
           actBox?.classList.remove('hidden');

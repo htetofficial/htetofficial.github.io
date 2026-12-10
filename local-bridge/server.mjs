@@ -760,6 +760,8 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === 'POST' && route === '/api/local/ai/chat') {
+      req.setTimeout(0);
+      res.setTimeout(0);
       const body = await readJsonBody(req);
       const messages = Array.isArray(body.messages) ? body.messages : [];
       if (!messages.length) return sendJson(res, req, 400, { error: 'messages array required' });
@@ -776,6 +778,7 @@ const server = http.createServer(async (req, res) => {
 
       const model = String(body.model || REQUIRED_MODEL_DEFAULT).trim();
       const t0 = Date.now();
+      const wantStream = body.stream === true;
 
       if (useOpenAi && runtimes.openaiLocal.running) {
         const aiRes = await fetch(`${runtimes.openaiLocal.url}/v1/chat/completions`, {
@@ -800,25 +803,43 @@ const server = http.createServer(async (req, res) => {
         });
       }
 
+      const ollamaPayload = {
+        model,
+        messages,
+        stream: wantStream,
+        keep_alive: '15m',
+        options: {
+          temperature: typeof body.temperature === 'number' ? body.temperature : 0.4,
+          num_ctx: typeof body.numCtx === 'number' ? body.numCtx : 4096,
+          ...(typeof body.numPredict === 'number' ? { num_predict: body.numPredict } : {})
+        }
+      };
+      if (typeof body.think === 'boolean') ollamaPayload.think = body.think;
+      if (body.format === 'json') ollamaPayload.format = 'json';
+
       const ollamaRes = await fetch(`${OLLAMA_URL}/api/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          model,
-          messages,
-          stream: false,
-          options: {
-            temperature: typeof body.temperature === 'number' ? body.temperature : 0.45,
-            num_ctx: typeof body.numCtx === 'number' ? body.numCtx : 8192
-          }
-        })
+        body: JSON.stringify(ollamaPayload)
       });
-      const oData = await ollamaRes.json();
+
       if (!ollamaRes.ok) {
+        const oErr = await ollamaRes.json().catch(() => ({}));
         return sendJson(res, req, ollamaRes.status, {
-          error: oData?.error || 'Ollama failed. Make sure SEA-LION v5 Nemotron 4B is pulled in Htet Studio.'
+          error: oErr?.error || `Ollama HTTP ${ollamaRes.status}. Verify model "${model}" is installed or switch to a lighter model.`
         });
       }
+
+      if (wantStream && ollamaRes.body) {
+        res.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8', ...corsHeaders(req) });
+        for await (const chunk of ollamaRes.body) {
+          res.write(chunk);
+        }
+        res.end();
+        return;
+      }
+
+      const oData = await ollamaRes.json();
       return sendJson(res, req, 200, {
         ok: true,
         provider: 'ollama',
@@ -835,6 +856,8 @@ const server = http.createServer(async (req, res) => {
 });
 
 ensureWorkspaceDirs().then(() => {
+  server.requestTimeout = 0;
+  server.headersTimeout = 0;
   server.listen(PORT, HOST, () => {
     console.log(`\n  Htet Studio Local + Cloud + Web Bridge active:`);
     console.log(`  • Endpoint : http://${HOST}:${PORT}`);
