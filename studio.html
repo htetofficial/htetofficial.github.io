@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="css/remixicon.css">
   <script src="js/tailwind.min.js"></script>
   <script src="js/tailwind-config.js?v=4.2"></script>
-  <link rel="stylesheet" href="css/custom.css?v=5.0">
+  <link rel="stylesheet" href="css/custom.css?v=9.0">
 
   <style>
     .studio-editor-surface {
@@ -167,30 +167,40 @@
     }
   </style>
 </head>
-<body class="bg-ivory text-charcoal min-h-screen font-sans-ui antialiased selection:bg-vermilion/20">
+<body class="studio-shell studio-christmas bg-ivory text-charcoal min-h-screen font-sans-ui antialiased selection:bg-rose-400/25">
   <a href="#main-content" class="skip-link">Skip to main content</a>
 
-  <!-- Top Utility & Sticky Scroll Workspace Header -->
-  <header id="studio-site-header" class="sticky top-0 z-[100] border-b border-hairline bg-card/95 backdrop-blur-md">
-    <div class="max-w-7xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-3">
-      <div class="flex items-center gap-2 sm:gap-2.5 min-w-0 shrink-0">
+  <!-- Delicate Winter / Christmas Snowfall Layer (Pure CSS, auto-disabled on reduced motion) -->
+  <div id="studio-snow-layer" aria-hidden="true">
+    <span class="studio-snowflake">❄</span>
+    <span class="studio-snowflake">✦</span>
+    <span class="studio-snowflake">❅</span>
+    <span class="studio-snowflake">✿</span>
+    <span class="studio-snowflake">❆</span>
+    <span class="studio-snowflake">✦</span>
+    <span class="studio-snowflake">❄</span>
+  </div>
+
+  <!-- Top Utility & Liquid Glass Sticky Header -->
+  <header id="studio-site-header" class="studio-glass-header sticky top-0 z-[100] transition-transform duration-200">
+    <div id="studio-christmas-garland" aria-hidden="true"></div>
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 h-14 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2 min-w-0 shrink-0">
         <a href="index.html" class="studio-focusable flex items-center gap-2 group shrink-0" title="Back to Public Site">
-          <img src="assets/seal-stamp.svg" alt="Htet Seal" class="w-8 h-8 rounded-lg shadow-2xs group-hover:scale-105 transition-transform">
+          <img src="assets/seal-stamp.svg" alt="Htet Seal" class="w-7 h-7 rounded-xl shadow-2xs group-hover:scale-105 transition-transform">
           <div class="leading-tight hidden sm:block">
-            <span class="font-serif-editorial font-bold text-sm sm:text-base tracking-tight block">Htet Studio</span>
-            <span class="text-[9px] uppercase tracking-widest text-muted block">Editorial &amp; Research CMS</span>
+            <span class="font-serif-editorial font-bold text-sm tracking-tight flex items-center gap-1.5">
+              <span>Htet Studio</span>
+              <span id="studio-holiday-pill" class="px-1.5 py-0.5 rounded-full text-[9px] font-sans-ui font-bold bg-rose-500/15 text-rose-700 dark:text-rose-200 border border-rose-400/30">❄️ Rose Edition</span>
+            </span>
+            <span class="text-[9px] uppercase tracking-widest text-muted block">Editorial &amp; Research Desk</span>
           </div>
         </a>
 
-        <span id="studio-env-badge" class="hidden xl:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
-          <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-          <span>htet.uk · D1 + R2</span>
-        </span>
-
-        <!-- Always-Accessible Tab Menu Button (Works seamlessly while scrolling!) -->
+        <!-- Always-Accessible Tab Menu Button (Works cleanly while scrolling!) -->
         <div id="studio-header-menu-wrap" class="hidden relative">
-          <button id="studio-nav-menu-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Studio Menu" class="studio-focusable px-2.5 py-1.5 rounded-xl bg-cream border border-hairline hover:border-vermilion/50 text-xs font-bold text-charcoal inline-flex items-center gap-1.5 cursor-pointer shadow-2xs">
-            <i class="ri-menu-line text-vermilion text-sm" aria-hidden="true"></i>
+          <button id="studio-nav-menu-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Studio Menu" class="studio-focusable studio-glass-pill px-2.5 py-1.5 rounded-full text-xs font-bold text-charcoal inline-flex items-center gap-1.5 cursor-pointer">
+            <i class="ri-menu-line text-rose-600 text-sm" aria-hidden="true"></i>
             <span id="studio-nav-menu-label" class="hidden md:inline">Compose</span>
             <i class="ri-arrow-down-s-line text-xs opacity-70" aria-hidden="true"></i>
           </button>
@@ -199,49 +209,51 @@
 
       <!-- Sticky Live Article Title (Always visible at top even while scrolling!) -->
       <div id="studio-sticky-center" class="hidden flex-1 min-w-0 justify-center px-1 sm:px-2">
-        <button id="studio-sticky-title-btn" type="button" title="Scroll to Article Title" class="studio-focusable max-w-full inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-cream/90 border border-hairline hover:border-vermilion/45 text-xs font-serif-editorial font-bold text-charcoal cursor-pointer transition-colors">
-          <i class="ri-article-line text-vermilion shrink-0" aria-hidden="true"></i>
+        <button id="studio-sticky-title-btn" type="button" title="Scroll to Article Title" class="studio-focusable studio-glass-pill max-w-full inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-serif-editorial font-bold text-charcoal cursor-pointer transition-colors">
+          <i class="ri-quill-pen-line text-rose-600 shrink-0" aria-hidden="true"></i>
           <span id="sticky-article-title-text" class="truncate max-w-[110px] sm:max-w-[190px] lg:max-w-[260px]">စာမူအသစ် (Untitled Draft)</span>
         </button>
       </div>
 
       <div class="flex items-center gap-1.5 shrink-0">
-        <!-- Sticky MM / EN / Split Language Switcher (Always reachable while scrolling!) -->
-        <div id="sticky-lang-group" class="hidden items-center bg-cream p-0.5 rounded-xl border border-hairline shrink-0" role="group" aria-label="Sticky Editor Language View">
-          <button type="button" data-editor-lang="mm" class="editor-lang-btn px-2 py-1 rounded-lg text-[11px] font-bold bg-vermilion text-white cursor-pointer" title="Burmese Editor">🇲🇲<span class="hidden sm:inline"> MM</span></button>
-          <button type="button" data-editor-lang="en" class="editor-lang-btn px-2 py-1 rounded-lg text-[11px] font-bold text-muted hover:text-charcoal cursor-pointer" title="English Editor">🇬🇧<span class="hidden sm:inline"> EN</span></button>
-          <button type="button" data-editor-lang="split" class="editor-lang-btn px-2 py-1 rounded-lg text-[11px] font-bold text-muted hover:text-charcoal cursor-pointer" title="Side-by-side Bilingual Editor">⇄<span class="hidden md:inline"> Split</span></button>
+        <!-- Single Unified MM / EN / Split Language Switcher -->
+        <div id="sticky-lang-group" class="hidden studio-glass-pill items-center p-0.5 rounded-full shrink-0" role="group" aria-label="Editor Language View">
+          <button type="button" data-editor-lang="mm" class="editor-lang-btn px-2.5 py-1 rounded-full text-[11px] font-bold bg-vermilion text-white cursor-pointer" title="Burmese Editor">🇲🇲<span class="hidden sm:inline"> MM</span></button>
+          <button type="button" data-editor-lang="en" class="editor-lang-btn px-2.5 py-1 rounded-full text-[11px] font-bold text-muted hover:text-charcoal cursor-pointer" title="English Editor">🇬🇧<span class="hidden sm:inline"> EN</span></button>
+          <button type="button" data-editor-lang="split" class="editor-lang-btn px-2.5 py-1 rounded-full text-[11px] font-bold text-muted hover:text-charcoal cursor-pointer" title="Side-by-side Bilingual Editor">⇄<span class="hidden md:inline"> Split</span></button>
         </div>
 
-        <button id="studio-intrusion-pill" type="button" class="studio-focusable hidden items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-700 dark:text-rose-300 border border-rose-500/35 text-[11px] font-bold animate-pulse cursor-pointer" title="View Unauthorized /studio Access Alerts">
+        <button id="studio-intrusion-pill" type="button" class="studio-focusable hidden items-center gap-1 px-2.5 py-1 rounded-full bg-rose-500/15 hover:bg-rose-500/25 text-rose-700 dark:text-rose-300 border border-rose-500/35 text-[11px] font-bold animate-pulse cursor-pointer" title="View Unauthorized /studio Access Alerts">
           <i class="ri-alarm-warning-fill text-rose-600" aria-hidden="true"></i>
-          <span id="studio-intrusion-pill-label">0 Alerts</span>
+          <span id="studio-intrusion-pill-label">0</span>
         </button>
 
-        <div id="studio-session-pill" class="hidden xl:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-cream border border-hairline text-[11px]">
+        <div id="studio-session-pill" class="hidden xl:flex studio-glass-pill items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px]">
           <i class="ri-shield-check-fill text-emerald-600" aria-hidden="true"></i>
-          <span id="studio-auth-method-label" class="font-medium truncate max-w-[140px]">Owner Active</span>
+          <span id="studio-auth-method-label" class="font-medium truncate max-w-[125px]">Owner Active</span>
         </div>
 
-        <button id="studio-theme-cycle-btn" type="button" aria-label="Switch Theme" class="studio-focusable p-2 rounded-xl border border-hairline bg-cream hover:bg-taupe-light/40 text-charcoal transition-colors cursor-pointer" title="Switch Theme">
-          <i class="ri-contrast-2-line text-base" aria-hidden="true"></i>
+        <button id="studio-christmas-toggle" type="button" aria-pressed="true" aria-label="Toggle Christmas UI" class="studio-focusable studio-glass-pill px-2 py-1.5 rounded-full text-xs font-bold cursor-pointer" title="Toggle Christmas &amp; Snow UI">🎄</button>
+
+        <button id="studio-theme-cycle-btn" type="button" aria-label="Switch Theme" class="studio-focusable studio-glass-pill p-1.5 rounded-full text-charcoal transition-colors cursor-pointer" title="Switch Light / Dark Theme">
+          <i class="ri-contrast-2-line text-sm" aria-hidden="true"></i>
         </button>
 
-        <a href="index.html" class="studio-focusable px-2.5 py-1.5 rounded-xl border border-hairline bg-cream hover:bg-taupe-light/40 text-xs font-medium hidden sm:flex items-center gap-1 transition-colors" title="View Public Site">
+        <a href="index.html" class="studio-focusable studio-glass-pill px-2.5 py-1 rounded-full text-xs font-medium hidden sm:flex items-center gap-1 transition-colors" title="View Public Site">
           <i class="ri-external-link-line" aria-hidden="true"></i>
-          <span class="hidden xl:inline">View Site</span>
+          <span class="hidden xl:inline">Site</span>
         </a>
 
-        <button id="studio-logout-btn" type="button" class="studio-focusable hidden px-2.5 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-500/25 text-xs font-semibold items-center gap-1 transition-colors cursor-pointer" title="Sign Out">
+        <button id="studio-logout-btn" type="button" class="studio-focusable hidden px-2.5 py-1 rounded-full bg-rose-500/15 hover:bg-rose-500/25 text-rose-700 dark:text-rose-300 border border-rose-400/35 text-xs font-semibold items-center gap-1 transition-colors cursor-pointer" title="Sign Out">
           <i class="ri-logout-box-r-line" aria-hidden="true"></i>
-          <span class="hidden md:inline">Sign Out</span>
+          <span class="hidden md:inline">Exit</span>
         </button>
       </div>
     </div>
   </header>
 
   <!-- Toast Status Notification -->
-  <div id="studio-toast-container" aria-live="polite" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+  <div id="studio-toast-container" aria-live="polite" class="fixed top-16 right-4 z-[115] flex flex-col gap-2 max-w-sm pointer-events-none"></div>
 
   <main id="main-content" tabindex="-1">
   <!-- ========================================================================
@@ -344,137 +356,138 @@
        ====================================================================== -->
   <section id="studio-workspace" aria-label="Studio Workspace" class="hidden max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-5 space-y-4">
 
-    <!-- Compact Mode Navigation -->
-    <div id="studio-mode-nav" class="flex flex-wrap items-center justify-between gap-2 bg-card border border-hairline rounded-2xl p-1.5 shadow-2xs">
-      <nav aria-label="Studio Sections" class="flex flex-wrap items-center gap-1">
-        <button type="button" data-studio-tab="compose" class="studio-tab-btn px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 bg-vermilion text-white cursor-pointer">
+    <!-- Compact Liquid-Glass Mode Navigation -->
+    <div id="studio-mode-nav" class="studio-glass-card flex flex-wrap items-center justify-between gap-1.5 rounded-2xl p-1">
+      <nav aria-label="Studio Sections" class="flex flex-wrap items-center gap-0.5">
+        <button type="button" data-studio-tab="compose" class="studio-tab-btn px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 bg-vermilion text-white cursor-pointer">
           <i class="ri-quill-pen-fill" aria-hidden="true"></i>
-          <span>ရေးသားရန် (Compose)</span>
+          <span>Compose</span>
         </button>
-        <button type="button" data-studio-tab="manage" class="studio-tab-btn px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 text-muted hover:text-charcoal hover:bg-cream cursor-pointer">
+        <button type="button" data-studio-tab="manage" class="studio-tab-btn px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 text-muted hover:text-charcoal hover:bg-cream cursor-pointer">
           <i class="ri-folder-open-line" aria-hidden="true"></i>
-          <span>စာမူစာရင်း (Library)</span>
+          <span>Library</span>
           <span id="tab-lib-count-badge" class="px-1.5 py-0.5 rounded-full bg-cream border border-hairline text-[10px] font-mono font-bold text-charcoal">0</span>
         </button>
-        <button type="button" data-studio-tab="media" class="studio-tab-btn px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 text-muted hover:text-charcoal hover:bg-cream cursor-pointer">
+        <button type="button" data-studio-tab="media" class="studio-tab-btn px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 text-muted hover:text-charcoal hover:bg-cream cursor-pointer">
           <i class="ri-gallery-line" aria-hidden="true"></i>
-          <span>Media Library</span>
+          <span>Media</span>
         </button>
-        <button type="button" data-studio-tab="calendar" class="studio-tab-btn px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 text-muted hover:text-charcoal hover:bg-cream cursor-pointer">
+        <button type="button" data-studio-tab="calendar" class="studio-tab-btn px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 text-muted hover:text-charcoal hover:bg-cream cursor-pointer">
           <i class="ri-calendar-event-line" aria-hidden="true"></i>
           <span>Calendar</span>
         </button>
-        <button type="button" data-studio-tab="analytics" class="studio-tab-btn px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 text-muted hover:text-charcoal hover:bg-cream cursor-pointer">
+        <button type="button" data-studio-tab="analytics" class="studio-tab-btn px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 text-muted hover:text-charcoal hover:bg-cream cursor-pointer">
           <i class="ri-bar-chart-grouped-line" aria-hidden="true"></i>
           <span>Analytics</span>
         </button>
-        <button type="button" data-studio-tab="vault" class="studio-tab-btn px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 text-muted hover:text-charcoal hover:bg-cream cursor-pointer">
+        <button type="button" data-studio-tab="vault" class="studio-tab-btn px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 text-muted hover:text-charcoal hover:bg-cream cursor-pointer">
           <i class="ri-safe-2-line" aria-hidden="true"></i>
-          <span>Private Vault</span>
+          <span>Vault</span>
         </button>
-        <button type="button" data-studio-tab="local" class="studio-tab-btn px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 text-muted hover:text-charcoal hover:bg-cream cursor-pointer">
+        <button type="button" data-studio-tab="local" class="studio-tab-btn px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 text-muted hover:text-charcoal hover:bg-cream cursor-pointer">
           <i class="ri-macbook-line" aria-hidden="true"></i>
           <span>Local + AI</span>
           <span id="local-tab-status-dot" class="w-2 h-2 rounded-full bg-amber-500" title="MacBook Local Bridge Status"></span>
         </button>
-        <button type="button" data-studio-tab="voice" class="studio-tab-btn px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 text-muted hover:text-charcoal hover:bg-cream cursor-pointer">
+        <button type="button" data-studio-tab="voice" class="studio-tab-btn px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 text-muted hover:text-charcoal hover:bg-cream cursor-pointer">
           <i class="ri-voiceprint-line" aria-hidden="true"></i>
           <span>Voice &amp; Models</span>
         </button>
-        <button type="button" data-studio-tab="security" class="studio-tab-btn px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 text-muted hover:text-charcoal hover:bg-cream cursor-pointer">
+        <button type="button" data-studio-tab="security" class="studio-tab-btn px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 text-muted hover:text-charcoal hover:bg-cream cursor-pointer">
           <i class="ri-shield-user-line" aria-hidden="true"></i>
-          <span>Security Centre</span>
+          <span>Security</span>
         </button>
       </nav>
 
       <div class="flex items-center gap-2 px-2 text-[11px] text-muted">
-        <span id="draft-autosave-status" class="font-medium">Draft Ready (Local + Cloud Sync)</span>
+        <span id="draft-autosave-status" class="font-medium">Ready (Local + Cloud)</span>
       </div>
     </div>
 
     <!-- ======================================================================
          TAB 1: WRITING-FIRST COMPOSE WORKSPACE
          ==================================================================== -->
-    <section id="tab-compose" class="studio-tab-panel space-y-3">
+    <section id="tab-compose" class="studio-tab-panel space-y-2.5">
 
-      <!-- Compact Single-Row Writing Controls & Editorial Workflow Bar -->
-      <div class="bg-card border border-hairline rounded-2xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 shadow-2xs">
+      <!-- Streamlined Single-Strip Writing Controls (No duplicate language switchers!) -->
+      <div id="compose-top-bar" class="studio-glass-card rounded-2xl px-3 py-2 flex flex-wrap items-center justify-between gap-2">
         <div id="studio-secondary-row" class="flex flex-wrap items-center gap-1.5">
           <!-- Kind / Writing Mode Switch -->
-          <select id="compose-writing-mode" aria-label="Writing Mode" class="studio-focusable px-2.5 py-1.5 rounded-xl bg-cream border border-hairline text-xs font-semibold text-charcoal cursor-pointer">
-            <option value="essay">✍️ Essay Mode (Articles)</option>
-            <option value="research">🔬 Research Mode (Paper &amp; Citations)</option>
-            <option value="manuscript">📖 Manuscript Mode (Books &amp; Chapters)</option>
-            <option value="journal">💭 Journal Mode (Posts &amp; Notes)</option>
+          <select id="compose-writing-mode" aria-label="Writing Mode" class="studio-focusable px-2.5 py-1 rounded-full bg-cream/90 border border-hairline text-xs font-semibold text-charcoal cursor-pointer">
+            <option value="essay">✍️ Essay Mode</option>
+            <option value="research">🔬 Research Mode</option>
+            <option value="manuscript">📖 Manuscript Mode</option>
+            <option value="journal">💭 Journal Mode</option>
           </select>
 
-          <!-- Language / Split View -->
-          <div class="inline-flex items-center bg-cream p-0.5 rounded-xl border border-hairline" role="group" aria-label="Editor Language View">
-            <button type="button" data-editor-lang="mm" class="editor-lang-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-vermilion text-white cursor-pointer">🇲🇲 MM</button>
-            <button type="button" data-editor-lang="en" class="editor-lang-btn px-2.5 py-1 rounded-lg text-xs font-bold text-muted hover:text-charcoal cursor-pointer">🇬🇧 EN</button>
-            <button type="button" data-editor-lang="split" class="editor-lang-btn px-2.5 py-1 rounded-lg text-xs font-bold text-muted hover:text-charcoal cursor-pointer" title="Side-by-side Bilingual Editor">⇄ Split</button>
-          </div>
-
-          <button id="btn-reset-composer" type="button" class="studio-focusable px-2.5 py-1.5 rounded-xl bg-cream border border-hairline hover:bg-taupe-light/40 text-xs font-medium flex items-center gap-1 cursor-pointer" title="Start a new blank draft">
-            <i class="ri-add-circle-line" aria-hidden="true"></i>
+          <button id="btn-reset-composer" type="button" class="studio-focusable px-2.5 py-1 rounded-full bg-cream/90 border border-hairline hover:border-vermilion/40 text-xs font-medium flex items-center gap-1 cursor-pointer" title="Start a new blank draft">
+            <i class="ri-add-circle-line text-rose-600" aria-hidden="true"></i>
             <span>New</span>
           </button>
 
-          <label class="studio-focusable px-2.5 py-1.5 rounded-xl bg-cream border border-hairline hover:border-vermilion/40 text-xs font-medium flex items-center gap-1 cursor-pointer" title="Import .md, .html, or .docx file">
+          <label class="studio-focusable px-2.5 py-1 rounded-full bg-cream/90 border border-hairline hover:border-vermilion/40 text-xs font-medium flex items-center gap-1 cursor-pointer" title="Import .md, .html, or .docx file">
             <i class="ri-file-upload-line text-vermilion" aria-hidden="true"></i>
-            <span class="hidden sm:inline">Import .md/.docx</span>
+            <span class="hidden sm:inline">Import</span>
             <input id="import-md-input" type="file" accept=".docx,.doc,.md,.txt,.html" class="hidden">
           </label>
 
-          <button id="btn-extract-manuscript-meta" type="button" class="studio-focusable px-2.5 py-1.5 rounded-xl bg-amber-500/10 text-amber-800 dark:text-amber-300 border border-amber-500/30 hover:bg-amber-500/20 text-xs font-bold flex items-center gap-1 cursor-pointer" title="စာမူထဲမှ Title, Methodology, Publication Info, Category, Tags & References အားလုံးကို အလိုအလျောက် Box ထဲဆွဲထည့်မည်">
-            <span>🪄 Extract Metadata</span>
+          <button id="btn-extract-manuscript-meta" type="button" class="studio-focusable px-2.5 py-1 rounded-full bg-amber-500/10 text-amber-800 dark:text-amber-300 border border-amber-500/30 hover:bg-amber-500/20 text-xs font-bold flex items-center gap-1 cursor-pointer" title="Extract Title, Methodology, Publication Info, Category, Tags &amp; References">
+            <span>🪄 Extract</span>
           </button>
 
-          <button id="btn-auto-link-citations" type="button" class="studio-focusable px-2.5 py-1.5 rounded-xl bg-vermilion/10 text-vermilion border border-vermilion/30 hover:bg-vermilion/20 text-xs font-bold flex items-center gap-1 cursor-pointer" title="စာသားထဲရှိ [1], [14], (Author, Year) များကို References နှင့် ချိတ်ဆက်ပြသပေးမည်">
-            <span>✨ Auto-Cite [N]</span>
+          <button id="btn-auto-link-citations" type="button" class="studio-focusable px-2.5 py-1 rounded-full bg-vermilion/10 text-vermilion border border-vermilion/30 hover:bg-vermilion/20 text-xs font-bold flex items-center gap-1 cursor-pointer" title="Link [N] &amp; (Author, Year) citations">
+            <span>✨ Cite [N]</span>
           </button>
 
-          <button id="tb-local-ai-btn" type="button" class="studio-focusable px-2.5 py-1.5 rounded-xl bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/20 text-xs font-bold flex items-center gap-1 cursor-pointer" title="Open Local Models, Mac Folder Sync &amp; Engines">
-            <span>🦁 Local AI</span>
+          <button id="btn-compose-ai-audit" type="button" class="studio-focusable px-2.5 py-1 rounded-full bg-pink-500/10 text-pink-800 dark:text-pink-300 border border-pink-400/30 hover:bg-pink-500/20 text-xs font-bold flex items-center gap-1 cursor-pointer" title="AI Supervisor Check &amp; Auto-Complete">
+            <span>🤖 AI Check</span>
           </button>
 
-          <button id="btn-compose-ai-audit" type="button" class="studio-focusable px-2.5 py-1.5 rounded-xl bg-indigo-500/10 text-indigo-800 dark:text-indigo-300 border border-indigo-500/30 hover:bg-indigo-500/20 text-xs font-bold flex items-center gap-1 cursor-pointer" title="AI Supervisor: စာသား၊ Meta, SEO, Research &amp; English စစ်ဆေး/ဖြည့်စွက်ရန်">
-            <span>🤖 AI Check &amp; Fix</span>
+          <button id="btn-compose-tts" type="button" class="studio-focusable px-2.5 py-1 rounded-full bg-rose-500/10 text-rose-800 dark:text-rose-300 border border-rose-400/30 hover:bg-rose-500/20 text-xs font-bold flex items-center gap-1 cursor-pointer" title="Female Voice Audio Generator">
+            <span>🎙️ Voice</span>
           </button>
 
-          <button id="btn-compose-tts" type="button" class="studio-focusable px-2.5 py-1.5 rounded-xl bg-rose-500/10 text-rose-800 dark:text-rose-300 border border-rose-500/30 hover:bg-rose-500/20 text-xs font-bold flex items-center gap-1 cursor-pointer" title="Female Voice Text-to-Speech ဖိုင်ထုတ်ပြီး ဤဆောင်းပါးတွင် ထည့်သွင်းရန်">
-            <span>🎙️ Voice Audio</span>
+          <button id="tb-local-ai-btn" type="button" class="hidden xl:inline-flex studio-focusable px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/20 text-xs font-bold items-center gap-1 cursor-pointer" title="Local Models &amp; Mac Folder">
+            <span>🦁 Local</span>
           </button>
         </div>
 
-        <!-- Focus Mode + Editorial Status Workflow (Draft Default!) + Preview + Save -->
-        <div class="flex flex-wrap items-center gap-2 ml-auto">
-          <button id="btn-focus-mode" type="button" aria-pressed="false" class="studio-focusable px-2.5 py-1.5 rounded-xl border border-hairline bg-cream hover:bg-taupe-light/40 text-xs font-semibold flex items-center gap-1 cursor-pointer" title="Toggle Distraction-Free Focus Mode (Ctrl+Shift+F)">
-            <i class="ri-fullscreen-line" aria-hidden="true"></i>
+        <!-- Sidebar Width Switcher + Focus Mode + Workflow Status + Save -->
+        <div class="flex flex-wrap items-center gap-1.5 ml-auto">
+          <!-- Sidebar Width Controller -->
+          <div class="hidden lg:inline-flex items-center bg-cream/90 p-0.5 rounded-full border border-hairline text-[10px]" role="group" aria-label="Sidebar width">
+            <button type="button" data-sidebar-size="25" class="sidebar-size-btn px-2 py-0.5 rounded-full text-muted hover:text-charcoal font-semibold cursor-pointer" title="Narrow Sidebar (25%)">25%</button>
+            <button type="button" data-sidebar-size="33" class="sidebar-size-btn px-2 py-0.5 rounded-full bg-vermilion text-white font-bold cursor-pointer" title="Balanced Sidebar (33%)">33%</button>
+            <button type="button" data-sidebar-size="42" class="sidebar-size-btn px-2 py-0.5 rounded-full text-muted hover:text-charcoal font-semibold cursor-pointer" title="Wide Research Sidebar (42%)">42%</button>
+            <button type="button" data-sidebar-size="0" class="sidebar-size-btn px-2 py-0.5 rounded-full text-muted hover:text-charcoal font-semibold cursor-pointer" title="Hide Sidebar (Full Editor)">Hide</button>
+          </div>
+
+          <button id="btn-focus-mode" type="button" aria-pressed="false" class="studio-focusable px-2.5 py-1 rounded-full border border-hairline bg-cream/90 hover:border-vermilion/40 text-xs font-semibold flex items-center gap-1 cursor-pointer" title="Distraction-Free Focus Mode (Ctrl+Shift+F)">
+            <i class="ri-fullscreen-line text-rose-600" aria-hidden="true"></i>
             <span class="hidden sm:inline">Focus</span>
           </button>
 
-          <select id="field-workflow-status" aria-label="Editorial Workflow Status" class="studio-focusable px-2.5 py-1.5 rounded-xl border border-hairline bg-cream text-xs font-semibold text-charcoal cursor-pointer">
-            <option value="draft" selected>🟡 Draft (မထုတ်ဝေသေး)</option>
-            <option value="in_review">🟣 In Review (စစ်ဆေးဆဲ)</option>
-            <option value="scheduled">🗓️ Scheduled (အချိန်သတ်မှတ်)</option>
-            <option value="published">🟢 Published (တိုက်ရိုက်)</option>
-            <option value="archived">📦 Archived (သိမ်းဆည်း)</option>
+          <select id="field-workflow-status" aria-label="Editorial Workflow Status" class="studio-focusable px-2.5 py-1 rounded-full border border-hairline bg-cream/90 text-xs font-semibold text-charcoal cursor-pointer">
+            <option value="draft" selected>🟡 Draft</option>
+            <option value="in_review">🟣 Review</option>
+            <option value="scheduled">🗓️ Schedule</option>
+            <option value="published">🟢 Publish</option>
+            <option value="archived">📦 Archive</option>
           </select>
 
-          <input id="field-scheduled-at" type="datetime-local" aria-label="Schedule Publish Date and Time" class="hidden studio-focusable px-2 py-1.5 rounded-xl border border-hairline bg-cream text-xs text-charcoal">
+          <input id="field-scheduled-at" type="datetime-local" aria-label="Schedule Publish Date and Time" class="hidden studio-focusable px-2 py-1 rounded-full border border-hairline bg-cream text-xs text-charcoal">
 
-          <button id="btn-preview-item" type="button" class="studio-focusable px-3 py-1.5 rounded-xl border border-hairline bg-cream hover:bg-taupe-light/50 text-xs font-semibold flex items-center gap-1 cursor-pointer">
+          <button id="btn-preview-item" type="button" class="studio-focusable px-2.5 py-1 rounded-full border border-hairline bg-cream/90 hover:bg-taupe-light/50 text-xs font-semibold flex items-center gap-1 cursor-pointer">
             <i class="ri-eye-line" aria-hidden="true"></i>
-            <span>Preview</span>
+            <span class="hidden md:inline">Preview</span>
           </button>
 
-          <button id="btn-save-cloud-draft" type="button" class="studio-focusable px-3 py-1.5 rounded-xl border border-hairline bg-cream hover:border-vermilion/40 text-xs font-semibold flex items-center gap-1 cursor-pointer" title="Sync draft to cloud across Mac/iPad/Phone">
+          <button id="btn-save-cloud-draft" type="button" class="studio-focusable px-2.5 py-1 rounded-full border border-hairline bg-cream/90 hover:border-vermilion/40 text-xs font-semibold flex items-center gap-1 cursor-pointer" title="Sync draft to cloud across Mac/iPad/Phone">
             <i class="ri-cloud-line text-vermilion" aria-hidden="true"></i>
-            <span class="hidden md:inline">Sync Draft</span>
+            <span class="hidden md:inline">Sync</span>
           </button>
 
-          <button id="btn-publish-item" type="button" class="studio-focusable px-3.5 py-1.5 rounded-xl bg-vermilion hover:opacity-95 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs cursor-pointer">
+          <button id="btn-publish-item" type="button" class="studio-focusable px-3.5 py-1 rounded-full bg-vermilion hover:opacity-95 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm cursor-pointer">
             <i class="ri-save-3-line" aria-hidden="true"></i>
             <span id="btn-publish-label">Save Draft</span>
           </button>
@@ -496,14 +509,14 @@
         </div>
       </div>
 
-      <!-- Main 2-Column Writing Canvas + Collapsible Metadata Sidebar -->
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+      <!-- Main 2-Column Resizable Writing Canvas + Collapsible Liquid-Glass Sidebar -->
+      <div id="compose-grid" data-sidebar-width="33" class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
 
         <!-- Left / Writing Sheet (Directly Visible Above the Fold!) -->
-        <div id="compose-main-col" class="lg:col-span-8 space-y-3 studio-sticky-shell">
+        <div id="compose-main-col" class="lg:col-span-8 space-y-2.5 studio-sticky-shell">
 
           <!-- Inline Clean Title Sheet -->
-          <div class="bg-card border border-hairline rounded-2xl px-4 py-3 space-y-2 shadow-2xs">
+          <div class="studio-glass-card border border-hairline rounded-2xl px-4 py-2.5 space-y-1.5">
             <div id="lang-fields-mm" class="space-y-1.5">
               <label for="field-title-mm" class="sr-only">ခေါင်းစဉ် — မြန်မာ (Title MM)</label>
               <input id="field-title-mm" type="text" placeholder="ခေါင်းစဉ် ရေးပါ (Title — မြန်မာ)..." class="studio-field studio-focusable w-full bg-transparent border-0 border-b border-hairline/70 pb-1.5 text-lg sm:text-2xl font-serif-editorial font-bold text-charcoal focus:outline-none focus:border-vermilion">
@@ -514,11 +527,11 @@
             </div>
           </div>
 
-          <!-- Rich Text Writing Surface Card (NO overflow-hidden so Sticky Toolbar sticks cleanly!) -->
-          <div class="bg-card border border-hairline rounded-3xl shadow-xs">
-            <!-- State-Aware Sticky Formatting Toolbar (Clean 2-Row Segmented UI) -->
+          <!-- Rich Text Writing Surface Card (Liquid Glass Surface) -->
+          <div class="studio-glass-card border border-hairline rounded-3xl shadow-xs">
+            <!-- State-Aware Sticky Formatting Toolbar (Compact/Full Mode Switchable) -->
             <div id="rich-toolbar-sticky" class="studio-toolbar-sticky">
-              <div id="rich-toolbar" role="toolbar" aria-label="Rich Text Formatting Toolbar" aria-controls="editor-mm" focusgroup="toolbar wrap" class="studio-toolbar-inner border-b border-hairline bg-cream/95 px-3 py-2 flex flex-col gap-1.5 backdrop-blur-xl rounded-t-3xl">
+              <div id="rich-toolbar" role="toolbar" aria-label="Rich Text Formatting Toolbar" aria-controls="editor-mm" focusgroup="toolbar wrap" class="studio-toolbar-inner border-b border-hairline bg-cream/88 px-3 py-2 flex flex-col gap-1.5 backdrop-blur-xl rounded-t-3xl">
 
                 <!-- Row 1: Typography, Inline Formatting, Colors & History/Tools -->
                 <div class="flex flex-wrap xl:flex-nowrap items-center justify-between gap-1 w-full">
@@ -640,12 +653,13 @@
                     <span class="studio-toolbar-sep !h-3.5 !mx-0"></span>
                     <button id="btn-toggle-find-replace" type="button" aria-pressed="false" aria-label="Find and Replace" class="studio-toolbar-btn" title="Find &amp; Replace (⌘F / ⌘H)"><i class="ri-find-replace-line" aria-hidden="true"></i></button>
                     <button id="btn-toggle-html-mode" type="button" aria-pressed="false" aria-label="Toggle HTML Source" class="studio-toolbar-btn px-1.5 text-[11px] font-mono" title="Toggle HTML Source">&lt;/&gt;</button>
+                    <button id="btn-tb-compact-toggle" type="button" aria-pressed="false" aria-label="Compact Toolbar Toggle" class="studio-toolbar-btn px-1.5 text-[11px] font-semibold" title="Toggle Compact / Expanded Toolbar">⊞</button>
                     <button id="btn-shortcuts-help" type="button" aria-label="Keyboard Shortcuts" class="studio-toolbar-btn px-1.5 text-[11px] font-mono font-bold" title="Keyboard Shortcuts (⌥⌘/)">?</button>
                   </div>
                 </div>
 
-                <!-- Row 2: Alignment, Lists, Media, TOC & Academic Callouts -->
-                <div class="flex flex-wrap items-center gap-1.5 w-full">
+                <!-- Row 2: Alignment, Lists, Media, TOC & Academic Callouts (Hidden cleanly in Compact Mode) -->
+                <div id="studio-tb-row2" class="flex flex-wrap items-center gap-1.5 w-full">
                   <div role="group" aria-label="Alignment and lists" class="studio-tb-group">
                     <button type="button" data-cmd="justifyLeft" aria-pressed="false" aria-label="Align Left" class="studio-toolbar-btn" title="Align Left"><i class="ri-align-left" aria-hidden="true"></i></button>
                     <button type="button" data-cmd="justifyCenter" aria-pressed="false" aria-label="Align Center" class="studio-toolbar-btn" title="Align Center"><i class="ri-align-center" aria-hidden="true"></i></button>
@@ -2344,15 +2358,32 @@
     </div>
   </dialog>
 
+  <!-- Floating Focus Mode Exit Pill -->
+  <button id="studio-focus-exit-pill" type="button" class="fixed top-3 right-4 z-[125] studio-glass-pill items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold text-charcoal cursor-pointer hover:border-rose-400">
+    <i class="ri-fullscreen-exit-line text-rose-600" aria-hidden="true"></i>
+    <span>Exit Focus (Esc)</span>
+  </button>
+
+  <!-- Floating Liquid Glass Quick Action Dock (Accessible Anywhere While Writing) -->
+  <div id="studio-floating-dock" class="hidden fixed bottom-5 left-5 z-[110] items-center gap-1 px-2 py-1.5 rounded-full" role="toolbar" aria-label="Floating Studio Quick Actions">
+    <button type="button" data-float-act="save" title="Save Draft (⌘S)" class="studio-float-btn text-vermilion cursor-pointer"><i class="ri-save-3-line text-base" aria-hidden="true"></i></button>
+    <button type="button" data-float-act="ai" title="AI Check &amp; Auto-Complete" class="studio-float-btn text-pink-600 dark:text-pink-300 cursor-pointer"><i class="ri-sparkling-2-line text-base" aria-hidden="true"></i></button>
+    <button type="button" data-float-act="voice" title="Female Voice TTS Studio" class="studio-float-btn text-rose-600 dark:text-rose-300 cursor-pointer"><i class="ri-voiceprint-line text-base" aria-hidden="true"></i></button>
+    <button type="button" data-float-act="styles" title="Saved Colors &amp; Style Presets" class="studio-float-btn text-amber-600 dark:text-amber-300 cursor-pointer"><i class="ri-palette-line text-base" aria-hidden="true"></i></button>
+    <button type="button" data-float-act="sidebar" title="Toggle / Resize Research Sidebar" class="studio-float-btn text-charcoal cursor-pointer"><i class="ri-layout-right-line text-base" aria-hidden="true"></i></button>
+    <button type="button" data-float-act="focus" title="Focus Writing Mode" class="studio-float-btn text-emerald-600 dark:text-emerald-300 cursor-pointer"><i class="ri-fullscreen-line text-base" aria-hidden="true"></i></button>
+  </div>
+
   <script src="js/theme.js"></script>
   <script src="js/data-loader.js?v=4.0"></script>
-  <script src="js/studio-research.js?v=8.1"></script>
-  <script src="js/studio-english-engine.js?v=8.0"></script>
+  <script src="js/studio-progress.js?v=9.0"></script>
+  <script src="js/studio-research.js?v=9.0"></script>
+  <script src="js/studio-english-engine.js?v=9.0"></script>
   <script src="js/studio-privacy.js?v=5.7"></script>
   <script src="js/studio-vault.js?v=5.7"></script>
-  <script src="js/studio-export.js?v=8.0"></script>
-  <script src="js/studio-local.js?v=8.1" defer></script>
-  <script src="js/studio-voice.js?v=8.0" defer></script>
-  <script src="js/studio.js?v=8.0" defer></script>
+  <script src="js/studio-export.js?v=9.0"></script>
+  <script src="js/studio-local.js?v=9.0" defer></script>
+  <script src="js/studio-voice.js?v=9.0" defer></script>
+  <script src="js/studio.js?v=9.0" defer></script>
 </body>
 </html>

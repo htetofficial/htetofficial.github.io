@@ -7767,3 +7767,211 @@ body.studio-focus-mode .studio-toolbar-sticky {
   border: 0 !important;
   white-space: nowrap !important;
 }
+
+/* ==========================================================================
+   Htet Studio — Feminine Rose-Pearl Liquid Glass & Christmas Frost UI (v9.0)
+   ========================================================================== */
+body.studio-shell {
+  background-image:
+    radial-gradient(ellipse 68% 46% at 88% -6%, rgba(244, 114, 182, 0.12), transparent 62%),
+    radial-gradient(ellipse 56% 40% at 10% 8%, rgba(225, 29, 72, 0.06), transparent 58%),
+    radial-gradient(ellipse 52% 45% at 50% 100%, rgba(251, 191, 36, 0.06), transparent 65%);
+  background-attachment: fixed;
+}
+html.dark body.studio-shell,
+html[data-theme="dark"] body.studio-shell {
+  background-image:
+    radial-gradient(ellipse 68% 46% at 88% -6%, rgba(244, 114, 182, 0.14), transparent 62%),
+    radial-gradient(ellipse 52% 45% at 12% 10%, rgba(16, 185, 129, 0.09), transparent 58%),
+    radial-gradient(ellipse 52% 45% at 50% 100%, rgba(190, 24, 93, 0.1), transparent 65%);
+}
+
+.studio-glass-card {
+  background: rgba(255, 250, 251, 0.78) !important;
+  backdrop-filter: blur(20px) saturate(1.55);
+  -webkit-backdrop-filter: blur(20px) saturate(1.55);
+  border-color: rgba(255, 255, 255, 0.72) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 10px 30px -12px rgba(159, 18, 57, 0.1),
+    0 2px 8px -2px rgba(28, 25, 23, 0.05);
+}
+html.dark .studio-glass-card,
+html[data-theme="dark"] .studio-glass-card {
+  background: rgba(28, 24, 30, 0.74) !important;
+  border-color: rgba(255, 228, 238, 0.14) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 14px 36px -14px rgba(0, 0, 0, 0.55);
+}
+
+.studio-glass-pill {
+  background: rgba(255, 255, 255, 0.65);
+  backdrop-filter: blur(14px) saturate(1.5);
+  -webkit-backdrop-filter: blur(14px) saturate(1.5);
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 4px 14px -6px rgba(159, 18, 57, 0.14);
+}
+html.dark .studio-glass-pill,
+html[data-theme="dark"] .studio-glass-pill {
+  background: rgba(38, 32, 42, 0.68);
+  border-color: rgba(255, 228, 238, 0.15);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 6px 18px -6px rgba(0, 0, 0, 0.45);
+}
+
+/* Slim Header Height -> More Screen Room Above Fold */
+#studio-site-header.studio-glass-header {
+  background: rgba(255, 248, 250, 0.82);
+  backdrop-filter: blur(22px) saturate(1.7);
+  -webkit-backdrop-filter: blur(22px) saturate(1.7);
+  border-bottom: 1px solid rgba(225, 29, 72, 0.14);
+}
+html.dark #studio-site-header.studio-glass-header,
+html[data-theme="dark"] #studio-site-header.studio-glass-header {
+  background: rgba(24, 20, 27, 0.82);
+  border-bottom-color: rgba(244, 114, 182, 0.18);
+}
+
+/* Adjust Sticky Toolbar under slimmer 56px (3.5rem) header */
+body.studio-shell .studio-toolbar-sticky {
+  top: 3.5rem;
+}
+
+/* Compact Formatting Toolbar Mode */
+body.studio-toolbar-compact #studio-tb-row2 {
+  display: none !important;
+}
+body.studio-toolbar-compact #rich-toolbar {
+  padding-top: 0.35rem;
+  padding-bottom: 0.35rem;
+}
+
+/* Resizable Compose Workspace Columns (Desktop & Landscape iPad) */
+@media (min-width: 1024px) {
+  #compose-grid[data-sidebar-width="25"] #compose-main-col { grid-column: span 9 / span 9; }
+  #compose-grid[data-sidebar-width="25"] #compose-sidebar { grid-column: span 3 / span 3; }
+
+  #compose-grid[data-sidebar-width="33"] #compose-main-col { grid-column: span 8 / span 8; }
+  #compose-grid[data-sidebar-width="33"] #compose-sidebar { grid-column: span 4 / span 4; }
+
+  #compose-grid[data-sidebar-width="42"] #compose-main-col { grid-column: span 7 / span 7; }
+  #compose-grid[data-sidebar-width="42"] #compose-sidebar { grid-column: span 5 / span 5; }
+
+  #compose-grid[data-sidebar-width="0"] #compose-main-col { grid-column: span 12 / span 12; }
+  #compose-grid[data-sidebar-width="0"] #compose-sidebar { display: none; }
+}
+@media (max-width: 1023px) {
+  #compose-grid[data-sidebar-width="0"] #compose-sidebar { display: none; }
+}
+
+/* Dreamy Floating Liquid-Glass Dock */
+#studio-floating-dock {
+  background: rgba(255, 250, 252, 0.8);
+  backdrop-filter: blur(22px) saturate(1.75);
+  -webkit-backdrop-filter: blur(22px) saturate(1.75);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 14px 34px -10px rgba(190, 24, 93, 0.2);
+}
+html.dark #studio-floating-dock,
+html[data-theme="dark"] #studio-floating-dock {
+  background: rgba(32, 26, 36, 0.82);
+  border-color: rgba(255, 228, 238, 0.16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 16px 38px -12px rgba(0, 0, 0, 0.65);
+}
+.studio-float-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.18s ease, box-shadow 0.18s ease;
+}
+.studio-float-btn:hover {
+  transform: translateY(-2px) scale(1.06);
+  background: rgba(225, 29, 72, 0.12);
+}
+@media (pointer: coarse) {
+  .studio-float-btn { width: 42px; height: 42px; }
+}
+
+/* Christmas UI Garland & Delicate Snowflakes */
+body.studio-christmas {
+  background-image:
+    radial-gradient(ellipse 65% 45% at 88% -5%, rgba(225, 29, 72, 0.11), transparent 60%),
+    radial-gradient(ellipse 55% 40% at 10% 8%, rgba(16, 185, 129, 0.09), transparent 55%),
+    radial-gradient(ellipse 55% 45% at 50% 100%, rgba(245, 158, 11, 0.08), transparent 65%);
+}
+body.studio-christmas #studio-christmas-garland {
+  display: block;
+  height: 3px;
+  width: 100%;
+  background: linear-gradient(90deg, #e11d48, #10b981, #f59e0b, #ec4899, #10b981, #e11d48);
+  background-size: 200% 100%;
+  animation: studio-garland-flow 8s linear infinite;
+}
+#studio-christmas-garland { display: none; }
+
+#studio-snow-layer {
+  display: none;
+  pointer-events: none;
+}
+body.studio-christmas #studio-snow-layer {
+  display: block;
+}
+.studio-snowflake {
+  position: fixed;
+  top: -2rem;
+  z-index: 4;
+  pointer-events: none;
+  user-select: none;
+  color: rgba(225, 29, 72, 0.26);
+  font-size: 0.9rem;
+  animation: studio-snowfall linear infinite;
+}
+html.dark .studio-snowflake,
+html[data-theme="dark"] .studio-snowflake {
+  color: rgba(255, 228, 238, 0.3);
+}
+.studio-snowflake:nth-child(2n) { color: rgba(16, 185, 129, 0.24); font-size: 0.78rem; }
+.studio-snowflake:nth-child(3n) { color: rgba(245, 158, 11, 0.26); font-size: 0.72rem; }
+.studio-snowflake:nth-child(1) { left: 7%; animation-duration: 14s; animation-delay: 0s; }
+.studio-snowflake:nth-child(2) { left: 19%; animation-duration: 18s; animation-delay: -5s; }
+.studio-snowflake:nth-child(3) { left: 34%; animation-duration: 15s; animation-delay: -9s; }
+.studio-snowflake:nth-child(4) { left: 52%; animation-duration: 21s; animation-delay: -3s; }
+.studio-snowflake:nth-child(5) { left: 68%; animation-duration: 16s; animation-delay: -11s; }
+.studio-snowflake:nth-child(6) { left: 81%; animation-duration: 19s; animation-delay: -7s; }
+.studio-snowflake:nth-child(7) { left: 93%; animation-duration: 17s; animation-delay: -2s; }
+
+@keyframes studio-garland-flow {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 200% 50%; }
+}
+@keyframes studio-snowfall {
+  0% { transform: translateY(-2rem) translateX(0) rotate(0deg); opacity: 0; }
+  10% { opacity: 0.9; }
+  90% { opacity: 0.8; }
+  100% { transform: translateY(104vh) translateX(18px) rotate(180deg); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .studio-snowflake,
+  body.studio-christmas #studio-christmas-garland {
+    animation: none !important;
+    display: none !important;
+  }
+}
+
+/* Focus Mode Floating Exit Pill */
+#studio-focus-exit-pill {
+  display: none;
+}
+body.studio-focus-mode #studio-focus-exit-pill {
+  display: inline-flex;
+}
+body.studio-focus-mode #studio-mode-nav,
+body.studio-focus-mode #compose-top-bar {
+  display: none !important;
+}

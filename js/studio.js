@@ -224,6 +224,11 @@
       langWrap.classList.toggle('hidden', !(auth && isCompose));
       langWrap.classList.toggle('inline-flex', auth && isCompose);
     }
+    const dock = $('#studio-floating-dock');
+    if (dock) {
+      dock.classList.toggle('hidden', !(auth && isCompose));
+      dock.classList.toggle('inline-flex', auth && isCompose);
+    }
     const tabLabels = {
       compose: 'Compose',
       manage: 'Library',
@@ -231,6 +236,8 @@
       calendar: 'Calendar',
       analytics: 'Analytics',
       vault: 'Vault',
+      local: 'Local + AI',
+      voice: 'Voice & Models',
       security: 'Security'
     };
     if ($('#studio-nav-menu-label')) $('#studio-nav-menu-label').textContent = tabLabels[state.activeTab] || 'Menu';
@@ -1532,8 +1539,19 @@
     form.append('file', uploadTarget);
     form.append('folder', folder);
     form.append('visibility', isPrivate ? 'private' : 'public');
-    toast(`Uploading ${uploadTarget.name} to ${isPrivate ? 'Private R2' : 'R2'}...`, 'info');
-    const res = await apiFetch('/api/admin/upload', { method: 'POST', body: form });
+    let res;
+    if (window.HtetStudioProgress?.xhrUploadWithProgress) {
+      res = await window.HtetStudioProgress.xhrUploadWithProgress(`${API_BASE}/api/admin/upload`, {
+        method: 'POST',
+        headers: { 'X-Requested-With': 'HtetStudio' },
+        body: form,
+        taskTitle: `Upload${isPrivate ? ' 🔒' : ''}: ${uploadTarget.name}`,
+        totalBytes: uploadTarget.size || 0
+      });
+    } else {
+      toast(`Uploading ${uploadTarget.name} to ${isPrivate ? 'Private R2' : 'R2'}...`, 'info');
+      res = await apiFetch('/api/admin/upload', { method: 'POST', body: form });
+    }
     toast(`Uploaded ${uploadTarget.name}${isPrivate ? ' (🔒 Private)' : ''} ✓`, 'ok');
     return res;
   }
@@ -3090,20 +3108,34 @@
       insertHtmlAtCursor(`<section class="studio-footnotes"><h2>References &amp; Bibliography</h2><ol>${lines.map(l => `<li>${escapeHtml(l)}</li>`).join('')}</ol></section><p><br></p>`);
     });
 
-    // Export Formats & Link Checker & Private Preview
-    $$('.export-btn').forEach(btn => btn.addEventListener('click', () => {
+    // Export Formats & Link Checker & Private Preview (with Progress HUD!)
+    $$('.export-btn').forEach(btn => btn.addEventListener('click', async () => {
       const fmt = btn.getAttribute('data-export-fmt');
       const p = collectPayload();
       const lang = state.editorLang === 'en' ? 'en' : 'mm';
+      const task = window.HtetStudioProgress?.startTask({
+        title: `Exporting ${(fmt || 'FILE').toUpperCase()}`,
+        icon: '📦',
+        detail: p.title_mm || p.title_en || 'Draft',
+        indeterminate: true
+      });
       try {
-        if (fmt === 'docx') window.HtetStudioExport.exportDocx(p, lang);
-        else if (fmt === 'epub') window.HtetStudioExport.exportEpub(p, lang);
+        task?.update({ pct: 35, phase: 'Formatting chapters & metadata...' });
+        if (fmt === 'docx') await window.HtetStudioExport.exportDocx(p, lang);
+        else if (fmt === 'epub') await window.HtetStudioExport.exportEpub(p, lang);
         else if (fmt === 'pdf') window.HtetStudioExport.exportPrintPdf(p, lang);
         else if (fmt === 'md') {
           const md = window.HtetStudioExport.htmlToMarkdown(p.title_mm, p.content_mm);
-          window.HtetStudioExport.downloadBlob(new Blob([md], { type: 'text/markdown' }), `${p.slug || p.id || 'draft'}.md`);
+          const blob = new Blob([md], { type: 'text/markdown' });
+          window.HtetStudioExport.downloadBlob(blob, `${p.slug || p.id || 'draft'}.md`);
+          task?.complete(`Exported ${fmt.toUpperCase()} ✓`, blob.size);
+          return;
         }
-      } catch (err) { toast(err.message, 'error'); }
+        task?.complete(`Exported ${fmt.toUpperCase()} ✓`);
+      } catch (err) {
+        task?.fail(err.message);
+        toast(err.message, 'error');
+      }
     }));
 
     $('#btn-check-links')?.addEventListener('click', async () => {
@@ -4307,8 +4339,8 @@
       const file = e.target.files?.[0];
       if (!file) return;
       try {
-        toast(`Uploading ${file.name} to R2 Audio...`, 'info');
-        const url = await uploadFileToR2(file, 'audio', !!$('#compose-media-private')?.checked);
+        const upRes = await uploadFileToR2(file, 'audio', !!$('#compose-media-private')?.checked);
+        const url = typeof upRes === 'string' ? upRes : (upRes?.url || '');
         if (url && $('#field-audio-url')) {
           $('#field-audio-url').value = url;
           if ($('#compose-audio-preview')) $('#compose-audio-preview').src = url;
@@ -4319,6 +4351,76 @@
       } catch (err) { toast(err.message, 'error'); }
       e.target.value = '';
     });
+
+    // Liquid-Glass UI Controls: Christmas Frost Toggle, Compact Toolbar, Resizable Sidebar & Floating Dock
+    try {
+      const savedXmas = localStorage.getItem('htet_studio_christmas_v1');
+      if (savedXmas === '0') {
+        document.body.classList.remove('studio-christmas');
+        $('#studio-christmas-toggle')?.setAttribute('aria-pressed', 'false');
+      }
+      $('#studio-christmas-toggle')?.addEventListener('click', () => {
+        const on = document.body.classList.toggle('studio-christmas');
+        $('#studio-christmas-toggle')?.setAttribute('aria-pressed', on ? 'true' : 'false');
+        if ($('#studio-holiday-pill')) $('#studio-holiday-pill').textContent = on ? '❄️ Rose Edition' : '✨ Rose Glass';
+        try { localStorage.setItem('htet_studio_christmas_v1', on ? '1' : '0'); } catch {}
+      });
+
+      const applyCompactToolbar = (compact) => {
+        document.body.classList.toggle('studio-toolbar-compact', compact);
+        $('#btn-tb-compact-toggle')?.setAttribute('aria-pressed', compact ? 'true' : 'false');
+      };
+      if (localStorage.getItem('htet_studio_compact_tb_v1') === '1') applyCompactToolbar(true);
+      $('#btn-tb-compact-toggle')?.addEventListener('click', () => {
+        const next = !document.body.classList.contains('studio-toolbar-compact');
+        applyCompactToolbar(next);
+        try { localStorage.setItem('htet_studio_compact_tb_v1', next ? '1' : '0'); } catch {}
+      });
+
+      const applySidebarSize = (sizeStr) => {
+        const grid = $('#compose-grid');
+        if (!grid) return;
+        grid.setAttribute('data-sidebar-width', sizeStr);
+        $$('.sidebar-size-btn').forEach(b => {
+          const on = b.getAttribute('data-sidebar-size') === sizeStr;
+          b.className = on
+            ? 'sidebar-size-btn px-2 py-0.5 rounded-full bg-vermilion text-white font-bold cursor-pointer'
+            : 'sidebar-size-btn px-2 py-0.5 rounded-full text-muted hover:text-charcoal font-semibold cursor-pointer';
+        });
+      };
+      const savedSb = localStorage.getItem('htet_studio_sidebar_w_v1');
+      if (savedSb && ['25', '33', '42', '0'].includes(savedSb)) applySidebarSize(savedSb);
+      $$('.sidebar-size-btn').forEach(b => b.addEventListener('click', () => {
+        const sz = b.getAttribute('data-sidebar-size') || '33';
+        applySidebarSize(sz);
+        try { localStorage.setItem('htet_studio_sidebar_w_v1', sz); } catch {}
+      }));
+
+      $('#studio-focus-exit-pill')?.addEventListener('click', () => toggleFocusMode(false));
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && state.focusMode && !document.querySelector('dialog[open]')) {
+          toggleFocusMode(false);
+        }
+      });
+
+      $('#studio-floating-dock')?.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-float-act]');
+        if (!btn) return;
+        const act = btn.getAttribute('data-float-act');
+        if (act === 'save') publishCurrentItem();
+        else if (act === 'ai') $('#btn-compose-ai-audit')?.click();
+        else if (act === 'voice') switchStudioTab('voice');
+        else if (act === 'styles') $('#tb-styles-btn')?.click();
+        else if (act === 'focus') toggleFocusMode();
+        else if (act === 'sidebar') {
+          const cur = $('#compose-grid')?.getAttribute('data-sidebar-width') || '33';
+          const cycle = { '33': '25', '25': '0', '0': '33', '42': '33' };
+          const next = cycle[cur] || '33';
+          applySidebarSize(next);
+          try { localStorage.setItem('htet_studio_sidebar_w_v1', next); } catch {}
+        }
+      });
+    } catch {}
 
     voiceController = window.HtetStudioVoice?.buildVoiceAndHubController({
       collectPayload,

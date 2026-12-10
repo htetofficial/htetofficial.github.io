@@ -522,6 +522,12 @@
         logEl.classList.remove('hidden');
         logEl.textContent = `Preparing ${modelRef}...`;
       }
+      const progTask = global.HtetStudioProgress?.startTask({
+        title: `Downloading ${modelRef}`,
+        icon: '⬇️',
+        detail: 'Connecting to Ollama / Hugging Face...',
+        indeterminate: true
+      });
       try {
         const res = await fetch(`${getBridgeBase()}${route}`, {
           method: 'POST',
@@ -550,17 +556,25 @@
                 if (j.error) throw new Error(j.error);
                 const pct = j.total ? ` (${Math.round(((j.completed || 0) / j.total) * 100)}%)` : '';
                 if (logEl) logEl.textContent = `⬇️ ${modelRef}: ${j.status || 'Downloading'}${pct}`;
+                progTask?.update({
+                  loadedBytes: j.completed,
+                  totalBytes: j.total,
+                  indeterminate: !j.total,
+                  phase: j.status || 'Pulling weights...'
+                });
               } catch (e) {
                 if (e.message && !e.message.includes('JSON')) throw e;
               }
             }
           }
         }
+        progTask?.complete(`${modelRef} Ready ✓`);
         cfg.model = modelRef;
         saveConfig(cfg);
         bridge.toast?.(`✓ ${modelRef} အသင့်ဖြစ်ပါပြီ ✓`, 'ok');
         await refreshStatusAndFiles();
       } catch (err) {
+        progTask?.fail(err.message);
         if (logEl) logEl.textContent = `⚠️ ${err.message}`;
         bridge.toast?.(err.message, 'error');
       }

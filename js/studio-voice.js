@@ -347,6 +347,12 @@
         return;
       }
 
+      const synthTask = global.HtetStudioProgress?.startTask({
+        title: `Voice: ${preset.voice}`,
+        icon: '🎙️',
+        detail: `Synthesizing ${fmt.toUpperCase()} narration...`,
+        indeterminate: true
+      });
       try {
         const res = await bridgeReq('/api/local/tts/synthesize', {
           method: 'POST',
@@ -377,8 +383,10 @@
         if (statusEl) {
           statusEl.textContent = `✓ Audio Ready: ${res.filename} (${Math.round((res.size || 0) / 1024)} KB · ${res.durationSec || '?'}s)`;
         }
+        synthTask?.complete(`${res.filename} (${res.durationSec || '?'}s) ✓`, res.size || 0);
         bridge.toast?.(`🎙️ Female Voice File "${res.filename}" ထုတ်ပြီးပါပြီ ✓`, 'ok');
       } catch (err) {
+        synthTask?.fail(err.message);
         if (statusEl) statusEl.textContent = `⚠️ ${err.message}`;
         bridge.toast?.(err.message, 'error');
       }
@@ -397,9 +405,9 @@
         const blob = new Blob([bytes], { type: lastGeneratedAudio.mime || 'audio/mpeg' });
         const file = new File([blob], lastGeneratedAudio.filename, { type: lastGeneratedAudio.mime || 'audio/mpeg' });
 
-        bridge.toast?.(`☁️ Uploading ${file.name} to Cloudflare R2 Media...`, 'info');
         const isPriv = !!$('#compose-media-private')?.checked;
-        const uploadedUrl = await bridge.uploadFileToR2?.(file, 'audio', isPriv);
+        const upRes = await bridge.uploadFileToR2?.(file, 'audio', isPriv);
+        const uploadedUrl = typeof upRes === 'string' ? upRes : (upRes?.url || '');
         if (!uploadedUrl) throw new Error('R2 audio upload failed');
 
         const isEnTrack = lastGeneratedAudio.lang === 'en';
