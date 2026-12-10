@@ -404,12 +404,34 @@
       const txt = (el.textContent || '').replace(/\s+/g, ' ').trim();
       if (!txt) return;
 
-      // Detect section transitions
-      const headingLike = isTopHeading(el, txt) || (/^p$/i.test(el.tagName) && /^(Research Methodology|Methodology|Publication History\s*\/?\s*Journal|Category|Tags|Keywords|References|Bibliography|Works Cited|ကိုးကားချက်များ|ကျမ်းကိုးစာရင်း|သုတေသနလေ့လာမှုနည်းလမ်း|သုတေသန\s*နည်းစနစ်)\s*$/i.test(txt));
-      if (headingLike) {
-        if (/^(?:Research Methodology|Methodology|သုတေသနလေ့လာမှုနည်းလမ်း|သုတေသန\s*နည်းစနစ်)\b/i.test(txt)) {
+      // Detect section transitions (supports both headings and orphan blocks left from prior import!)
+      const isHeadingTag = /^h[1-6]$/i.test(el.tagName);
+      const headingLike = isTopHeading(el, txt) || (/^p$/i.test(el.tagName) && /^(Research Methodology|Methodology|Publication History\s*\/?\s*Journal|Category|Tags|Keywords|References|Bibliography|Works Cited|ကိုးကားချက်များ|ကျမ်းကိုးစာရင်း|သုတေသနလေ့လာမှုနည်းလမ်း|သုတေသန\s*နည်းစနစ်|သုတေသနမေးခွန်းများ(?:\s*\(Research Questions\))?)\s*[:：]?$/i.test(txt));
+
+      // Also catch orphan methodology start if the Research Methodology heading was previously stripped
+      const isOrphanMethodStart = section === 'body' && (
+        /^(?:Research Design\s*:|သုတေသနလေ့လာမှုနည်းလမ်း|သုတေသနမေးခွန်းများ\s*\(Research Questions\)|Research Questions\b)/i.test(txt)
+        || /^ဤဆောင်းပါးသည်\s*(?:အရေအတွက်အခြေပြု|အရည်အသွေးအခြေပြု).*(?:လေ့လာမှု|သုတေသန)/i.test(txt)
+      );
+
+      // Catch orphan Category line right above "Secondary Categories:"
+      const nextTxt = blocks[idx + 1] ? (blocks[idx + 1].textContent || '').replace(/\s+/g, ' ').trim() : '';
+      if (section === 'body' && /^Secondary Categories\s*[:：]/i.test(nextTxt) && txt.length < 70) {
+        res.categoryPrimary = txt;
+        removeSet.add(idx);
+        section = 'category';
+        return;
+      }
+
+      if (headingLike || isOrphanMethodStart) {
+        if (/^(?:Research Methodology|Methodology|သုတေသနလေ့လာမှုနည်းလမ်း|သုတေသန\s*နည်းစနစ်|Research Design\s*:|သုတေသနမေးခွန်းများ|Research Questions)/i.test(txt) || isOrphanMethodStart) {
           section = 'methodology';
           removeSet.add(idx);
+          // If it already contains substantive text (not just bare heading), preserve it in methodology lines!
+          if (!/^(?:Research Methodology|Methodology|သုတေသန\s*နည်းစနစ်)\s*[:：]?$/i.test(txt)) {
+            methPlainLines.push(txt);
+            methHtmlParts.push(el.outerHTML);
+          }
           return;
         }
         if (/^(?:Publication History\s*\/?\s*Journal|Publication Information|Journal Metadata)\b/i.test(txt)) {
@@ -432,8 +454,8 @@
           removeSet.add(idx);
           return;
         }
-        // Any top-level numbered Burmese/English essay section ends previous metadata mode
-        if (/^h[12]$/i.test(el.tagName) && !/Research Design|Research Questions|သုတေသနမေးခွန်း/i.test(txt)) {
+        // Only exit methodology if a genuine numbered chapter/essay section appears (not methodology subsections!)
+        if (isHeadingTag && !(section === 'methodology' && /(?:Research Design|Research Questions|သုတေသနမေးခွန်း|သုတေသနလေ့လာမှု|Scope|Limitations|Data Sources)/i.test(txt))) {
           section = 'body';
         }
       }

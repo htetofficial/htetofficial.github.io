@@ -715,7 +715,7 @@
   }
 
   function closeToolbarMenus(exceptMenuId = null) {
-    [['tb-block-menu', 'tb-block-btn'], ['tb-font-menu', 'tb-font-btn'], ['tb-size-menu', 'tb-size-btn']].forEach(([menuId, btnId]) => {
+    [['tb-block-menu', 'tb-block-btn'], ['tb-font-menu', 'tb-font-btn'], ['tb-size-menu', 'tb-size-btn'], ['tb-styles-menu', 'tb-styles-btn']].forEach(([menuId, btnId]) => {
       if (menuId === exceptMenuId) return;
       document.getElementById(menuId)?.classList.add('hidden');
       document.getElementById(btnId)?.setAttribute('aria-expanded', 'false');
@@ -898,7 +898,8 @@
     [
       ['tb-block-btn', 'tb-block-menu'],
       ['tb-font-btn', 'tb-font-menu'],
-      ['tb-size-btn', 'tb-size-menu']
+      ['tb-size-btn', 'tb-size-menu'],
+      ['tb-styles-btn', 'tb-styles-menu']
     ].forEach(([btnId, menuId]) => {
       const b = document.getElementById(btnId);
       const m = document.getElementById(menuId);
@@ -947,6 +948,227 @@
 
     $('#tb-forecolor')?.addEventListener('input', (e) => execFormat('foreColor', e.target.value));
     $('#tb-hilitecolor')?.addEventListener('input', (e) => execFormat('hiliteColor', e.target.value));
+
+    // Saved Text Colors, Style Presets & Default Editor Typography
+    const STYLE_PRESETS_KEY = 'htet_studio_style_presets_v1';
+    const COLOR_SWATCHES_KEY = 'htet_studio_color_swatches_v1';
+    const DEFAULT_TYPO_KEY = 'htet_studio_default_typography_v1';
+    const DEFAULT_SWATCHES = ['#B83A2D', '#15803D', '#7E22CE', '#1D4ED8', '#B45309', '#1C1917'];
+    const DEFAULT_PRESETS = [
+      { id: 'builtin-h1-red', name: 'Red H1 Title', block: 'H1', fontFamily: "'Pyidaungsu', sans-serif", sizePt: 24, foreColor: '#DC2626', bold: true, builtin: true },
+      { id: 'builtin-h2-green', name: 'Green H2 Section', block: 'H2', fontFamily: "'Pyidaungsu', sans-serif", sizePt: 16, foreColor: '#15803D', bold: true, builtin: true },
+      { id: 'builtin-sub-purple', name: 'Purple Subtitle', block: 'H3', fontFamily: "'Pyidaungsu', sans-serif", sizePt: 15, foreColor: '#7E22CE', bold: false, builtin: true },
+      { id: 'builtin-body-clean', name: 'Clean Body 14pt', block: 'P', fontFamily: "'Pyidaungsu', sans-serif", sizePt: 14, foreColor: '#1C1917', bold: false, builtin: true }
+    ];
+
+    const getSavedSwatches = () => {
+      try {
+        const custom = JSON.parse(localStorage.getItem(COLOR_SWATCHES_KEY) || '[]');
+        return { defaults: DEFAULT_SWATCHES, custom: Array.isArray(custom) ? custom : [] };
+      } catch { return { defaults: DEFAULT_SWATCHES, custom: [] }; }
+    };
+    const getSavedPresets = () => {
+      try {
+        const custom = JSON.parse(localStorage.getItem(STYLE_PRESETS_KEY) || '[]');
+        return [...(Array.isArray(custom) ? custom : []), ...DEFAULT_PRESETS];
+      } catch { return [...DEFAULT_PRESETS]; }
+    };
+    const applyDefaultEditorTypography = () => {
+      try {
+        const cfg = JSON.parse(localStorage.getItem(DEFAULT_TYPO_KEY) || 'null');
+        if (!cfg) return;
+        [$('#editor-mm'), $('#editor-en')].forEach(ed => {
+          if (!ed) return;
+          if (cfg.fontFamily) ed.style.fontFamily = cfg.fontFamily;
+          if (cfg.sizePt) ed.style.fontSize = `${cfg.sizePt}pt`;
+          if (cfg.foreColor) ed.style.color = cfg.foreColor;
+        });
+      } catch {}
+    };
+    applyDefaultEditorTypography();
+
+    const readCursorStyleSnapshot = () => {
+      const ed = activeEditor();
+      restoreEditorSelection(ed);
+      const sel = window.getSelection();
+      const anchorEl = (sel && sel.rangeCount > 0 && ed && ed.contains(sel.anchorNode))
+        ? (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement)
+        : ed;
+      const blk = anchorEl && ed ? getBlockAncestor(anchorEl, ed) : null;
+      const blockTag = blk ? blk.tagName.toUpperCase() : 'P';
+      const normBlock = BLOCK_LABELS[blockTag] ? blockTag : 'P';
+      const cs = anchorEl ? getComputedStyle(anchorEl) : null;
+      const fgHex = (cs && rgbToHex(cs.color)) || $('#tb-forecolor')?.value || '#1C1917';
+      const bgHex = cs && cs.backgroundColor && !/rgba?\(0,\s*0,\s*0,\s*0\)/i.test(cs.backgroundColor) ? rgbToHex(cs.backgroundColor) : '';
+      const sizePt = anchorEl && ed ? getCursorFontPt(anchorEl, ed) : (parseInt($('#tb-size-label')?.textContent || '14', 10) || 14);
+      let bold = false, italic = false, underline = false;
+      try {
+        bold = document.queryCommandState('bold') || Number(cs?.fontWeight || 400) >= 600;
+        italic = document.queryCommandState('italic') || cs?.fontStyle === 'italic';
+        underline = document.queryCommandState('underline');
+      } catch {}
+      const checkedFont = document.querySelector('#tb-font-menu [data-font][aria-selected="true"]')?.getAttribute('data-font') || '';
+      return {
+        block: normBlock,
+        fontFamily: checkedFont || cs?.fontFamily || "'Pyidaungsu', sans-serif",
+        sizePt,
+        foreColor: fgHex,
+        hiliteColor: bgHex,
+        bold,
+        italic,
+        underline
+      };
+    };
+
+    const applySavedStylePreset = (p) => {
+      closeToolbarMenus();
+      if (p.block) applyBlockStyle(p.block);
+      if (p.fontFamily) applyFontFamily(p.fontFamily);
+      if (p.sizePt) applyFontSizePt(p.sizePt);
+      if (p.foreColor) {
+        if ($('#tb-forecolor')) $('#tb-forecolor').value = p.foreColor;
+        execFormat('foreColor', p.foreColor);
+      }
+      if (p.hiliteColor) {
+        if ($('#tb-hilitecolor')) $('#tb-hilitecolor').value = p.hiliteColor;
+        execFormat('hiliteColor', p.hiliteColor);
+      }
+      const syncCmd = (cmd, want) => {
+        try {
+          if (Boolean(document.queryCommandState(cmd)) !== Boolean(want)) execFormat(cmd);
+        } catch {}
+      };
+      syncCmd('bold', p.bold);
+      syncCmd('italic', p.italic);
+      syncCmd('underline', p.underline);
+      toast(`Applied style "${p.name}" ✓`, 'ok');
+    };
+
+    const renderSavedStylesMenu = () => {
+      const swBox = $('#saved-color-swatches-list');
+      if (swBox) {
+        const { defaults, custom } = getSavedSwatches();
+        const all = [
+          ...custom.map(hex => ({ hex, custom: true })),
+          ...defaults.filter(h => !custom.includes(h)).map(hex => ({ hex, custom: false }))
+        ];
+        swBox.innerHTML = '';
+        all.forEach(({ hex, custom: isCust }) => {
+          const wrap = document.createElement('div');
+          wrap.className = 'inline-flex items-center gap-0.5';
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'w-6 h-6 rounded-full border border-hairline shadow-2xs cursor-pointer hover:scale-110 transition-transform';
+          btn.style.backgroundColor = hex;
+          btn.title = `Apply Text Color ${hex}`;
+          btn.setAttribute('aria-label', `Apply text color ${hex}`);
+          btn.addEventListener('mousedown', (ev) => ev.preventDefault());
+          btn.addEventListener('click', () => {
+            if ($('#tb-forecolor')) $('#tb-forecolor').value = hex;
+            execFormat('foreColor', hex);
+            closeToolbarMenus();
+          });
+          wrap.appendChild(btn);
+          if (isCust) {
+            const del = document.createElement('button');
+            del.type = 'button';
+            del.className = 'text-[10px] text-muted hover:text-rose-600 cursor-pointer leading-none';
+            del.textContent = '×';
+            del.title = `Remove ${hex}`;
+            del.addEventListener('click', (ev) => {
+              ev.stopPropagation();
+              const next = custom.filter(c => c !== hex);
+              localStorage.setItem(COLOR_SWATCHES_KEY, JSON.stringify(next));
+              renderSavedStylesMenu();
+            });
+            wrap.appendChild(del);
+          }
+          swBox.appendChild(wrap);
+        });
+      }
+
+      const prBox = $('#saved-style-presets-list');
+      if (prBox) {
+        const list = getSavedPresets();
+        prBox.innerHTML = '';
+        list.forEach(p => {
+          const row = document.createElement('div');
+          row.className = 'flex items-center justify-between gap-1.5 rounded-lg hover:bg-cream border border-hairline/70 px-2 py-1.5';
+          const applyBtn = document.createElement('button');
+          applyBtn.type = 'button';
+          applyBtn.className = 'flex-1 min-w-0 flex items-center gap-2 text-left cursor-pointer';
+          applyBtn.innerHTML = `
+            <span class="w-6 h-6 rounded-md border border-hairline flex items-center justify-center text-xs shrink-0 bg-card ${p.bold ? 'font-bold' : ''}" style="color:${escapeHtml(p.foreColor || '#1C1917')}${p.hiliteColor ? `;background:${escapeHtml(p.hiliteColor)}` : ''}">Aa</span>
+            <span class="min-w-0 flex-1">
+              <span class="block text-[11px] font-semibold text-charcoal truncate">${escapeHtml(p.name)}</span>
+              <span class="block text-[9px] font-mono text-muted">${escapeHtml(p.block || 'P')} · ${p.sizePt || 14}pt${p.bold ? ' · Bold' : ''}${p.italic ? ' · Italic' : ''}</span>
+            </span>`;
+          applyBtn.addEventListener('mousedown', (ev) => ev.preventDefault());
+          applyBtn.addEventListener('click', () => applySavedStylePreset(p));
+          row.appendChild(applyBtn);
+          if (!p.builtin) {
+            const del = document.createElement('button');
+            del.type = 'button';
+            del.className = 'px-1.5 py-0.5 rounded text-muted hover:text-rose-600 text-xs cursor-pointer shrink-0';
+            del.textContent = '×';
+            del.title = 'Delete style preset';
+            del.addEventListener('click', (ev) => {
+              ev.stopPropagation();
+              try {
+                const cur = JSON.parse(localStorage.getItem(STYLE_PRESETS_KEY) || '[]');
+                localStorage.setItem(STYLE_PRESETS_KEY, JSON.stringify(cur.filter(x => x.id !== p.id)));
+              } catch {}
+              renderSavedStylesMenu();
+            });
+            row.appendChild(del);
+          }
+          prBox.appendChild(row);
+        });
+      }
+    };
+    renderSavedStylesMenu();
+
+    $('#btn-save-color-swatch')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const hex = ($('#tb-forecolor')?.value || '#B83A2D').toUpperCase();
+      const { custom } = getSavedSwatches();
+      if (!custom.includes(hex)) {
+        custom.unshift(hex);
+        localStorage.setItem(COLOR_SWATCHES_KEY, JSON.stringify(custom.slice(0, 16)));
+      }
+      renderSavedStylesMenu();
+      toast(`🎨 Saved color swatch ${hex} ✓`, 'ok');
+    });
+
+    $('#btn-save-style-preset')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const snap = readCursorStyleSnapshot();
+      const suggested = `${snap.block} ${snap.sizePt}pt ${snap.foreColor}${snap.bold ? ' Bold' : ''}`;
+      const name = window.prompt('သိမ်းဆည်းမည့် Style Preset အမည် ရေးထည့်ပါ:', suggested);
+      if (!name || !name.trim()) return;
+      try {
+        const cur = JSON.parse(localStorage.getItem(STYLE_PRESETS_KEY) || '[]');
+        cur.unshift({ id: `sp-${Date.now().toString(36)}`, name: name.trim().slice(0, 40), ...snap, builtin: false });
+        localStorage.setItem(STYLE_PRESETS_KEY, JSON.stringify(cur.slice(0, 20)));
+      } catch {}
+      renderSavedStylesMenu();
+      toast(`💾 Style Preset "${name.trim()}" ကို သိမ်းဆည်းပြီးပါပြီ ✓`, 'ok');
+    });
+
+    $('#btn-save-default-typography')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const snap = readCursorStyleSnapshot();
+      try {
+        localStorage.setItem(DEFAULT_TYPO_KEY, JSON.stringify({
+          fontFamily: snap.fontFamily,
+          sizePt: snap.sizePt,
+          foreColor: snap.foreColor
+        }));
+      } catch {}
+      applyDefaultEditorTypography();
+      closeToolbarMenus();
+      toast(`📌 Default Editor Typography (${snap.sizePt}pt · ${snap.foreColor}) ကို သိမ်းပြီးပါပြီ ✓`, 'ok');
+    });
 
     $('#btn-toggle-html-mode').addEventListener('click', () => {
       syncHtmlToVisual();

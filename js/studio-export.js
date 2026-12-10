@@ -512,7 +512,11 @@
           mode = 'methodology';
           continue;
         }
-        if (mode === 'methodology' && /(?:Research Design|Research Questions|သုတေသနမေးခွန်း|Scope|Limitations)/i.test(txt)) {
+        if (/^(?:Publication History\s*\/?\s*Journal|Category|Tags)\s*[:：]?$/i.test(txt)) {
+          mode = txt.toLowerCase().startsWith('pub') ? 'pubinfo' : txt.toLowerCase().startsWith('cat') ? 'category' : 'tags';
+          continue;
+        }
+        if (mode === 'methodology' && /(?:Research Design|Research Questions|သုတေသနမေးခွန်း|သုတေသနလေ့လာမှု|Scope|Limitations|Data Sources)/i.test(txt)) {
           methodLines.push(txt);
           continue;
         }
@@ -540,8 +544,20 @@
           continue;
         }
       }
-      if (mode === 'methodology' && txt && !isHead) {
-        methodLines.push(txt);
+      if (mode === 'pubinfo' || mode === 'category' || mode === 'tags') {
+        continue;
+      }
+      if (mode === 'methodology' && txt) {
+        if (it.type === 'list') {
+          const tmp = new DOMParser().parseFromString(`<div>${it.html}</div>`, 'text/html');
+          Array.from(tmp.querySelectorAll('li')).forEach((li, liIdx) => {
+            const lt = (li.textContent || '').replace(/\s+/g, ' ').trim();
+            if (lt) methodLines.push(`${/^<ol/i.test(it.html) ? `${liIdx + 1}.` : '•'} ${lt}`);
+          });
+        } else {
+          methodLines.push(txt);
+        }
+        continue;
       }
 
       if (isHead) {
@@ -567,7 +583,7 @@
       }
     }
 
-    if (methodLines.length) meta.methodology = methodLines.join(' ');
+    if (methodLines.length) meta.methodology = methodLines.join('\n');
     return meta;
   }
 

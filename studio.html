@@ -571,7 +571,7 @@
                       <button type="button" data-cmd="subscript" aria-pressed="false" aria-label="Subscript" class="studio-toolbar-btn" title="Subscript"><i class="ri-subscript" aria-hidden="true"></i></button>
                     </div>
 
-                    <div role="group" aria-label="Colors" class="studio-tb-group">
+                    <div role="group" aria-label="Colors and Saved Styles" class="studio-tb-group">
                       <label class="inline-flex items-center gap-0.5 px-1 h-6 rounded-md hover:bg-cream cursor-pointer text-[11px]" title="Text Color">
                         <i class="ri-font-color" aria-hidden="true"></i>
                         <input id="tb-forecolor" aria-label="Text color" type="color" value="#B83A2D" class="w-3 h-3 p-0 border-0 bg-transparent cursor-pointer">
@@ -580,6 +580,35 @@
                         <i class="ri-paint-fill" aria-hidden="true"></i>
                         <input id="tb-hilitecolor" aria-label="Background highlight color" type="color" value="#FEF08A" class="w-3 h-3 p-0 border-0 bg-transparent cursor-pointer">
                       </label>
+                      <span class="studio-toolbar-sep !h-3.5 !mx-0"></span>
+                      <div id="tb-styles-dropdown" class="studio-tb-dropdown">
+                        <button id="tb-styles-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Saved Colors and Style Presets" title="Save &amp; Reuse Text Colors and Styles" class="studio-focusable studio-tb-trigger gap-1 px-1.5 text-[11px] font-semibold text-vermilion">
+                          <i class="ri-palette-line" aria-hidden="true"></i>
+                          <span class="hidden sm:inline">Styles</span>
+                          <i class="ri-arrow-down-s-line text-[11px] opacity-70" aria-hidden="true"></i>
+                        </button>
+                        <div id="tb-styles-menu" role="menu" aria-label="Saved Colors and Style Presets" class="studio-tb-menu studio-scroll hidden min-w-[276px] p-2.5 space-y-2.5">
+                          <div class="flex flex-wrap gap-1.5 pb-2 border-b border-hairline">
+                            <button id="btn-save-style-preset" type="button" class="flex-1 px-2 py-1.5 rounded-lg bg-vermilion text-white text-[11px] font-bold cursor-pointer hover:opacity-95" title="Save cursor's font, size, color, bold &amp; heading style">
+                              💾 Save Style
+                            </button>
+                            <button id="btn-save-color-swatch" type="button" class="px-2 py-1.5 rounded-lg bg-cream border border-hairline hover:border-vermilion/40 text-[11px] font-semibold cursor-pointer" title="Save current text color swatch">
+                              🎨 +Color
+                            </button>
+                            <button id="btn-save-default-typography" type="button" class="px-2 py-1.5 rounded-lg bg-cream border border-hairline hover:border-vermilion/40 text-[11px] font-semibold cursor-pointer" title="Remember current font, size &amp; color as default">
+                              📌 Default
+                            </button>
+                          </div>
+                          <div>
+                            <div class="text-[10px] font-bold uppercase tracking-wider text-muted mb-1">Saved Text Colors</div>
+                            <div id="saved-color-swatches-list" class="flex flex-wrap gap-1.5"></div>
+                          </div>
+                          <div>
+                            <div class="text-[10px] font-bold uppercase tracking-wider text-muted mb-1">Saved Style Presets</div>
+                            <div id="saved-style-presets-list" class="space-y-1 max-h-48 overflow-y-auto studio-scroll"></div>
+                          </div>
+                        </div>
+                      </div>
                     </div>
                   </div>
 
@@ -1897,10 +1926,10 @@
 
   <script src="js/theme.js"></script>
   <script src="js/data-loader.js?v=4.0"></script>
-  <script src="js/studio-research.js?v=5.8"></script>
+  <script src="js/studio-research.js?v=5.9"></script>
   <script src="js/studio-privacy.js?v=5.7"></script>
   <script src="js/studio-vault.js?v=5.7"></script>
-  <script src="js/studio-export.js?v=5.8"></script>
-  <script src="js/studio.js?v=5.8" defer></script>
+  <script src="js/studio-export.js?v=5.9"></script>
+  <script src="js/studio.js?v=5.9" defer></script>
 </body>
 </html>
