@@ -97,10 +97,10 @@ export default {
           const studioSession = await authRequest(request, env);
           if (!studioSession) {
             ctx.waitUntil(recordIntrusionAlert(request, env, {
-              severity: 'warn',
+              severity: 'informational',
               event: 'STUDIO_UNAUTH_VISIT',
-              title: 'Direct /studio Access (Unauthenticated)',
-              details: `Someone navigated directly to ${path}${url.search}`,
+              title: 'Direct /studio Visit (Unauthenticated)',
+              details: `Visited ${sanitizePathForLog(url)}`,
               dedupePath: '/studio'
             }));
           }
@@ -173,6 +173,8 @@ async function handleApi(request, url, env, ctx) {
 
   if (path === '/api/auth/session' && method === 'GET') return handleSessionStatus(request, url, env);
   if (path === '/api/auth/login' && method === 'POST') return handlePasswordLogin(request, url, env);
+  if (path === '/api/auth/recovery-login' && method === 'POST') return handleRecoveryCodeLogin(request, url, env);
+  if (path === '/api/auth/lockdown/deactivate' && method === 'POST') return handleDeactivateLockdown(request, url, env);
   if (path === '/api/auth/logout' && method === 'POST') return handleLogout(request, url, env);
   if (path === '/api/auth/passkey/login-options' && method === 'POST') return handlePasskeyLoginOptions(request, url, env);
   if (path === '/api/auth/passkey/login-verify' && method === 'POST') return handlePasskeyLoginVerify(request, url, env);
@@ -181,13 +183,31 @@ async function handleApi(request, url, env, ctx) {
   if (!session) {
     if (ctx && typeof ctx.waitUntil === 'function') {
       ctx.waitUntil(recordIntrusionAlert(request, env, {
-        severity: 'critical',
+        severity: 'high',
         event: 'ADMIN_API_401',
         title: 'Unauthorized Admin API Probe',
-        details: `${method} ${path} rejected (no owner session)`
+        details: `${method} ${sanitizePathForLog(url)} rejected (no owner session)`
       }));
     }
     return jsonRes({ error: 'Authentication required' }, 401, request);
+  }
+
+  // Detect sudden session anomaly (country/subnet shift) on active owner session
+  if (ctx && typeof ctx.waitUntil === 'function') {
+    ctx.waitUntil(checkSessionAnomaly(request, env, session));
+  }
+
+  // Enforce Emergency Security Lockdown (Read-Only Preservation Mode) for write/publishing endpoints
+  const lockdown = await getLockdownState(env);
+  if (lockdown?.active) {
+    const readOnlyAllowed = method === 'GET' || method === 'HEAD' || path === '/api/auth/step-up' || path === '/api/auth/step-up/passkey-options';
+    if (!readOnlyAllowed) {
+      return jsonRes({
+        error: 'Emergency Security Lockdown active — all write, publishing, media & credential changes are suspended.',
+        lockdownActive: true,
+        activatedAt: lockdown.activatedAt
+      }, 423, request);
+    }
   }
 
   if (path === '/api/auth/passkey/register-options' && method === 'POST') return handlePasskeyRegisterOptions(request, url, env);
@@ -270,13 +290,17 @@ async function handleApi(request, url, env, ctx) {
     return handleRevokeSingleSession(request, env, session, jti);
   }
   if (path === '/api/admin/security/audit' && method === 'GET') {
-    const [logs, pk, activeSessions, globalRl, intrusionAlerts, alertConfig] = await Promise.all([
+    const [logs, pk, activeSessions, globalRl, intrusionAlerts, alertConfig, authPolicy, trustedDevices, lockdownState, recStatus] = await Promise.all([
       env.DB.prepare('SELECT id, event, ip_hash, ua, details, created_at FROM audit_logs ORDER BY created_at DESC LIMIT 80').all(),
       env.DB.prepare('SELECT COUNT(*) AS cnt FROM passkeys').first(),
       getActiveSessionsList(env),
       checkGlobalRL(env),
       getIntrusionAlertsPayload(env),
-      getAlertConfigPublic(env)
+      getAlertConfigPublic(env),
+      getAuthPolicy(env),
+      getTrustedDevices(env),
+      getLockdownState(env),
+      getRecoveryCodesMeta(env)
     ]);
     await touchActiveSession(env, session.jti);
     return jsonRes({
@@ -287,6 +311,10 @@ async function handleApi(request, url, env, ctx) {
       activeSessions: activeSessions.map(s => ({ ...s, current: !!session.jti && s.jti === session.jti })),
       intrusionAlerts,
       alertConfig,
+      authPolicy,
+      trustedDevices,
+      lockdown: lockdownState,
+      recoveryCodes: recStatus,
       securityPolicy: {
         maxFailsPerIp: RL_MAX,
         lockMinutes: RL_LOCK / 60,
@@ -307,6 +335,37 @@ async function handleApi(request, url, env, ctx) {
   }
   if (path === '/api/admin/security/alert-config' && method === 'POST') {
     return handleSaveAlertConfig(request, url, env, session);
+  }
+  if (path === '/api/admin/security/auth-policy' && method === 'POST') {
+    return handleUpdateAuthPolicy(request, env, session);
+  }
+  if (path === '/api/admin/security/recovery-codes' && method === 'POST') {
+    return handleGenerateRecoveryCodes(request, env, session);
+  }
+  if (path.startsWith('/api/admin/security/trusted-devices/') && method === 'DELETE') {
+    return handleRemoveTrustedDevice(request, env, decodeURIComponent(path.slice(38)));
+  }
+  if (path === '/api/admin/security/lockdown/activate' && method === 'POST') {
+    return handleActivateLockdown(request, url, env, session);
+  }
+  if (path === '/api/admin/security/incident-report' && method === 'GET') {
+    return handleExportIncidentReport(request, url, env, session);
+  }
+  if (path === '/api/admin/security/logs/prune' && method === 'POST') {
+    return handlePruneSecurityLogs(request, env, session);
+  }
+  if (path === '/api/admin/backup/verify' && method === 'POST') {
+    return handleVerifyBackupDryRun(request, env);
+  }
+  // Zero-Knowledge Encrypted Private Research Vault (D1 ciphertext + isolated R2 encrypted blobs)
+  if (path === '/api/admin/vault' && method === 'GET') return handleListVaultItems(request, env);
+  if (path === '/api/admin/vault' && method === 'POST') return handleSaveVaultItem(request, env);
+  if (path === '/api/admin/vault/blob' && method === 'POST') return handleUploadVaultBlob(request, env);
+  if (path.startsWith('/api/admin/vault/blob/') && method === 'GET') {
+    return handleDownloadVaultBlob(request, env, decodeURIComponent(path.slice(22)));
+  }
+  if (path.startsWith('/api/admin/vault/') && method === 'DELETE') {
+    return handleDeleteVaultItem(request, env, decodeURIComponent(path.slice(17)));
   }
   if (path === '/api/admin/security/self-audit' && method === 'GET') return handleSecuritySelfAudit(request, url, env, session);
   if (path === '/api/admin/analytics' && method === 'GET') return handleGetAnalytics(request, env);
@@ -366,10 +425,11 @@ async function failAuth(req, env, reason, countGlobal = true) {
       await env.KV.put('rl:global:auth', JSON.stringify(gSt), { expirationTtl: 3600 });
     }
   }
+  const isLockout = st.fails >= RL_MAX;
   await recordIntrusionAlert(req, env, {
-    severity: 'critical',
-    event: st.fails >= RL_MAX ? 'AUTH_LOCKOUT' : 'AUTH_FAIL',
-    title: st.fails >= RL_MAX ? 'Brute-Force Lockout Triggered' : 'Failed Studio Login Attempt',
+    severity: isLockout ? 'medium' : (st.fails >= 2 ? 'medium' : 'low'),
+    event: isLockout ? 'AUTH_LOCKOUT' : 'AUTH_FAIL',
+    title: isLockout ? 'Repeated Auth Failures — IP Lockout Triggered' : (st.fails >= 2 ? 'Repeated Failed Login Attempts' : 'Single Failed Login Attempt'),
     details: `${reason} (attempt #${st.fails}/${RL_MAX})`
   });
   return { fails: st.fails, lockedUntil: st.lockedUntil, remaining: Math.max(0, RL_MAX - st.fails) };
@@ -547,14 +607,71 @@ async function getIntrusionAlertsList(env) {
   } catch { return []; }
 }
 async function getIntrusionAlertsPayload(env) {
-  if (!env.KV) return { items: [], unreadCount: 0, readAt: 0 };
+  if (!env.KV) return { items: [], unreadCount: 0, readAt: 0, dailySummary: { window24h: {}, window7d: {}, uniqueIps24h: 0 } };
   const [items, readRaw] = await Promise.all([
     getIntrusionAlertsList(env),
     env.KV.get('studio:alerts:readAt')
   ]);
   const readAt = Number(readRaw || 0) || 0;
+  const now = Date.now();
+  const c24 = now - 24 * 3600 * 1000;
+  const c7d = now - 7 * 24 * 3600 * 1000;
+  const emptyCounts = () => ({ informational: 0, low: 0, medium: 0, high: 0, critical: 0, total: 0 });
+  const w24 = emptyCounts();
+  const w7 = emptyCounts();
+  const ips24 = new Set();
+  for (const a of items) {
+    const ts = Number(a.timestamp || 0);
+    const sev = normalizeThreatLevel(a.severity, a.event);
+    if (ts >= c7d) {
+      w7[sev] = (w7[sev] || 0) + 1;
+      w7.total++;
+    }
+    if (ts >= c24) {
+      w24[sev] = (w24[sev] || 0) + 1;
+      w24.total++;
+      if (a.ipHash) ips24.add(a.ipHash);
+    }
+  }
   const unreadCount = items.filter(a => Number(a.timestamp || 0) > readAt).length;
-  return { items: items.slice(0, 60), unreadCount, readAt };
+  return {
+    items: items.slice(0, 80).map(a => ({ ...a, severity: normalizeThreatLevel(a.severity, a.event) })),
+    unreadCount,
+    readAt,
+    dailySummary: { window24h: w24, window7d: w7, uniqueIps24h: ips24.size }
+  };
+}
+const THREAT_LEVELS = new Set(['informational', 'low', 'medium', 'high', 'critical']);
+function normalizeThreatLevel(rawSev = '', event = '') {
+  const s = String(rawSev || '').toLowerCase();
+  if (THREAT_LEVELS.has(s)) return s;
+  if (s === 'info' || event === 'STUDIO_UNAUTH_VISIT') return 'informational';
+  if (s === 'warn' || s === 'warning') return 'medium';
+  if (event === 'AUTH_FAIL') return 'low';
+  if (event === 'AUTH_LOCKOUT') return 'medium';
+  if (event === 'ADMIN_API_401' || event === 'LOGIN_ANOMALY_NEW_DEVICE' || event === 'SESSION_ANOMALY') return 'high';
+  if (event === 'PRIVATE_MEDIA_403' || event === 'PRIVATE_MEDIA_SCOPE_VIOLATION' || event === 'LOCKDOWN_ACTIVATED') return 'critical';
+  return 'informational';
+}
+const SENSITIVE_QUERY_KEYS = new Set(['preview', 'token', 'secret', 'key', 'code', 'password', 'passcode', 'pin', 'auth', 'sig', 'signature', 'bot_token', 'recovery']);
+function redactTextSecrets(text = '') {
+  return String(text || '')
+    .replace(/([?&](?:preview|token|secret|key|code|password|passcode|pin|auth|sig|signature|recovery)=)([^&#\s]+)/gi, '$1[REDACTED]')
+    .replace(/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{8,}\b/g, '[REDACTED_JWT]')
+    .replace(/\b\d{6,14}:[A-Za-z0-9_-]{20,}\b/g, '[REDACTED_BOT_TOKEN]');
+}
+function sanitizePathForLog(urlOrStr) {
+  try {
+    const u = urlOrStr instanceof URL ? new URL(urlOrStr.toString()) : new URL(String(urlOrStr || ''), 'https://htet.uk');
+    const clean = new URLSearchParams();
+    for (const [k, v] of u.searchParams.entries()) {
+      clean.append(k, SENSITIVE_QUERY_KEYS.has(k.toLowerCase()) ? '[REDACTED]' : String(v).slice(0, 60));
+    }
+    const qs = clean.toString();
+    return `${u.pathname}${qs ? `?${qs}` : ''}`.slice(0, 180);
+  } catch {
+    return redactTextSecrets(String(urlOrStr || '').slice(0, 180));
+  }
 }
 async function markRecentVisitSignedIn(env, ipHash, method) {
   if (!env.KV || !ipHash) return;
@@ -603,23 +720,18 @@ async function dispatchOutOfBandAlert(env, alert) {
   try {
     const cfg = await getAlertConfigInternal(env);
     if (!cfg.tgToken && !cfg.webhookUrl) return;
-    const coords = (alert.latitude && alert.longitude) ? `${alert.latitude}, ${alert.longitude}` : '';
-    const mapUrl = coords ? `https://maps.google.com/?q=${encodeURIComponent(`${alert.latitude},${alert.longitude}`)}` : '';
+    const approxGeo = [alert.city, alert.region, alert.country].filter(Boolean).join(', ') || (alert.colo ? `Edge ${alert.colo}` : 'Unknown');
     const ygTime = new Date(alert.timestamp).toLocaleString('en-GB', { timeZone: 'Asia/Yangon', hour12: false });
     const lines = [
-      `🚨 Htet Studio Security Alert [${String(alert.severity || 'warn').toUpperCase()}]`,
-      `• Event: ${alert.title || alert.event} (${alert.event})`,
-      `• Details: ${alert.details || alert.path}`,
+      `🛡️ Htet Security Centre [${String(alert.severity || 'informational').toUpperCase()}]`,
+      `• Event: ${redactTextSecrets(alert.title || alert.event)} (${alert.event})`,
+      `• Details: ${redactTextSecrets(alert.details || alert.path || '')}`,
       `• Time (MMT): ${ygTime}`,
-      `• Location: ${alert.location}${alert.postalCode ? ` (${alert.postalCode})` : ''}`,
-      alert.timezone ? `• Visitor TZ: ${alert.timezone}` : '',
-      coords ? `• Coordinates: ${coords}\n• Map: ${mapUrl}` : '',
-      `• IP: ${alert.ip} (hash ${alert.ipHash})`,
+      `• Approx Location: ${approxGeo}${alert.timezone ? ` (${alert.timezone})` : ''}`,
+      `• Client IP (Masked): ${alert.ipMasked || 'hidden'} (hash ${alert.ipHash || '-'})`,
       `• Network: ${alert.asOrganization || 'Unknown ISP'}${alert.asn ? ` (AS${alert.asn})` : ''} · Edge ${alert.colo || '-'}`,
       `• Device: ${alert.device}`,
-      alert.referer ? `• Referer: ${alert.referer}` : '',
-      alert.acceptLanguage ? `• Lang: ${alert.acceptLanguage}` : '',
-      alert.ua ? `• UA: ${alert.ua}` : ''
+      alert.acceptLanguage ? `• Lang: ${alert.acceptLanguage}` : ''
     ].filter(Boolean).join('\n');
 
     const tasks = [];
@@ -631,10 +743,25 @@ async function dispatchOutOfBandAlert(env, alert) {
       }).catch(() => {}));
     }
     if (cfg.webhookUrl) {
+      const sanitizedAlert = {
+        id: alert.id,
+        timestamp: alert.timestamp,
+        severity: alert.severity,
+        event: alert.event,
+        title: redactTextSecrets(alert.title),
+        details: redactTextSecrets(alert.details),
+        path: alert.path,
+        location: approxGeo,
+        ipMasked: alert.ipMasked,
+        ipHash: alert.ipHash,
+        asn: alert.asn,
+        asOrganization: alert.asOrganization,
+        device: alert.device
+      };
       tasks.push(fetch(cfg.webhookUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'User-Agent': 'HtetStudio-SecurityMonitor/1.0' },
-        body: JSON.stringify({ content: lines, text: lines, alert })
+        body: JSON.stringify({ content: lines, text: lines, alert: sanitizedAlert })
       }).catch(() => {}));
     }
     await Promise.all(tasks);
@@ -645,8 +772,11 @@ async function recordIntrusionAlert(req, env, opts = {}) {
     const f = await extractClientForensics(req);
     const u = new URL(req.url);
     const event = String(opts.event || 'STUDIO_ALERT');
-    const severity = String(opts.severity || 'warn');
-    if (env.KV && (event === 'STUDIO_UNAUTH_VISIT' || event === 'PRIVATE_MEDIA_403' || event === 'ADMIN_API_401')) {
+    const severity = normalizeThreatLevel(opts.severity, event);
+    const safePath = sanitizePathForLog(u);
+    const safeDetails = redactTextSecrets(opts.details || '');
+    const safeReferer = redactTextSecrets(f.referer || '');
+    if (env.KV && (event === 'STUDIO_UNAUTH_VISIT' || event === 'PRIVATE_MEDIA_403' || event === 'PRIVATE_MEDIA_SCOPE_VIOLATION' || event === 'ADMIN_API_401' || event === 'SESSION_ANOMALY')) {
       const dedupeKey = `alert:dedupe:${f.ipHash}:${event}:${opts.dedupePath || u.pathname}`;
       const seen = await env.KV.get(dedupeKey);
       if (seen) return null;
@@ -658,18 +788,23 @@ async function recordIntrusionAlert(req, env, opts = {}) {
       severity,
       event,
       title: String(opts.title || event),
-      details: String(opts.details || ''),
-      path: `${u.pathname}${u.search}`.slice(0, 180),
+      details: safeDetails,
+      path: safePath,
       method: req.method || 'GET',
-      ...f
+      ...f,
+      referer: safeReferer
     };
     if (env.KV) {
       const list = await getIntrusionAlertsList(env);
       list.unshift(alert);
       await env.KV.put('studio:alerts:list', JSON.stringify(list.slice(0, 100)), { expirationTtl: 30 * 86400 });
     }
-    await logAudit(req, env, event, `${opts.details || alert.path} | ${f.location} | IP ${f.ip} | ${f.asOrganization || (f.asn ? `AS${f.asn}` : '')} | ${f.device}`);
-    await dispatchOutOfBandAlert(env, alert);
+    await logAudit(req, env, event, `${safeDetails || safePath} | ${f.location} | IP ${f.ipMasked} | ${f.asOrganization || (f.asn ? `AS${f.asn}` : '')} | ${f.device}`);
+    if (severity !== 'informational' || opts.forceNotify) {
+      await dispatchOutOfBandAlert(env, alert);
+    } else if (event === 'STUDIO_UNAUTH_VISIT') {
+      await dispatchOutOfBandAlert(env, alert);
+    }
     return alert;
   } catch { return null; }
 }
@@ -736,17 +871,106 @@ async function handleSaveAlertConfig(req, url, env, session) {
   }
   return jsonRes({ ok: true, alertConfig: await getAlertConfigPublic(env) }, 200, req);
 }
-async function getActiveSessionsList(env) {
+async function getLockdownState(env) {
+  if (!env.KV) return { active: false };
+  try {
+    const raw = await env.KV.get('security:lockdown', 'json');
+    return raw && raw.active ? raw : { active: false };
+  } catch { return { active: false }; }
+}
+async function getAuthPolicy(env) {
+  const out = { passkeyOnly: false };
+  if (!env.DB) return out;
+  try {
+    const r = await env.DB.prepare("SELECT value FROM auth_config WHERE key = 'passkey_only'").first();
+    out.passkeyOnly = r?.value === '1';
+  } catch {}
+  return out;
+}
+async function getTrustedDevices(env) {
   if (!env.KV) return [];
   try {
-    const list = await env.KV.get('sess:list', 'json');
-    const nowMs = Date.now();
-    return Array.isArray(list) ? list.filter(x => x && x.expiresAt > nowMs) : [];
+    const list = await env.KV.get('owner:trusted_devices', 'json');
+    return Array.isArray(list) ? list : [];
   } catch { return []; }
 }
-async function saveActiveSessionsList(env, list) {
-  if (!env.KV) return;
-  try { await env.KV.put('sess:list', JSON.stringify(list.slice(0, 25)), { expirationTtl: SESSION_TTL }); } catch {}
+async function getRecoveryCodesMeta(env) {
+  if (!env.DB) return { configured: false, remaining: 0, total: 0 };
+  try {
+    const r = await env.DB.prepare("SELECT value FROM auth_config WHERE key = 'recovery_codes_json'").first();
+    const list = safeJson(r?.value || '');
+    if (!Array.isArray(list)) return { configured: false, remaining: 0, total: 0 };
+    return {
+      configured: list.length > 0,
+      remaining: list.filter(x => !x.usedAt).length,
+      total: list.length
+    };
+  } catch { return { configured: false, remaining: 0, total: 0 }; }
+}
+async function hashRecoveryCode(rawCode, saltHex, env) {
+  const norm = String(rawCode || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const secret = env.SESSION_SECRET || 'htet-studio-fallback-recovery-key';
+  const k = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const sig = await crypto.subtle.sign('HMAC', k, enc.encode(`${saltHex}:${norm}`));
+  return toHex(new Uint8Array(sig));
+}
+async function recordAndCheckDeviceLogin(req, env, method) {
+  const f = await extractClientForensics(req);
+  if (!env.KV) return { isNewDevice: false, forensics: f };
+  const fpKey = `${f.device}|${f.country || f.colo}|${f.asn || 0}`;
+  const list = await getTrustedDevices(env);
+  const existing = list.find(d => d.fpKey === fpKey);
+  const isNewDevice = list.length > 0 && !existing;
+  const now = Date.now();
+  if (existing) {
+    existing.lastSeenAt = now;
+    existing.location = f.location;
+    existing.ipMasked = f.ipMasked;
+    existing.lastMethod = method;
+  } else {
+    list.unshift({
+      id: crypto.randomUUID().slice(0, 10),
+      fpKey,
+      device: f.device,
+      location: f.location,
+      country: f.country,
+      asn: f.asn,
+      asOrganization: f.asOrganization,
+      ipMasked: f.ipMasked,
+      trustedAt: now,
+      lastSeenAt: now,
+      lastMethod: method
+    });
+  }
+  await env.KV.put('owner:trusted_devices', JSON.stringify(list.slice(0, 20)), { expirationTtl: 180 * 86400 });
+  if (isNewDevice) {
+    await recordIntrusionAlert(req, env, {
+      severity: 'high',
+      event: 'LOGIN_ANOMALY_NEW_DEVICE',
+      title: 'New Device / Location Sign-In Detected',
+      details: `Owner signed in via ${method} from unrecognized ${f.device} (${f.location})`,
+      forceNotify: true
+    });
+  }
+  return { isNewDevice, forensics: f };
+}
+async function checkSessionAnomaly(req, env, session) {
+  if (!env.KV || !session?.jti) return;
+  try {
+    const f = await extractClientForensics(req);
+    const list = await getActiveSessionsList(env);
+    const cur = list.find(x => x.jti === session.jti);
+    if (!cur) return;
+    if (cur.country && f.country && cur.country !== f.country) {
+      await recordIntrusionAlert(req, env, {
+        severity: 'high',
+        event: 'SESSION_ANOMALY',
+        title: 'Suspicious Session Country Shift',
+        details: `Session ${session.jti.slice(0, 8)} shifted from ${cur.country} to ${f.country} (${f.device})`,
+        forceNotify: true
+      });
+    }
+  } catch {}
 }
 async function recordActiveSession(req, env, jti, method, nowSec, sv, replaceAllOthers = false) {
   const f = await extractClientForensics(req);
@@ -755,6 +979,7 @@ async function recordActiveSession(req, env, jti, method, nowSec, sv, replaceAll
     method,
     sv,
     device: f.device,
+    country: f.country,
     ua: f.ua.slice(0, 90),
     ipHash: f.ipHash,
     ipMasked: f.ipMasked,
@@ -790,17 +1015,41 @@ async function issueSession(req, url, env, method, extra = {}, replaceAllOthers 
   const jti = crypto.randomUUID();
   const sv = await getSessionVersion(env);
   const tok = await signJwt({ sub: 'htet-owner', role: 'owner', method, sv, iat: now, exp: now + SESSION_TTL, jti }, env);
-  await recordActiveSession(req, env, jti, method, now, sv, replaceAllOthers);
+  await Promise.all([
+    recordActiveSession(req, env, jti, method, now, sv, replaceAllOthers),
+    recordAndCheckDeviceLogin(req, env, method)
+  ]);
   return jsonRes({ ok: true, authenticated: true, method, jti, expiresAt: (now + SESSION_TTL) * 1000, ...extra }, 200, req, { 'Set-Cookie': sessionCookieHdr(tok, url) });
 }
 async function handleSessionStatus(req, url, env) {
-  const [s, rl, globalRl] = await Promise.all([authRequest(req, env), checkRL(req, env), checkGlobalRL(env)]);
+  const [s, rl, globalRl, lockdown, policy] = await Promise.all([
+    authRequest(req, env),
+    checkRL(req, env),
+    checkGlobalRL(env),
+    getLockdownState(env),
+    getAuthPolicy(env)
+  ]);
   if (s?.jti) await touchActiveSession(env, s.jti);
   let passkeyCount = 0;
   if (env.DB) { try { const r = await env.DB.prepare('SELECT COUNT(*) AS cnt FROM passkeys').first(); passkeyCount = Number(r?.cnt || 0); } catch {} }
-  return jsonRes({ authenticated: !!s, method: s?.method || null, jti: s?.jti || null, expiresAt: s ? s.exp * 1000 : null, passkeyCount, rpId: getRpId(req, url), security: { ...rl, globalLocked: !!globalRl.locked, globalLockedUntil: globalRl.lockedUntil || null } }, 200, req);
+  return jsonRes({
+    authenticated: !!s,
+    method: s?.method || null,
+    jti: s?.jti || null,
+    expiresAt: s ? s.exp * 1000 : null,
+    passkeyCount,
+    passkeyOnly: !!policy.passkeyOnly,
+    lockdown,
+    rpId: getRpId(req, url),
+    security: { ...rl, globalLocked: !!globalRl.locked, globalLockedUntil: globalRl.lockedUntil || null }
+  }, 200, req);
 }
 async function handlePasswordLogin(req, url, env) {
+  const policy = await getAuthPolicy(env);
+  if (policy.passkeyOnly) {
+    await failAuth(req, env, 'Password login attempted while Passkey-only mode active', false);
+    return jsonRes({ error: 'Passkey-only mode is active. Sign in with Touch ID / Passkey or an offline Recovery Code.' }, 403, req);
+  }
   const [rl, globalRl] = await Promise.all([checkRL(req, env), checkGlobalRL(env)]);
   if (globalRl.locked) return jsonRes({ error: 'Global Brute-Force Shield active (30m). Use a registered Passkey or wait.', lockedUntil: globalRl.lockedUntil * 1000, remaining: 0 }, 429, req, { 'Retry-After': String(globalRl.retryAfter) });
   if (rl.locked) return jsonRes({ error: 'Too many failed attempts. Locked for 15 minutes.', lockedUntil: rl.lockedUntil * 1000, remaining: 0 }, 429, req, { 'Retry-After': String(rl.retryAfter) });
@@ -831,6 +1080,310 @@ async function handlePasswordLogin(req, url, env) {
   }
   await logAudit(req, env, 'AUTH_LOGIN_PASSWORD', 'Signed in via password + PIN');
   return issueSession(req, url, env, 'password+pin');
+}
+async function verifyAndConsumeRecoveryCode(req, env, rawCode) {
+  if (!env.DB) return false;
+  const r = await env.DB.prepare("SELECT value FROM auth_config WHERE key = 'recovery_codes_json'").first();
+  const list = safeJson(r?.value || '');
+  if (!Array.isArray(list)) return false;
+  let matchIdx = -1;
+  for (let i = 0; i < list.length; i++) {
+    const c = list[i];
+    if (!c || c.usedAt || !c.salt || !c.hash) continue;
+    const candHash = await hashRecoveryCode(rawCode, c.salt, env);
+    if (timingSafeEq(fromHex(candHash), fromHex(c.hash))) {
+      matchIdx = i;
+      break;
+    }
+  }
+  if (matchIdx === -1) return false;
+  list[matchIdx].usedAt = Date.now();
+  await env.DB.prepare('INSERT OR REPLACE INTO auth_config (key, value, updated_at) VALUES (?, ?, ?)').bind('recovery_codes_json', JSON.stringify(list), Date.now()).run();
+  return true;
+}
+async function handleRecoveryCodeLogin(req, url, env) {
+  const [rl, globalRl] = await Promise.all([checkRL(req, env), checkGlobalRL(env)]);
+  if (globalRl.locked || rl.locked) return jsonRes({ error: 'Rate limit lockout active. Try again later.' }, 429, req);
+  const b = await readJson(req);
+  const rawCode = String(b?.recoveryCode || '').trim();
+  if (!rawCode) return jsonRes({ error: 'Recovery code required' }, 400, req);
+  const ok = await verifyAndConsumeRecoveryCode(req, env, rawCode);
+  if (!ok) {
+    const f = await failAuth(req, env, 'Invalid recovery code', true);
+    return jsonRes({ error: 'Recovery code မမှန်ကန်ပါ (သို့) အသုံးပြုပြီးသားဖြစ်နေပါသည်။', remaining: f.remaining }, 401, req);
+  }
+  await clearRL(req, env);
+  await recordIntrusionAlert(req, env, {
+    severity: 'high',
+    event: 'RECOVERY_CODE_USED',
+    title: 'Offline Recovery Code Used to Sign In',
+    details: 'One-time recovery code was consumed for emergency access',
+    forceNotify: true
+  });
+  return issueSession(req, url, env, 'recovery-code');
+}
+async function handleUpdateAuthPolicy(req, env, session) {
+  const stepErr = await requireFreshStepUp(req, env, session);
+  if (stepErr) return stepErr;
+  const b = await readJson(req);
+  const enablePasskeyOnly = Boolean(b?.passkeyOnly);
+  if (enablePasskeyOnly && env.DB) {
+    const pk = await env.DB.prepare('SELECT COUNT(*) AS cnt FROM passkeys').first();
+    if (Number(pk?.cnt || 0) < 1) {
+      return jsonRes({ error: 'Passkey-only Mode ဖွင့်ရန် Passkey အနည်းဆုံး ၁ ခု အရင်ထည့်သွင်းပါ။' }, 400, req);
+    }
+  }
+  if (env.DB) {
+    await env.DB.prepare('INSERT OR REPLACE INTO auth_config (key, value, updated_at) VALUES (?, ?, ?)').bind('passkey_only', enablePasskeyOnly ? '1' : '0', Date.now()).run();
+  }
+  await logAudit(req, env, 'AUTH_POLICY_UPDATED', `passkeyOnly=${enablePasskeyOnly}`);
+  return jsonRes({ ok: true, authPolicy: { passkeyOnly: enablePasskeyOnly } }, 200, req);
+}
+async function handleGenerateRecoveryCodes(req, env, session) {
+  if (!env.DB) return jsonRes({ error: 'DB missing' }, 500, req);
+  const stepErr = await requireFreshStepUp(req, env, session);
+  if (stepErr) return stepErr;
+  const alpha = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const plaintext = [];
+  const stored = [];
+  for (let i = 0; i < 10; i++) {
+    const rnd = crypto.getRandomValues(new Uint8Array(12));
+    let segs = '';
+    for (let j = 0; j < 12; j++) {
+      if (j > 0 && j % 4 === 0) segs += '-';
+      segs += alpha[rnd[j] % alpha.length];
+    }
+    const full = `HTET-${segs}`;
+    const salt = toHex(crypto.getRandomValues(new Uint8Array(16)));
+    const hash = await hashRecoveryCode(full, salt, env);
+    plaintext.push(full);
+    stored.push({ id: i + 1, salt, hash, usedAt: null });
+  }
+  await env.DB.prepare('INSERT OR REPLACE INTO auth_config (key, value, updated_at) VALUES (?, ?, ?)').bind('recovery_codes_json', JSON.stringify(stored), Date.now()).run();
+  await logAudit(req, env, 'RECOVERY_CODES_GENERATED', 'Generated 10 fresh one-time recovery codes');
+  return jsonRes({ ok: true, codes: plaintext, total: plaintext.length }, 200, req);
+}
+async function handleRemoveTrustedDevice(req, env, devId) {
+  if (!env.KV || !devId) return jsonRes({ error: 'Invalid device ID' }, 400, req);
+  const list = await getTrustedDevices(env);
+  await env.KV.put('owner:trusted_devices', JSON.stringify(list.filter(d => d.id !== devId)), { expirationTtl: 180 * 86400 });
+  await logAudit(req, env, 'TRUSTED_DEVICE_REMOVED', `Removed trusted device ${devId}`);
+  return jsonRes({ ok: true, id: devId }, 200, req);
+}
+async function handleActivateLockdown(req, url, env, session) {
+  const stepErr = await requireFreshStepUp(req, env, session);
+  if (stepErr) return stepErr;
+  const b = await readJson(req);
+  const reason = redactTextSecrets(String(b?.reason || 'Manual owner-initiated Emergency Security Lockdown').slice(0, 160));
+  const now = Date.now();
+  if (env.KV) {
+    await env.KV.put('security:lockdown', JSON.stringify({
+      active: true,
+      activatedAt: now,
+      reason,
+      activatedByMethod: session?.method || 'owner'
+    }), { expirationTtl: 30 * 86400 });
+    await env.KV.delete('sess:list');
+  }
+  if (env.DB) {
+    try {
+      const sv = (await getSessionVersion(env)) + 1;
+      await env.DB.prepare('INSERT OR REPLACE INTO auth_config (key, value, updated_at) VALUES (?, ?, ?)').bind('session_version', String(sv), now).run();
+    } catch {}
+  }
+  await recordIntrusionAlert(req, env, {
+    severity: 'critical',
+    event: 'LOCKDOWN_ACTIVATED',
+    title: 'Emergency Security Lockdown Activated',
+    details: `${reason} — All sessions revoked, previews/private media suspended, write APIs locked`,
+    forceNotify: true
+  });
+  return jsonRes({ ok: true, lockdownActive: true, activatedAt: now }, 200, req, { 'Set-Cookie': sessionCookieHdr('', url, 0), 'Clear-Site-Data': '"cookies"' });
+}
+async function handleDeactivateLockdown(req, url, env) {
+  const [rl, globalRl] = await Promise.all([checkRL(req, env), checkGlobalRL(env)]);
+  if (rl.locked || globalRl.locked) return jsonRes({ error: 'Rate limit active. Wait before unlocking lockdown.' }, 429, req);
+  const b = await readJson(req);
+  let method = '';
+  if (b?.challengeId && b?.credential) {
+    const pkCheck = await verifyPasskeyAssertion(req, url, env, String(b.challengeId), b.credential);
+    if (!pkCheck.ok) return jsonRes({ error: pkCheck.error }, pkCheck.status, req);
+    method = `passkey:${pkCheck.pk.label}`;
+  } else if (b?.recoveryCode && b?.password) {
+    const { passwordHash } = await getCredHashes(env);
+    const pwOk = await verifyPbkdf2(String(b.password || ''), passwordHash);
+    const rcOk = pwOk ? await verifyAndConsumeRecoveryCode(req, env, String(b.recoveryCode)) : false;
+    if (!pwOk || !rcOk) {
+      await failAuth(req, env, 'Invalid password or recovery code during lockdown unlock', true);
+      return jsonRes({ error: 'Password သို့မဟုတ် Recovery Code မှားယွင်းနေပါသည်။' }, 401, req);
+    }
+    method = 'recovery-override';
+  } else {
+    return jsonRes({ error: 'Lockdown ဖျက်သိမ်းရန် Passkey (Touch ID) သို့မဟုတ် Master Password + Recovery Code လိုအပ်ပါသည်။' }, 400, req);
+  }
+  if (env.KV) await env.KV.delete('security:lockdown');
+  await clearRL(req, env);
+  await logAudit(req, env, 'LOCKDOWN_DEACTIVATED', `Deactivated via ${method}`);
+  return issueSession(req, url, env, method, { lockdownDeactivated: true });
+}
+async function handleExportIncidentReport(req, url, env, session) {
+  const [intrusionAlerts, lockdown, policy, activeSessions, logs] = await Promise.all([
+    getIntrusionAlertsPayload(env),
+    getLockdownState(env),
+    getAuthPolicy(env),
+    getActiveSessionsList(env),
+    env.DB ? env.DB.prepare('SELECT id, event, ip_hash, ua, details, created_at FROM audit_logs ORDER BY created_at DESC LIMIT 120').all() : Promise.resolve({ results: [] })
+  ]);
+  await logAudit(req, env, 'INCIDENT_REPORT_EXPORTED', `Exported report (${intrusionAlerts.items.length} alerts)`);
+  const report = {
+    schema: 'htet-security-incident-report-v1',
+    exportedAt: new Date().toISOString(),
+    domain: getEffectiveHost(req, url),
+    lockdownState: lockdown,
+    authPolicy: policy,
+    dailySummary: intrusionAlerts.dailySummary,
+    activeSessionsCount: activeSessions.length,
+    alerts: intrusionAlerts.items.map(a => ({ ...a, details: redactTextSecrets(a.details), path: sanitizePathForLog(a.path) })),
+    auditLogs: (logs.results || []).map(l => ({ ...l, details: redactTextSecrets(l.details) }))
+  };
+  return new Response(JSON.stringify(report, null, 2), {
+    status: 200,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Content-Disposition': `attachment; filename="htet-security-report-${new Date().toISOString().slice(0, 10)}.json"`,
+      'Cache-Control': 'private, no-store, max-age=0',
+      ...corsHeaders(req)
+    }
+  });
+}
+async function handlePruneSecurityLogs(req, env, session) {
+  const stepErr = await requireFreshStepUp(req, env, session);
+  if (stepErr) return stepErr;
+  const b = await readJson(req);
+  const days = Math.max(7, Math.min(365, Number(b?.retentionDays || 90)));
+  const cutoff = Date.now() - days * 86400 * 1000;
+  let pruned = 0;
+  if (env.DB) {
+    const res = await env.DB.prepare('DELETE FROM audit_logs WHERE created_at < ?').bind(cutoff).run();
+    pruned = Number(res?.meta?.changes || 0);
+  }
+  await logAudit(req, env, 'SECURITY_LOGS_PRUNED', `Pruned ${pruned} audit logs older than ${days} days`);
+  return jsonRes({ ok: true, pruned, retentionDays: days }, 200, req);
+}
+async function handleVerifyBackupDryRun(req, env) {
+  const b = await readJson(req);
+  if (!b || !b.tables) return jsonRes({ ok: false, error: 'Invalid backup snapshot structure' }, 400, req);
+  const t = b.tables;
+  let checksumValid = null;
+  if (b.integritySha256) {
+    checksumValid = (await sha256Hex(JSON.stringify(t))) === b.integritySha256;
+  }
+  const counts = {
+    articles: Array.isArray(t.articles) ? t.articles.length : 0,
+    posts: Array.isArray(t.posts) ? t.posts.length : 0,
+    publications: Array.isArray(t.publications) ? t.publications.length : 0,
+    revisions: Array.isArray(t.revisions) ? t.revisions.length : 0,
+    drafts: Array.isArray(t.drafts) ? t.drafts.length : 0,
+    media: Array.isArray(t.media_items) ? t.media_items.length : 0
+  };
+  await logAudit(req, env, 'BACKUP_DRYRUN_VERIFIED', `Integrity=${checksumValid === false ? 'FAILED' : 'OK'} items=${counts.articles + counts.posts + counts.publications}`);
+  return jsonRes({
+    ok: checksumValid !== false,
+    checksumPresent: Boolean(b.integritySha256),
+    checksumValid,
+    counts,
+    exportedAt: b.exportedAt || null
+  }, checksumValid === false ? 400 : 200, req);
+}
+async function ensureVaultTable(env) {
+  if (!env.DB) return;
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS vault_items (
+    id TEXT PRIMARY KEY,
+    label TEXT,
+    category TEXT,
+    salt TEXT NOT NULL,
+    iv TEXT NOT NULL,
+    ciphertext TEXT NOT NULL,
+    attachment_key TEXT,
+    attachment_name TEXT,
+    attachment_size INTEGER DEFAULT 0,
+    created_at INTEGER,
+    updated_at INTEGER
+  )`).run();
+}
+async function handleListVaultItems(req, env) {
+  if (!env.DB) return jsonRes({ items: [] }, 200, req);
+  await ensureVaultTable(env);
+  const r = await env.DB.prepare('SELECT id, label, category, salt, iv, ciphertext, attachment_key, attachment_name, attachment_size, created_at, updated_at FROM vault_items ORDER BY updated_at DESC LIMIT 200').all();
+  return jsonRes({ items: r.results || [] }, 200, req);
+}
+async function handleSaveVaultItem(req, env) {
+  if (!env.DB) return jsonRes({ error: 'DB missing' }, 500, req);
+  await ensureVaultTable(env);
+  const b = await readJson(req);
+  if (!b?.salt || !b?.iv || !b?.ciphertext) return jsonRes({ error: 'Encrypted vault payload missing salt/iv/ciphertext' }, 400, req);
+  const id = normId(b.id, 'vault');
+  const now = Date.now();
+  const ex = await env.DB.prepare('SELECT created_at FROM vault_items WHERE id = ?').bind(id).first();
+  await env.DB.prepare('INSERT OR REPLACE INTO vault_items (id, label, category, salt, iv, ciphertext, attachment_key, attachment_name, attachment_size, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(
+      id,
+      String(b.label || 'Encrypted Record').slice(0, 80),
+      String(b.category || 'research').slice(0, 40),
+      String(b.salt).slice(0, 80),
+      String(b.iv).slice(0, 64),
+      String(b.ciphertext),
+      b.attachment_key ? String(b.attachment_key).slice(0, 140) : null,
+      b.attachment_name ? String(b.attachment_name).slice(0, 120) : null,
+      Number(b.attachment_size || 0),
+      Number(ex?.created_at || now),
+      now
+    ).run();
+  await logAudit(req, env, 'VAULT_ITEM_SAVED', `Saved zero-knowledge encrypted entry ${id}`);
+  return jsonRes({ ok: true, id, updatedAt: now }, 200, req);
+}
+async function handleDeleteVaultItem(req, env, id) {
+  if (!env.DB || !id) return jsonRes({ error: 'Invalid vault ID' }, 400, req);
+  await ensureVaultTable(env);
+  const ex = await env.DB.prepare('SELECT attachment_key FROM vault_items WHERE id = ?').bind(id).first();
+  if (ex?.attachment_key && env.CDN_BUCKET && String(ex.attachment_key).startsWith('vault-blobs/')) {
+    try { await env.CDN_BUCKET.delete(ex.attachment_key); } catch {}
+  }
+  await env.DB.prepare('DELETE FROM vault_items WHERE id = ?').bind(id).run();
+  await logAudit(req, env, 'VAULT_ITEM_DELETED', `Deleted encrypted entry ${id}`);
+  return jsonRes({ ok: true, id }, 200, req);
+}
+async function handleUploadVaultBlob(req, env) {
+  if (!env.CDN_BUCKET) return jsonRes({ error: 'R2 not configured' }, 500, req);
+  const ct = (req.headers.get('content-type') || '').toLowerCase();
+  if (!ct.includes('application/octet-stream') && !ct.includes('multipart/form-data')) {
+    return jsonRes({ error: 'Expected binary encrypted payload' }, 400, req);
+  }
+  const buf = ct.includes('multipart/form-data')
+    ? await (await req.formData()).get('file')?.arrayBuffer()
+    : await req.arrayBuffer();
+  if (!buf || buf.byteLength === 0) return jsonRes({ error: 'Empty encrypted blob' }, 400, req);
+  if (buf.byteLength > MAX_UPLOAD_BYTES) return jsonRes({ error: 'Exceeds 50 MB' }, 413, req);
+  const key = `vault-blobs/${new Date().toISOString().slice(0, 10)}-${crypto.randomUUID().slice(0, 12)}.htetenc`;
+  await env.CDN_BUCKET.put(key, buf, { httpMetadata: { contentType: 'application/octet-stream', cacheControl: 'private, no-store' } });
+  await logAudit(req, env, 'VAULT_BLOB_UPLOADED', `${key} (${buf.byteLength} bytes)`);
+  return jsonRes({ ok: true, key, size: buf.byteLength }, 200, req);
+}
+async function handleDownloadVaultBlob(req, env, rawKey) {
+  if (!env.CDN_BUCKET) return jsonRes({ error: 'R2 not configured' }, 500, req);
+  const key = String(rawKey || '').replace(/^\/+/, '');
+  if (!key.startsWith('vault-blobs/')) return jsonRes({ error: 'Invalid vault blob key' }, 400, req);
+  const obj = await env.CDN_BUCKET.get(key);
+  if (!obj) return new Response('Encrypted vault blob not found', { status: 404 });
+  return new Response(obj.body, {
+    status: 200,
+    headers: {
+      'Content-Type': 'application/octet-stream',
+      'Cache-Control': 'private, no-store, no-cache, max-age=0',
+      'X-Content-Type-Options': 'nosniff',
+      ...corsHeaders(req)
+    }
+  });
 }
 async function requireFreshStepUp(req, env, session) {
   const nowSec = Math.floor(Date.now() / 1000);
@@ -1489,6 +2042,29 @@ async function savePreviewIndex(env, list) {
   try { await env.KV.put('preview:idx', JSON.stringify(list.slice(0, 60)), { expirationTtl: 30 * 24 * 3600 }); } catch {}
 }
 
+function extractScopedMediaKeys(payload) {
+  const keys = new Set();
+  if (!payload || typeof payload !== 'object') return [];
+  const fields = [
+    payload.content_mm,
+    payload.content_en,
+    payload.cover_image,
+    payload.image,
+    payload.pdf_file,
+    payload.pdf_download,
+    payload.pdf_url
+  ];
+  for (const raw of fields) {
+    const str = String(raw || '');
+    const re = /(?:\/api\/)?(private-media\/[A-Za-z0-9._\/-]+)/g;
+    let m;
+    while ((m = re.exec(str)) !== null) {
+      keys.add(m[1]);
+    }
+  }
+  return Array.from(keys);
+}
+
 async function handleCreatePreviewLink(req, url, env) {
   if (!env.KV) return jsonRes({ error: 'KV not configured' }, 500, req);
   const b = await readJson(req);
@@ -1497,17 +2073,26 @@ async function handleCreatePreviewLink(req, url, env) {
   if (!id) return jsonRes({ error: 'Save the draft first to generate a private preview link.' }, 400, req);
   const ttlDays = Math.min(30, Math.max(1, Number(b?.ttlDays || 7)));
   const label = String(b?.label || `Reviewer Link (${ttlDays}d)`).slice(0, 80);
+  const allowDownloads = b?.allowDownloads !== false;
+  let allowedMedia = [];
+  if (env.DB) {
+    try {
+      const row = await env.DB.prepare(`SELECT payload FROM ${kind} WHERE id = ?`).bind(id).first();
+      const parsed = row?.payload ? safeJson(row.payload) : null;
+      if (parsed) allowedMedia = extractScopedMediaKeys(parsed);
+    } catch {}
+  }
   const token = `${toB64u(crypto.getRandomValues(new Uint8Array(24)))}`;
   const now = Date.now();
   const ttlSec = ttlDays * 24 * 3600;
-  const entry = { token, kind, id, label, createdAt: now, expiresAt: now + ttlSec * 1000, views: 0, lastAccessedAt: null };
+  const entry = { token, kind, id, label, allowDownloads, allowedMedia, createdAt: now, expiresAt: now + ttlSec * 1000, views: 0, lastAccessedAt: null };
   await env.KV.put(`preview:${token}`, JSON.stringify(entry), { expirationTtl: ttlSec });
   const idx = await getPreviewIndex(env);
   idx.unshift(entry);
   await savePreviewIndex(env, idx);
-  await logAudit(req, env, 'PREVIEW_LINK_CREATED', `${kind}:${id} (${label}, ${ttlDays}d)`);
+  await logAudit(req, env, 'PREVIEW_LINK_CREATED', `${kind}:${id} (${label}, ${ttlDays}d, scopedMedia=${allowedMedia.length})`);
   const origin = `https://${getEffectiveHost(req, url)}`;
-  return jsonRes({ ok: true, token, label, ttlDays, previewUrl: `${origin}/article.html?id=${encodeURIComponent(id)}&preview=${encodeURIComponent(token)}`, expiresAt: entry.expiresAt }, 200, req);
+  return jsonRes({ ok: true, token, label, ttlDays, allowDownloads, scopedMediaCount: allowedMedia.length, previewUrl: `${origin}/article.html?id=${encodeURIComponent(id)}&preview=${encodeURIComponent(token)}`, expiresAt: entry.expiresAt }, 200, req);
 }
 
 async function handleListPreviewLinks(req, url, env) {
@@ -1534,6 +2119,8 @@ async function handleRevokePreviewLink(req, env, token) {
 }
 
 async function handlePublicPreview(req, url, env) {
+  const lockdown = await getLockdownState(env);
+  if (lockdown?.active) return jsonRes({ error: 'Preview links suspended during Emergency Security Lockdown' }, 403, req);
   const token = url.searchParams.get('token') || '';
   if (!token || !env.KV || !env.DB) return jsonRes({ error: 'Invalid or expired preview token' }, 404, req);
   const meta = await env.KV.get(`preview:${token}`, 'json');
@@ -1929,14 +2516,17 @@ async function handleSecuritySelfAudit(req, url, env, session) {
   const svgOk = !/(?:<script|<foreignObject|onload=)/i.test(svgSanitized);
   const pbkdfOk = passwordHash.startsWith('pbkdf2_sha256_x6$600000$') || passwordHash.startsWith('pbkdf2_sha256$');
   const is600k = passwordHash.startsWith('pbkdf2_sha256_x6$600000$');
+  const redactionOk = sanitizePathForLog('/article.html?id=test&preview=SECRET_TOK_123') === '/article.html?id=test&preview=%5BREDACTED%5D';
+  const scopeOk = extractScopedMediaKeys({ content_mm: '<img src="/api/private-media/images/a.png">', pdf_file: '/api/private-media/docs/b.pdf' }).length === 2;
   const checks = [
     { name: 'Domain & HTTPS Origin', ok: getEffectiveHost(req, url) === 'htet.uk' || url.protocol === 'https:', detail: `${getEffectiveHost(req, url)} (RP ID: ${getRpId(req, url)})` },
     { name: 'Cloudflare D1 Database', ok: dbOk, detail: dbOk ? 'Connected & responsive' : 'D1 error' },
-    { name: 'Cloudflare KV Rate Limiter & Revocation', ok: kvOk, detail: kvOk ? 'IP 5-fail lockout + Global 15-fail shield + Session/Preview revocation active' : 'KV unavailable' },
-    { name: 'Cloudflare R2 + Private Media Isolation', ok: !!env.CDN_BUCKET, detail: env.CDN_BUCKET ? '/api/private-media/* authenticated via Owner Session or Preview Token' : 'Missing R2 binding' },
+    { name: 'Cloudflare KV Rate Limiter & Revocation', ok: kvOk, detail: kvOk ? 'IP 5-fail lockout + Global 15-fail shield + Lockdown/Session revocation active' : 'KV unavailable' },
+    { name: 'Scoped Private Media & Preview Isolation', ok: !!env.CDN_BUCKET && scopeOk, detail: env.CDN_BUCKET ? '/api/private-media/* restricted to Owner or article-scoped Preview Token media + download audit logs' : 'Missing R2 binding' },
+    { name: 'OWASP Log Redaction & 5-Tier Threat Radar', ok: redactionOk, detail: redactionOk ? 'Sensitive query tokens (?preview, ?token, JWT) auto-redacted; 5-tier severity classification active' : 'Log redaction check failed' },
     { name: 'PBKDF2-SHA256 Master Password + PIN', ok: pbkdfOk && (passcodeHash.startsWith('pbkdf2_sha256')), detail: is600k ? '600,000 effective chained iterations (OWASP target) + parallel timing' : '100,000 legacy hash — auto-upgrades to 600,000 chained rounds on next password login/rotation', warn: !is600k },
-    { name: 'Session JWT + SameSite=Strict + Step-Up Auth', ok: !!session && !!env.SESSION_SECRET, detail: `Method: ${session?.method || 'unknown'}, sv=${await getSessionVersion(env)}, step-up enforced >10m` },
-    { name: 'WebAuthn Passkeys (UV=Required)', ok: pkCount > 0, detail: pkCount > 0 ? `${pkCount} hardware passkey(s) with biometric/PIN UV required` : '0 registered yet — register Touch ID / Passkey below', warn: pkCount === 0 },
+    { name: 'Session JWT + SameSite=Strict + Anomaly Guard', ok: !!session && !!env.SESSION_SECRET, detail: `Method: ${session?.method || 'unknown'}, sv=${await getSessionVersion(env)}, new-device & country-shift alerts active` },
+    { name: 'WebAuthn Passkeys (UV=Required)', ok: pkCount > 0, detail: pkCount > 0 ? `${pkCount} passkey(s) with biometric/PIN UV required` : '0 registered yet — register Touch ID / Passkey or Recovery Codes below', warn: pkCount === 0 },
     { name: 'Tokenizer Allowlist HTML & SVG Sanitizer', ok: xssOk && svgOk, detail: xssOk && svgOk ? '6 XSS bypass vectors (nested script, entity URI, srcdoc, CSS url, SVG foreignObject) blocked live' : 'Sanitizer probe failed' },
     { name: 'Strict Admin CSP & Cache Isolation', ok: !STUDIO_CSP.includes("'unsafe-inline'") || (STUDIO_CSP.includes("script-src 'self'") && STUDIO_CSP.includes("frame-ancestors 'none'")), detail: "Studio CSP: script-src 'self', object-src 'none', frame-ancestors 'none', CDN-Cache-Control: no-store" }
   ];
@@ -2058,29 +2648,59 @@ async function serveMergedDataJson(req, url, env) {
   });
 }
 
+async function getScopedMediaForPreview(env, meta) {
+  if (Array.isArray(meta?.allowedMedia)) return meta.allowedMedia;
+  if (!env.DB || !meta?.kind || !meta?.id || !ALLOWED_KINDS.has(meta.kind)) return [];
+  try {
+    const row = await env.DB.prepare(`SELECT payload FROM ${meta.kind} WHERE id = ?`).bind(meta.id).first();
+    const parsed = row?.payload ? safeJson(row.payload) : null;
+    return parsed ? extractScopedMediaKeys(parsed) : [];
+  } catch { return []; }
+}
+
 async function servePrivateR2Media(req, url, env, ctx) {
+  const denyHdrs = { 'Cache-Control': 'private, no-store, max-age=0', 'CDN-Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' };
+  const lockdown = await getLockdownState(env);
+  if (lockdown?.active) {
+    return new Response('Forbidden — Private Media Suspended (Emergency Lockdown)', { status: 403, headers: denyHdrs });
+  }
+  const key = url.pathname.replace(/^\/(?:api\/)?/, '');
   const session = await authRequest(req, env);
   let allowed = !!session;
+  let previewMeta = null;
+  let scopeDenied = false;
   if (!allowed && env.KV) {
     const token = url.searchParams.get('preview') || '';
     if (token) {
       const meta = await env.KV.get(`preview:${token}`, 'json');
-      if (meta && meta.expiresAt > Date.now()) allowed = true;
+      if (meta && meta.expiresAt > Date.now()) {
+        const scoped = await getScopedMediaForPreview(env, meta);
+        const isDocExt = /\.(pdf|docx|epub|md)$/i.test(key);
+        if (scoped.includes(key) && (!isDocExt || meta.allowDownloads !== false)) {
+          allowed = true;
+          previewMeta = meta;
+        } else {
+          scopeDenied = true;
+        }
+      }
     }
   }
-  const denyHdrs = { 'Cache-Control': 'private, no-store, max-age=0', 'CDN-Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' };
   if (!allowed) {
     const alertJob = recordIntrusionAlert(req, env, {
       severity: 'critical',
-      event: 'PRIVATE_MEDIA_403',
-      title: 'Blocked Private Draft Media Access',
-      details: `Unauthorized request to ${url.pathname}`
+      event: scopeDenied ? 'PRIVATE_MEDIA_SCOPE_VIOLATION' : 'PRIVATE_MEDIA_403',
+      title: scopeDenied ? 'Preview Token Scope Violation on Private Media' : 'Blocked Private Draft Media Access',
+      details: scopeDenied ? `Token tried accessing unpermitted private media: ${key}` : `Unauthorized request to ${sanitizePathForLog(url)}`
     });
     if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(alertJob);
     else await alertJob;
-    return new Response('Forbidden — Private Draft Media', { status: 403, headers: denyHdrs });
+    return new Response(scopeDenied ? 'Forbidden — Media Not Authorized For This Preview Link' : 'Forbidden — Private Draft Media', { status: 403, headers: denyHdrs });
   }
-  const key = url.pathname.replace(/^\/(?:api\/)?/, '');
+  if (previewMeta) {
+    const auditJob = logAudit(req, env, 'PREVIEW_MEDIA_ACCESS', `${previewMeta.kind}:${previewMeta.id} (${previewMeta.label}) -> ${key}`);
+    if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(auditJob);
+    else await auditJob;
+  }
   const obj = await env.CDN_BUCKET.get(key, { range: req.headers, onlyIf: req.headers });
   if (!obj) return new Response('Private media not found', { status: 404, headers: denyHdrs });
   const h = new Headers(); obj.writeHttpMetadata(h);
@@ -2249,7 +2869,10 @@ function decorateAsset(resp, url) {
 }
 async function logAudit(req, env, event, details = '') {
   if (!env.DB) return;
-  try { await env.DB.prepare('INSERT INTO audit_logs (event, ip_hash, ua, details, created_at) VALUES (?, ?, ?, ?, ?)').bind(event, await ipHashOf(req), String(req.headers.get('User-Agent') || '').slice(0, 140), String(details).slice(0, 240), Date.now()).run(); } catch {}
+  try {
+    const cleanDetails = redactTextSecrets(String(details)).slice(0, 240);
+    await env.DB.prepare('INSERT INTO audit_logs (event, ip_hash, ua, details, created_at) VALUES (?, ?, ?, ?, ?)').bind(event, await ipHashOf(req), String(req.headers.get('User-Agent') || '').slice(0, 140), cleanDetails, Date.now()).run();
+  } catch {}
 }
 function corsHeaders(req) {
   const origin = req.headers.get('Origin') || '';
@@ -2283,3 +2906,15 @@ function toB64u(b) { let s = ''; for (let i = 0; i < b.length; i++) s += String.
 function fromB64u(s) { const b = atob((s + (s.length % 4 === 0 ? '' : '='.repeat(4 - s.length % 4))).replace(/-/g, '+').replace(/_/g, '/')); const o = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) o[i] = b.charCodeAt(i); return o; }
 function escapeHtml(s) { return s ? s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') : ''; }
 function escapeAttr(s) { return s ? s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;') : ''; }
+
+export {
+  sanitizeHtml,
+  sanitizeSvg,
+  sanitizePathForLog,
+  redactTextSecrets,
+  normalizeThreatLevel,
+  extractScopedMediaKeys,
+  derivePbkdf2x6,
+  hashPbkdf2,
+  verifyPbkdf2
+};

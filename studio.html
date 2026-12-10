@@ -241,6 +241,15 @@
         </p>
       </div>
 
+      <!-- Emergency Security Lockdown Banner on Lock Gate -->
+      <div id="lockdown-auth-banner" role="alert" class="hidden mb-5 p-4 rounded-2xl bg-rose-600/15 border border-rose-500/50 text-rose-800 dark:text-rose-200 text-xs space-y-2">
+        <div class="font-bold flex items-center gap-2 text-sm">
+          <i class="ri-alarm-warning-fill text-rose-600 text-base" aria-hidden="true"></i>
+          <span>Emergency Security Lockdown Active (Read-Only Mode)</span>
+        </div>
+        <p>Public Archive ကို ပုံမှန်ဖတ်ရှုနိုင်သော်လည်း Admin APIs၊ Preview Links နှင့် Private Media များကို ယာယီပိတ်ထားပါသည်။ Lockdown ဖြုတ်ချရန် Touch ID / Passkey (သို့) Password + Recovery Code ဖြင့် ဝင်ရောက်ပါ။</p>
+      </div>
+
       <!-- Rate limit / Error Alert -->
       <div id="auth-error-box" role="alert" class="hidden mb-5 p-3.5 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs flex items-start gap-2.5">
         <i class="ri-error-warning-fill text-base shrink-0 mt-0.5" aria-hidden="true"></i>
@@ -292,6 +301,18 @@
           <span>Studio ဖွင့်လှစ်ရန် (Unlock Studio)</span>
         </button>
       </form>
+
+      <div class="mt-4 pt-3 border-t border-hairline text-center">
+        <button id="btn-toggle-recovery-login" type="button" class="text-[11px] font-semibold text-muted hover:text-vermilion underline cursor-pointer">
+          🔑 Use Offline Recovery Code / Unlock Emergency Lockdown
+        </button>
+        <div id="recovery-login-box" class="hidden mt-3 p-3.5 rounded-2xl bg-cream border border-hairline space-y-2 text-left text-xs">
+          <label for="recovery-code-input" class="block font-semibold text-charcoal">One-Time Recovery Code (HTET-XXXX-XXXX-XXXX)</label>
+          <input id="recovery-code-input" type="text" autocomplete="off" placeholder="HTET-XXXX-XXXX-XXXX" class="studio-field studio-focusable w-full px-3 py-2 rounded-xl border border-hairline bg-card font-mono text-xs uppercase">
+          <input id="recovery-lockdown-pw" type="password" autocomplete="off" placeholder="Master Password (Required only when unlocking Emergency Lockdown)" class="hidden studio-field studio-focusable w-full px-3 py-2 rounded-xl border border-hairline bg-card text-xs">
+          <button id="btn-submit-recovery-login" type="button" class="studio-focusable w-full py-2.5 rounded-xl bg-charcoal text-ivory font-bold cursor-pointer">Verify &amp; Sign In with Recovery Code</button>
+        </div>
+      </div>
     </section>
   </section>
 
@@ -324,9 +345,13 @@
           <i class="ri-bar-chart-grouped-line" aria-hidden="true"></i>
           <span>Analytics</span>
         </button>
+        <button type="button" data-studio-tab="vault" class="studio-tab-btn px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 text-muted hover:text-charcoal hover:bg-cream cursor-pointer">
+          <i class="ri-safe-2-line" aria-hidden="true"></i>
+          <span>Private Vault</span>
+        </button>
         <button type="button" data-studio-tab="security" class="studio-tab-btn px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 text-muted hover:text-charcoal hover:bg-cream cursor-pointer">
           <i class="ri-shield-user-line" aria-hidden="true"></i>
-          <span>Security &amp; Backup</span>
+          <span>Security Centre</span>
         </button>
       </nav>
 
@@ -891,6 +916,10 @@
                     <option value="30">⏳ 30 Days Expiry</option>
                   </select>
                 </div>
+                <label class="flex items-center gap-2 text-[11px] text-charcoal cursor-pointer">
+                  <input id="preview-allow-downloads" type="checkbox" checked class="accent-vermilion rounded">
+                  <span>Allow reviewer to download scoped PDF/DOCX attachments</span>
+                </label>
                 <button id="btn-create-preview-link" type="button" class="studio-focusable w-full py-2 px-3 rounded-xl bg-charcoal text-ivory text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer hover:opacity-90">
                   <i class="ri-share-forward-line" aria-hidden="true"></i>
                   <span>Create Private Preview Link</span>
@@ -1109,7 +1138,97 @@
     </section>
 
     <!-- ======================================================================
-         TAB 6: P0 SECURITY SELF-AUDIT, PASSKEYS, BACKUP & AUDIT LOGS
+         TAB 5.5: ZERO-KNOWLEDGE ENCRYPTED PRIVATE RESEARCH VAULT
+         ==================================================================== -->
+    <section id="tab-vault" class="studio-tab-panel hidden space-y-5">
+      <div class="bg-card border border-hairline rounded-3xl p-5 sm:p-6 space-y-4">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 class="font-serif-editorial text-lg sm:text-xl font-bold flex items-center gap-2">
+              <i class="ri-safe-2-fill text-vermilion" aria-hidden="true"></i>
+              <span>Zero-Knowledge Encrypted Private Research Vault</span>
+            </h2>
+            <p class="text-xs text-muted mt-0.5">သီးခြား Encryption Passphrase ဖြင့် Browser ထဲတွင် AES-256-GCM (PBKDF2 600k) ဖြင့်သာ Lock ချသိမ်းဆည်းပါသည်။ Server / Cloudflare D1 / R2 တွင် Ciphertext အဖြစ်သာ ရှိနေမည်ဖြစ်ပြီး Passphrase မရှိဘဲ မည်သူမှ ဖတ်ရှုမရပါ။</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5 text-[10px] font-semibold">
+            <span class="px-2 py-1 rounded-full bg-cream border border-hairline text-muted">1. Public Archive</span>
+            <span class="px-2 py-1 rounded-full bg-cream border border-hairline text-muted">2. Private Drafts</span>
+            <span class="px-2 py-1 rounded-full bg-cream border border-hairline text-muted">3. Scoped Reviewer</span>
+            <span class="px-2 py-1 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">4. Encrypted Research Vault</span>
+          </div>
+        </div>
+
+        <!-- Locked Vault Prompt -->
+        <div id="vault-lock-screen" class="p-5 rounded-2xl bg-cream border border-hairline max-w-xl space-y-3">
+          <div class="font-bold text-sm text-charcoal flex items-center gap-2">
+            <i class="ri-lock-2-fill text-vermilion" aria-hidden="true"></i>
+            <span>Vault Passphrase ဖြင့် ဖွင့်လှစ်ပါ (Independent Zero-Knowledge Key)</span>
+          </div>
+          <p class="text-[11px] text-muted">ဤ Vault Passphrase ကို Master Login Password နှင့် မတူညီသော စကားဝှက်အဖြစ် သီးခြားအသုံးပြုပါ။ မေ့လျော့ပါက Server မှ ပြန်လည်ရယူပေးနိုင်မည် မဟုတ်ပါ။</p>
+          <div class="flex flex-wrap gap-2">
+            <input id="vault-passphrase-input" type="password" autocomplete="off" minlength="8" placeholder="Vault Encryption Passphrase (min 8 chars)..." class="studio-field studio-focusable flex-1 min-w-[220px] px-3.5 py-2.5 rounded-xl border border-hairline bg-card text-xs">
+            <select id="vault-autolock-mins" aria-label="Vault Auto-lock Timer" class="studio-focusable px-3 py-2.5 rounded-xl border border-hairline bg-card text-xs font-semibold">
+              <option value="5" selected>⏱️ Auto-lock: 5m</option>
+              <option value="15">⏱️ Auto-lock: 15m</option>
+              <option value="30">⏱️ Auto-lock: 30m</option>
+            </select>
+            <button id="btn-unlock-vault" type="button" class="studio-focusable px-4 py-2.5 rounded-xl bg-charcoal text-ivory text-xs font-bold cursor-pointer hover:opacity-90">
+              🔓 Unlock Vault
+            </button>
+          </div>
+        </div>
+
+        <!-- Unlocked Vault Workspace -->
+        <div id="vault-unlocked-area" class="hidden space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-xs">
+            <span class="font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
+              <i class="ri-shield-keyhole-fill" aria-hidden="true"></i> Vault Unlocked in Memory Only (AES-256-GCM · 600k PBKDF2)
+            </span>
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="btn-export-vault-offline" type="button" class="studio-focusable px-3 py-1.5 rounded-xl bg-card border border-hairline text-xs font-semibold cursor-pointer">⬇️ Export Offline .htetvault</button>
+              <button id="btn-lock-vault" type="button" class="studio-focusable px-3 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-bold cursor-pointer">🔒 Lock Vault Now</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <div class="p-4 rounded-2xl bg-cream border border-hairline space-y-3 text-xs">
+              <h3 class="font-bold text-sm text-charcoal">New Encrypted Research Entry</h3>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input id="vault-entry-label" type="text" placeholder="Short Non-Sensitive Label (e.g. Case Ref #4)" class="studio-field studio-focusable px-3 py-2 rounded-xl border border-hairline bg-card">
+                <select id="vault-entry-cat" aria-label="Vault Category" class="studio-focusable px-3 py-2 rounded-xl border border-hairline bg-card font-semibold">
+                  <option value="research">🔬 Sensitive Research Data</option>
+                  <option value="interview">🎙️ Protected Source / Interview</option>
+                  <option value="evidence">📁 Confidential Evidence</option>
+                  <option value="keys">🔑 Key / Recovery Notes</option>
+                </select>
+              </div>
+              <textarea id="vault-entry-secret" rows="6" placeholder="Confidential content (encrypted in browser before upload)..." class="studio-field studio-focusable w-full px-3 py-2.5 rounded-xl border border-hairline bg-card font-sans-ui"></textarea>
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <label class="text-[11px] font-semibold text-charcoal cursor-pointer flex items-center gap-1.5 px-3 py-2 rounded-xl bg-card border border-hairline hover:border-vermilion/40">
+                  <i class="ri-attachment-2 text-vermilion" aria-hidden="true"></i>
+                  <span id="vault-attachment-label">Attach Encrypted File (PDF/DOCX/IMG, max 50MB)</span>
+                  <input id="vault-attachment-file" type="file" class="hidden">
+                </label>
+                <button id="btn-save-vault-entry" type="button" class="studio-focusable px-4 py-2 rounded-xl bg-vermilion text-white font-bold cursor-pointer">
+                  🔐 Encrypt &amp; Save to Vault
+                </button>
+              </div>
+            </div>
+
+            <div class="space-y-3">
+              <div class="flex items-center justify-between">
+                <h3 class="font-bold text-sm text-charcoal">Stored Encrypted Entries (<span id="vault-count">0</span>)</h3>
+                <button id="btn-refresh-vault" type="button" class="text-xs text-vermilion font-semibold hover:underline cursor-pointer">Refresh</button>
+              </div>
+              <div id="vault-items-list" class="space-y-2.5 max-h-[420px] overflow-y-auto studio-scroll text-xs"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         TAB 6: HTET SECURITY CENTRE (AUDIT, THREAT RADAR, LOCKDOWN & BACKUP)
          ==================================================================== -->
     <section id="tab-security" class="studio-tab-panel hidden space-y-5">
 
@@ -1153,6 +1272,25 @@
               ♻️ Restore (.json / .htetbak)
               <input id="restore-backup-input" type="file" accept=".json,.htetbak" class="hidden">
             </label>
+            <label class="studio-focusable px-3.5 py-2.5 rounded-xl bg-cream border border-hairline hover:border-vermilion/40 text-xs font-semibold cursor-pointer">
+              🧪 Dry-Run Verify Backup
+              <input id="verify-backup-input" type="file" accept=".json,.htetbak" class="hidden">
+            </label>
+          </div>
+          <!-- 3-2-1 Disaster Recovery Strategy Tracker -->
+          <div id="backup-321-tracker" class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px] pt-1">
+            <div class="p-2.5 rounded-xl bg-cream border border-hairline">
+              <div class="font-bold text-charcoal">1. Cloud Primary (D1 + R2)</div>
+              <div id="tracker-r2-status" class="text-muted">Checking snapshots...</div>
+            </div>
+            <div class="p-2.5 rounded-xl bg-cream border border-hairline">
+              <div class="font-bold text-charcoal">2. Encrypted Local (.htetbak)</div>
+              <div id="tracker-local-status" class="text-muted">Not downloaded this device yet</div>
+            </div>
+            <div class="p-2.5 rounded-xl bg-cream border border-hairline">
+              <div class="font-bold text-charcoal">3. Off-site Independent Copy</div>
+              <div class="text-muted">Export .htetbak + .htetvault to SSD / external drive</div>
+            </div>
           </div>
           <div class="pt-3 border-t border-hairline space-y-2">
             <div class="flex items-center justify-between text-xs font-semibold text-charcoal">
@@ -1166,18 +1304,24 @@
         </div>
       </div>
 
-      <!-- Unauthorized /studio Access & Geolocation Intrusion Radar -->
+      <!-- Unauthorized /studio Access & 5-Tier Geolocation Intrusion Radar -->
       <div id="intrusion-alerts-section" class="bg-card border border-hairline rounded-3xl p-5 sm:p-6 space-y-4">
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 class="font-serif-editorial text-lg font-bold flex flex-wrap items-center gap-2">
               <i class="ri-radar-line text-rose-600" aria-hidden="true"></i>
-              <span>/studio ဝင်ရောက်မှုနှင့် တည်နေရာ စောင့်ကြည့်စနစ် (Intrusion Radar)</span>
+              <span>Htet Security Centre — Threat Classification &amp; Intrusion Radar</span>
               <span id="intrusion-alerts-count" class="px-2 py-0.5 rounded-full bg-cream border border-hairline text-muted text-[11px] font-mono font-bold">0 Unread</span>
             </h2>
-            <p class="text-xs text-muted mt-0.5">Public link တွင် မပါဝင်သော <span class="font-mono">/studio</span> လင့်ခ်ကို Login မရှိဘဲ တမင်ဝင်ရောက်သူ (သို့) စမ်းသပ်တိုက်ခိုက်သူများ၏ တည်နေရာ၊ မြေပုံ၊ IP၊ ISP နှင့် စက်အချက်အလက်အစုံအလင်ကို မှတ်တမ်းတင် သတိပေးပါသည်</p>
+            <p class="text-xs text-muted mt-0.5">OWASP Logging Standard အတိုင်း Secret Token များ ဖယ်ရှားထားပြီး 5-Tier Threat Classification ဖြင့် ဝင်ရောက်မှု၊ Login Anomaly နှင့် Sensitive Data Access များကို ခွဲခြားသတိပေးပါသည်</p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
+            <button id="btn-export-incident-report" type="button" class="studio-focusable px-3 py-1.5 rounded-xl bg-cream border border-hairline hover:border-vermilion/40 text-xs font-semibold cursor-pointer">
+              📄 Incident Report
+            </button>
+            <button id="btn-prune-logs" type="button" class="studio-focusable px-3 py-1.5 rounded-xl bg-cream border border-hairline text-xs font-semibold cursor-pointer" title="Delete audit logs older than 90 days">
+              🧹 Prune &gt;90d
+            </button>
             <button id="btn-toggle-alert-config" type="button" class="studio-focusable px-3 py-1.5 rounded-xl bg-cream border border-hairline hover:border-vermilion/40 text-xs font-semibold cursor-pointer">
               🔔 Telegram / Webhook Alerts
             </button>
@@ -1189,6 +1333,23 @@
               Clear Log
             </button>
           </div>
+        </div>
+
+        <!-- Daily Security Summary (24h & 7d) + Severity Filter Chips -->
+        <div id="security-daily-summary" class="grid grid-cols-2 sm:grid-cols-6 gap-2 text-xs"></div>
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <div id="radar-severity-filters" class="flex flex-wrap items-center gap-1.5 text-[11px]" role="group" aria-label="Filter Threats by Level">
+            <button type="button" data-threat-filter="all" class="radar-sev-btn px-2.5 py-1 rounded-lg bg-vermilion text-white font-bold cursor-pointer">All</button>
+            <button type="button" data-threat-filter="critical" class="radar-sev-btn px-2.5 py-1 rounded-lg bg-cream border border-hairline text-charcoal font-semibold cursor-pointer">Critical</button>
+            <button type="button" data-threat-filter="high" class="radar-sev-btn px-2.5 py-1 rounded-lg bg-cream border border-hairline text-charcoal font-semibold cursor-pointer">High</button>
+            <button type="button" data-threat-filter="medium" class="radar-sev-btn px-2.5 py-1 rounded-lg bg-cream border border-hairline text-charcoal font-semibold cursor-pointer">Medium</button>
+            <button type="button" data-threat-filter="low" class="radar-sev-btn px-2.5 py-1 rounded-lg bg-cream border border-hairline text-charcoal font-semibold cursor-pointer">Low</button>
+            <button type="button" data-threat-filter="informational" class="radar-sev-btn px-2.5 py-1 rounded-lg bg-cream border border-hairline text-charcoal font-semibold cursor-pointer">Informational</button>
+          </div>
+          <label class="flex items-center gap-1.5 text-[11px] font-semibold text-charcoal cursor-pointer">
+            <input id="radar-collapse-dups" type="checkbox" checked class="accent-vermilion rounded">
+            <span>Duplicate Alert Filtering (Collapse repeated probes)</span>
+          </label>
         </div>
 
         <div id="alert-config-panel" class="hidden rounded-2xl border border-hairline bg-cream p-4 space-y-3 text-xs">
@@ -1242,6 +1403,67 @@
         </div>
         <div id="security-policy-badges" class="flex flex-wrap items-center gap-1.5 text-[11px]"></div>
         <div id="active-sessions-list" class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs"></div>
+      </div>
+
+      <!-- Emergency Security Lockdown & Advanced Auth Controls Row -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <!-- Emergency Security Lockdown (Non-Destructive Incident Response) -->
+        <div id="emergency-lockdown-card" class="bg-card border border-rose-500/30 rounded-3xl p-5 sm:p-6 space-y-4">
+          <div class="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h2 class="font-serif-editorial text-lg font-bold flex items-center gap-2 text-rose-700 dark:text-rose-300">
+                <i class="ri-alarm-warning-fill" aria-hidden="true"></i>
+                <span>Emergency Security Lockdown</span>
+              </h2>
+              <p class="text-xs text-muted mt-0.5">Account ထိခိုက်ခံရသည်ဟု သံသယရှိပါက Website တစ်ခုလုံးကို မဖျက်ဘဲ Public Archive ကို Read-Only ဖွင့်ထားကာ Admin/Publishing များကို ချက်ချင်းပိတ်သိမ်းနိုင်ပါသည်</p>
+            </div>
+          </div>
+          <ul class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px] text-charcoal">
+            <li>• Active Sessions အားလုံး ရုပ်သိမ်းခြင်း</li>
+            <li>• Private Preview Links အားလုံး ပိတ်ခြင်း</li>
+            <li>• Publishing &amp; Write APIs ခေတ္တပိတ်ခြင်း</li>
+            <li>• Private Media Access ရပ်ဆိုင်းခြင်း</li>
+            <li>• Public Website Read-Only ထိန်းသိမ်းခြင်း</li>
+            <li>• Recovery / Passkey ဖြင့်သာ ပြန်ဖွင့်နိုင်ခြင်း</li>
+          </ul>
+          <div class="flex flex-wrap items-center gap-2 pt-1">
+            <input id="lockdown-reason-input" type="text" placeholder="Optional reason (e.g. Lost phone / suspect login)..." class="studio-field studio-focusable flex-1 min-w-[200px] px-3 py-2 rounded-xl border border-hairline bg-cream text-xs">
+            <button id="btn-activate-lockdown" type="button" class="studio-focusable px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer">
+              🚨 Activate Lockdown
+            </button>
+          </div>
+        </div>
+
+        <!-- Advanced Auth: Passkey-Only Mode, Offline Recovery Codes & Trusted Devices -->
+        <div class="bg-card border border-hairline rounded-3xl p-5 sm:p-6 space-y-4">
+          <h2 class="font-serif-editorial text-lg font-bold flex items-center gap-2">
+            <i class="ri-shield-star-fill text-vermilion" aria-hidden="true"></i>
+            <span>Advanced Auth · Recovery Codes &amp; Trusted Devices</span>
+          </h2>
+          <div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-2xl bg-cream border border-hairline text-xs">
+            <div>
+              <div class="font-bold text-charcoal">Passkey-Only Sign-In Mode</div>
+              <div class="text-[11px] text-muted">Hardware Key မရှိလျှင်လည်း Mac Touch ID / iCloud Passkey + Recovery Codes ဖြင့် ရပါသည် (Password login ပိတ်မည်)</div>
+            </div>
+            <label class="inline-flex items-center gap-2 font-bold cursor-pointer">
+              <input id="chk-passkey-only" type="checkbox" class="accent-vermilion w-4 h-4">
+              <span id="passkey-only-label">Off</span>
+            </label>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-2xl bg-cream border border-hairline text-xs">
+            <div>
+              <div class="font-bold text-charcoal">One-Time Offline Recovery Codes</div>
+              <div id="recovery-codes-status" class="text-[11px] text-muted">Not generated yet — generate 10 emergency codes</div>
+            </div>
+            <button id="btn-gen-recovery-codes" type="button" class="studio-focusable px-3 py-2 rounded-xl bg-charcoal text-ivory text-xs font-bold cursor-pointer">
+              🔑 Generate 10 Codes
+            </button>
+          </div>
+          <div class="space-y-1.5">
+            <div class="text-[11px] font-bold text-muted uppercase tracking-wider">Trusted Devices &amp; Known Login Locations</div>
+            <div id="trusted-devices-list" class="space-y-1.5 max-h-36 overflow-y-auto studio-scroll text-xs"></div>
+          </div>
+        </div>
       </div>
 
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
@@ -1508,8 +1730,11 @@
     <button type="button" role="menuitem" data-menu-tab="analytics" class="studio-tb-menu-item font-semibold">
       <span class="flex items-center gap-2"><i class="ri-bar-chart-grouped-line text-vermilion" aria-hidden="true"></i>Analytics</span>
     </button>
+    <button type="button" role="menuitem" data-menu-tab="vault" class="studio-tb-menu-item font-semibold">
+      <span class="flex items-center gap-2"><i class="ri-safe-2-line text-vermilion" aria-hidden="true"></i>Private Vault</span>
+    </button>
     <button type="button" role="menuitem" data-menu-tab="security" class="studio-tb-menu-item font-semibold">
-      <span class="flex items-center gap-2"><i class="ri-shield-user-line text-vermilion" aria-hidden="true"></i>Security &amp; Backup</span>
+      <span class="flex items-center gap-2"><i class="ri-shield-user-line text-vermilion" aria-hidden="true"></i>Security Centre</span>
     </button>
   </div>
 
@@ -1538,10 +1763,55 @@
     </div>
   </dialog>
 
+  <!-- 7. One-Time Recovery Codes Display Dialog -->
+  <dialog id="studio-recovery-dialog" closedby="any" aria-labelledby="recovery-modal-title" class="studio-dialog w-full max-w-md">
+    <div class="p-6 space-y-4 text-xs">
+      <div class="flex items-center justify-between gap-2">
+        <h1 id="recovery-modal-title" class="font-serif-editorial text-lg font-bold flex items-center gap-2">
+          <i class="ri-key-2-fill text-vermilion" aria-hidden="true"></i>
+          <span>One-Time Offline Recovery Codes</span>
+        </h1>
+        <form method="dialog">
+          <button type="submit" aria-label="Close Recovery Codes" class="studio-focusable p-1.5 rounded-lg hover:bg-cream text-muted cursor-pointer"><i class="ri-close-line text-lg" aria-hidden="true"></i></button>
+        </form>
+      </div>
+      <p class="text-muted">ဤ Recovery Code ၁၀ ခုကို လုံခြုံသော Offline နေရာ (Password Manager သို့ Paper) တွင် သိမ်းဆည်းပါ။ ယခု Dialog ပိတ်သွားပြီးပါက ပြန်လည်မြင်ရမည် မဟုတ်ပါ။</p>
+      <div id="recovery-codes-grid" class="grid grid-cols-2 gap-2 p-3.5 rounded-2xl bg-cream border border-hairline font-mono text-xs font-bold text-charcoal"></div>
+      <div class="flex flex-wrap gap-2">
+        <button id="btn-copy-recovery-codes" type="button" class="studio-focusable flex-1 py-2 px-3 rounded-xl bg-charcoal text-ivory font-bold cursor-pointer">Copy All Codes</button>
+        <button id="btn-download-recovery-codes" type="button" class="studio-focusable flex-1 py-2 px-3 rounded-xl bg-vermilion text-white font-bold cursor-pointer">Download .txt</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- 8. Pre-Publication Digital Identity & Privacy Shield Dialog -->
+  <dialog id="studio-privacy-dialog" closedby="any" aria-labelledby="privacy-modal-title" class="studio-dialog w-full max-w-lg">
+    <div class="p-6 space-y-4 text-xs">
+      <div class="flex items-center justify-between gap-2">
+        <h1 id="privacy-modal-title" class="font-serif-editorial text-lg font-bold flex items-center gap-2">
+          <i class="ri-shield-check-fill text-amber-600" aria-hidden="true"></i>
+          <span>Pre-Publication Privacy &amp; Identity Check</span>
+        </h1>
+        <form method="dialog">
+          <button type="submit" aria-label="Close Privacy Check" class="studio-focusable p-1.5 rounded-lg hover:bg-cream text-muted cursor-pointer"><i class="ri-close-line text-lg" aria-hidden="true"></i></button>
+        </form>
+      </div>
+      <p class="text-muted">မထုတ်ဝေမီ စာမူအတွင်း ကိုယ်ရေးအချက်အလက် (Phone, Email, IP) နှင့် Tracking Link (`utm_`, `fbclid` စသည်) များ ပါဝင်မှု ရှိ/မရှိ စစ်ဆေးတွေ့ရှိချက်များ-</p>
+      <div id="privacy-findings-list" class="space-y-2 max-h-60 overflow-y-auto studio-scroll"></div>
+      <div class="flex flex-wrap justify-end gap-2 pt-2 border-t border-hairline">
+        <button id="btn-clean-tracking-links" type="button" class="hidden studio-focusable px-3.5 py-2 rounded-xl bg-emerald-600 text-white font-bold cursor-pointer">🧹 Clean Tracking Params</button>
+        <button id="btn-cancel-privacy-pub" type="button" class="studio-focusable px-3.5 py-2 rounded-xl bg-cream border border-hairline font-semibold cursor-pointer">Go Back &amp; Edit</button>
+        <button id="btn-proceed-privacy-pub" type="button" class="studio-focusable px-3.5 py-2 rounded-xl bg-vermilion text-white font-bold cursor-pointer">Publish Anyway</button>
+      </div>
+    </div>
+  </dialog>
+
   <script src="js/theme.js"></script>
   <script src="js/data-loader.js?v=4.0"></script>
   <script src="js/studio-research.js?v=4.6"></script>
-  <script src="js/studio-export.js?v=5.4"></script>
-  <script src="js/studio.js?v=5.6" defer></script>
+  <script src="js/studio-privacy.js?v=5.7"></script>
+  <script src="js/studio-vault.js?v=5.7"></script>
+  <script src="js/studio-export.js?v=5.7"></script>
+  <script src="js/studio.js?v=5.7" defer></script>
 </body>
 </html>

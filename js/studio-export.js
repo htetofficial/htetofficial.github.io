@@ -590,7 +590,7 @@
     const xmlStr = (await zip.getText(mainDocPath)) || (await zip.getText('word/document.xml'));
     if (!xmlStr) throw new Error('word/document.xml not found inside DOCX');
 
-    const [stylesXml, numberingXml, relsXml, fnRelsXml, enRelsXml, footnotesXml, endnotesXml, coreXml] = await Promise.all([
+    const [stylesXml, numberingXml, relsXml, fnRelsXml, enRelsXml, footnotesXml, endnotesXml, coreXml, commentsXml] = await Promise.all([
       zip.getText(`${docDir}styles.xml`),
       zip.getText(`${docDir}numbering.xml`),
       zip.getText(`${docDir}_rels/${docFileName}.rels`),
@@ -598,7 +598,8 @@
       zip.getText(`${docDir}_rels/endnotes.xml.rels`),
       zip.getText(`${docDir}footnotes.xml`),
       zip.getText(`${docDir}endnotes.xml`),
-      zip.getText('docProps/core.xml')
+      zip.getText('docProps/core.xml'),
+      zip.getText(`${docDir}comments.xml`)
     ]);
 
     const stylesData = parseStylesXml(stylesXml);
@@ -1136,6 +1137,9 @@
     }
 
     meta.footnotesCount = collectedNotes.length;
+    meta.privacyFindings = window.HtetPrivacy?.inspectDocxXmlPrivacy
+      ? window.HtetPrivacy.inspectDocxXmlPrivacy({ coreXml, commentsXml, docXml: xmlStr })
+      : [];
     return { html: outBlocks.join('\n') || '<p></p>', meta };
   }
 

@@ -34,7 +34,15 @@
     siteItems: { articles: [], posts: [], publications: [] },
     mediaItems: [],
     viewCounts: {},
-    pickerTarget: 'inline'
+    pickerTarget: 'inline',
+    lockdownActive: false,
+    radarFilter: 'all',
+    radarCollapseDups: true,
+    lastAlertsPayload: null,
+    vaultPassphrase: '',
+    vaultItems: [],
+    vaultAutoLockTimer: 0,
+    lastRecoveryCodes: []
   };
 
   const $ = (sel) => document.querySelector(sel);
@@ -147,7 +155,13 @@
       const s = await apiFetch('/api/auth/session');
       state.authenticated = Boolean(s.authenticated);
       state.method = s.method || null;
-      if (s.security?.locked && s.security.lockedUntil) {
+      state.lockdownActive = Boolean(s.lockdown?.active);
+      $('#lockdown-auth-banner')?.classList.toggle('hidden', !state.lockdownActive);
+      $('#recovery-lockdown-pw')?.classList.toggle('hidden', !state.lockdownActive);
+      if (state.lockdownActive) $('#recovery-login-box')?.classList.remove('hidden');
+      if (s.passkeyOnly && !state.authenticated) {
+        showAuthError('🔒 Passkey-only Mode ဖွင့်ထားပါသည် — Touch ID / Passkey (သို့) Recovery Code ဖြင့်သာ ဝင်ရောက်ပါ။');
+      } else if (s.security?.locked && s.security.lockedUntil) {
         const mins = Math.max(1, Math.ceil((s.security.lockedUntil * 1000 - Date.now()) / 60000));
         showAuthError(`လုံခြုံရေးအရ ${mins} မိနစ် ခေတ္တပိတ်ထားပါသည်။`);
       }
@@ -216,6 +230,7 @@
       media: 'Media',
       calendar: 'Calendar',
       analytics: 'Analytics',
+      vault: 'Vault',
       security: 'Security'
     };
     if ($('#studio-nav-menu-label')) $('#studio-nav-menu-label').textContent = tabLabels[state.activeTab] || 'Menu';
@@ -266,13 +281,16 @@
       if (Array.isArray(pk.allowCredentials)) pk.allowCredentials = pk.allowCredentials.map(c => ({ ...c, id: b64UrlToBuf(c.id) }));
       const cred = await navigator.credentials.get({ publicKey: pk });
       if (!cred) throw new Error('Cancelled');
-      const v = await apiFetch('/api/auth/passkey/login-verify', {
+      const endpoint = state.lockdownActive ? '/api/auth/lockdown/deactivate' : '/api/auth/passkey/login-verify';
+      const v = await apiFetch(endpoint, {
         method: 'POST',
         body: JSON.stringify({ challengeId: optRes.challengeId, credential: formatPasskeyCredential(cred, false) })
       });
       state.authenticated = true;
+      state.lockdownActive = false;
+      $('#lockdown-auth-banner')?.classList.add('hidden');
       state.method = v.method || 'passkey';
-      toast('Passkey ဖြင့် ဝင်ရောက်ပြီးပါပြီ ✓', 'ok');
+      toast(v.lockdownDeactivated ? '🔓 Emergency Lockdown ဖြုတ်ချပြီး Passkey ဖြင့် ဝင်ရောက်ပြီးပါပြီ ✓' : 'Passkey ဖြင့် ဝင်ရောက်ပြီးပါပြီ ✓', 'ok');
       renderAuthState();
       await loadWorkspaceData();
     } catch (err) {
@@ -309,6 +327,14 @@
     try { await apiFetch('/api/auth/logout', { method: 'POST', body: '{}' }); } catch {}
     state.authenticated = false;
     state.method = null;
+    clearTimeout(state.vaultAutoLockTimer);
+    state.vaultPassphrase = '';
+    state.vaultItems = [];
+    if ($('#vault-passphrase-input')) $('#vault-passphrase-input').value = '';
+    if ($('#vault-entry-secret')) $('#vault-entry-secret').value = '';
+    if ($('#vault-items-list')) $('#vault-items-list').innerHTML = '';
+    $('#vault-unlocked-area')?.classList.add('hidden');
+    $('#vault-lock-screen')?.classList.remove('hidden');
     document.body.classList.remove('studio-focus-mode');
     renderAuthState();
     toast('Studio မှ ထွက်ခွာပြီးပါပြီ');
@@ -1266,13 +1292,27 @@
    * Media Upload, Media Library & Media Picker
    * ====================================================================== */
   async function uploadFileToR2(file, folder = 'media', isPrivate = false) {
+    let uploadTarget = file;
+    if (window.HtetPrivacy?.inspectImageAndStripMetadata && /\.(jpe?g|png|webp)$/i.test(file.name)) {
+      const res = await window.HtetPrivacy.inspectImageAndStripMetadata(file);
+      uploadTarget = res.cleanedFile || file;
+      if (res.stripped) {
+        const warnNote = res.warnings?.length ? ` (${res.warnings.length} metadata/EXIF warning stripped)` : ' (EXIF/GPS stripped)';
+        toast(`🛡️ Privacy Clean: ${file.name}${warnNote}`, 'info');
+      }
+    } else if (window.HtetPrivacy?.inspectPdfMetadata && /\.pdf$/i.test(file.name)) {
+      const pdfWarns = await window.HtetPrivacy.inspectPdfMetadata(file);
+      if (pdfWarns.length) {
+        toast(`⚠️ PDF Metadata Found: ${pdfWarns[0]} — Consider Private upload if confidential`, 'info');
+      }
+    }
     const form = new FormData();
-    form.append('file', file);
+    form.append('file', uploadTarget);
     form.append('folder', folder);
     form.append('visibility', isPrivate ? 'private' : 'public');
-    toast(`Uploading ${file.name} to ${isPrivate ? 'Private R2' : 'R2'}...`, 'info');
+    toast(`Uploading ${uploadTarget.name} to ${isPrivate ? 'Private R2' : 'R2'}...`, 'info');
     const res = await apiFetch('/api/admin/upload', { method: 'POST', body: form });
-    toast(`Uploaded ${file.name}${isPrivate ? ' (🔒 Private)' : ''} ✓`, 'ok');
+    toast(`Uploaded ${uploadTarget.name}${isPrivate ? ' (🔒 Private)' : ''} ✓`, 'ok');
     return res;
   }
 
@@ -1420,11 +1460,32 @@
     return payload;
   }
 
-  async function publishCurrentItem() {
+  async function publishCurrentItem(skipPrivacyCheck = false) {
     const payload = collectPayload();
     if (!payload.title_mm) return toast('ခေါင်းစဉ် (Title) ထည့်သွင်းပေးပါ', 'error');
     if (payload.status === 'scheduled' && !payload.scheduled_at) {
       return toast('Scheduled အတွက် ရက်စွဲနှင့် အချိန် ရွေးချယ်ပေးပါ', 'error');
+    }
+    if (skipPrivacyCheck !== true && payload.status === 'published' && window.HtetPrivacy?.scanContentForPiiAndTrackers) {
+      const warnings = window.HtetPrivacy.scanContentForPiiAndTrackers({
+        titleMm: payload.title_mm, titleEn: payload.title_en,
+        excerptMm: payload.excerpt_mm, excerptEn: payload.excerpt_en,
+        contentMm: payload.content_mm, contentEn: payload.content_en,
+        methodologyMm: payload.methodology_mm, methodologyEn: payload.methodology_en
+      });
+      if (warnings.length) {
+        const listEl = $('#privacy-findings-list');
+        if (listEl) {
+          listEl.innerHTML = warnings.map(w => `
+            <div class="p-3 rounded-xl bg-amber-500/10 border border-amber-500/35">
+              <div class="font-bold text-charcoal">${w.type === 'tracker' ? '🔗' : '⚠️'} ${escapeHtml(w.label)}</div>
+              <div class="text-[11px] font-mono text-muted mt-0.5 break-all">${escapeHtml(w.detail)}</div>
+            </div>`).join('');
+        }
+        $('#btn-clean-tracking-links')?.classList.toggle('hidden', !warnings.some(w => w.type === 'tracker'));
+        openDialog('studio-privacy-dialog');
+        return;
+      }
     }
     const btn = $('#btn-publish-item');
     btn.disabled = true;
@@ -2030,6 +2091,17 @@
     try {
       const res = await apiFetch('/api/admin/backups');
       const list = res.snapshots || [];
+      if ($('#tracker-r2-status')) {
+        $('#tracker-r2-status').textContent = list.length
+          ? `${list.length} snapshot(s) · Latest: ${new Date(list[0].uploaded).toLocaleDateString()}`
+          : 'No R2 snapshot saved yet — click Save Snapshot';
+      }
+      if ($('#tracker-local-status')) {
+        try {
+          const ts = localStorage.getItem('htet_last_local_backup_at');
+          $('#tracker-local-status').textContent = ts ? `Saved locally: ${new Date(Number(ts)).toLocaleString()}` : 'Not downloaded from this browser yet';
+        } catch {}
+      }
       if (!list.length) {
         box.innerHTML = '<p class="text-[11px] text-muted italic">R2 တွင် Snapshot Backup မသိမ်းရသေးပါ။</p>';
         return;
@@ -2067,9 +2139,11 @@
   }
 
   function renderIntrusionAlerts(payload, alertConfig = null, notifyNew = false) {
-    const items = Array.isArray(payload?.items) ? payload.items : [];
-    const unread = Number(payload?.unreadCount || 0);
-    const readAt = Number(payload?.readAt || 0);
+    if (payload) state.lastAlertsPayload = payload;
+    const activePayload = payload || state.lastAlertsPayload || { items: [], unreadCount: 0, readAt: 0 };
+    const rawItems = Array.isArray(activePayload?.items) ? activePayload.items : [];
+    const unread = Number(activePayload?.unreadCount || 0);
+    const readAt = Number(activePayload?.readAt || 0);
 
     const pill = $('#studio-intrusion-pill');
     const pillLbl = $('#studio-intrusion-pill-label');
@@ -2087,6 +2161,21 @@
         : 'px-2 py-0.5 rounded-full bg-cream border border-hairline text-muted text-[11px] font-mono font-bold';
     }
 
+    const sumBox = $('#security-daily-summary');
+    if (sumBox) {
+      const w24 = activePayload?.dailySummary?.window24h || {};
+      const uniq = Number(activePayload?.dailySummary?.uniqueIps24h || 0);
+      const cards = [
+        { k: 'Critical', val: Number(w24.critical || 0), cls: 'text-rose-700 dark:text-rose-300 border-rose-500/35 bg-rose-500/10' },
+        { k: 'High', val: Number(w24.high || 0), cls: 'text-orange-700 dark:text-orange-300 border-orange-500/35 bg-orange-500/10' },
+        { k: 'Medium', val: Number(w24.medium || 0), cls: 'text-amber-700 dark:text-amber-300 border-amber-500/35 bg-amber-500/10' },
+        { k: 'Low', val: Number(w24.low || 0), cls: 'text-sky-700 dark:text-sky-300 border-sky-500/30 bg-sky-500/10' },
+        { k: 'Informational', val: Number(w24.informational || 0), cls: 'text-charcoal border-hairline bg-cream' },
+        { k: 'Unique IPs (24h)', val: uniq, cls: 'text-emerald-700 dark:text-emerald-300 border-emerald-500/30 bg-emerald-500/5' }
+      ];
+      sumBox.innerHTML = cards.map(c => `<div class="p-2.5 rounded-xl border ${c.cls}"><div class="text-[10px] uppercase tracking-wider opacity-80 font-semibold">${c.k}</div><div class="text-lg font-mono font-bold mt-0.5">${c.val}</div></div>`).join('');
+    }
+
     if (alertConfig && $('#alert-config-status')) {
       const parts = [];
       if (alertConfig.telegramConfigured) parts.push(`Telegram (${alertConfig.telegramChatMasked || 'configured'})`);
@@ -2097,32 +2186,51 @@
     }
 
     if (notifyNew && unread > 0 && unread > (state._lastUnreadAlerts || 0)) {
-      toast(`🚨 လုံခြုံရေးသတိပေးချက်: ခွင့်ပြုချက်မရှိဘဲ /studio ဝင်ရောက်မှုအသစ် ${unread} ကြိမ် တွေ့ရှိထားပါသည်`, 'error');
+      toast(`🚨 လုံခြုံရေးသတိပေးချက်: Threat event အသစ် ${unread} ခု တွေ့ရှိထားပါသည်`, 'error');
     }
     state._lastUnreadAlerts = unread;
 
     const listEl = $('#intrusion-alerts-list');
     if (!listEl) return;
-    if (!items.length) {
-      listEl.innerHTML = '<div class="p-4 rounded-2xl bg-cream border border-hairline text-xs text-muted flex items-center gap-2"><i class="ri-shield-check-line text-emerald-600 text-base" aria-hidden="true"></i><span>မည်သည့် ခွင့်ပြုချက်မရှိ ဝင်ရောက်မှုမှတ်တမ်းမျှ မရှိသေးပါ။</span></div>';
+
+    let filtered = rawItems.filter(a => state.radarFilter === 'all' || String(a.severity || '').toLowerCase() === state.radarFilter);
+    if (state.radarCollapseDups) {
+      const grouped = new Map();
+      for (const a of filtered) {
+        const key = `${a.event}|${a.ipHash}|${a.path}|${a.severity}`;
+        if (!grouped.has(key)) grouped.set(key, { ...a, _dupCount: 1 });
+        else grouped.get(key)._dupCount++;
+      }
+      filtered = Array.from(grouped.values());
+    }
+
+    if (!filtered.length) {
+      listEl.innerHTML = `<div class="p-4 rounded-2xl bg-cream border border-hairline text-xs text-muted flex items-center gap-2"><i class="ri-shield-check-line text-emerald-600 text-base" aria-hidden="true"></i><span>${rawItems.length ? 'ရွေးချယ်ထားသော Threat Level အတွက် Alert မရှိပါ။' : 'မည်သည့် ခွင့်ပြုချက်မရှိ ဝင်ရောက်မှုမှတ်တမ်းမျှ မရှိသေးပါ။'}</span></div>`;
       return;
     }
 
-    listEl.innerHTML = items.map(a => {
+    const sevStyles = {
+      critical: { badge: 'bg-rose-600 text-white', border: 'border-rose-500/60 bg-rose-500/5' },
+      high: { badge: 'bg-orange-600 text-white', border: 'border-orange-500/50 bg-orange-500/5' },
+      medium: { badge: 'bg-amber-500 text-white', border: 'border-amber-500/50 bg-amber-500/5' },
+      low: { badge: 'bg-sky-600 text-white', border: 'border-sky-500/40 bg-sky-500/5' },
+      informational: { badge: 'bg-slate-600 text-white', border: 'border-hairline bg-cream' }
+    };
+
+    listEl.innerHTML = filtered.map(a => {
       const isUnread = Number(a.timestamp || 0) > readAt;
-      const isCrit = a.severity === 'critical';
-      const sevCls = isCrit
-        ? 'bg-rose-600 text-white'
-        : (a.severity === 'warn' ? 'bg-amber-500 text-white' : 'bg-slate-600 text-white');
-      const cardBorder = isUnread
-        ? (isCrit ? 'border-rose-500/60 bg-rose-500/5' : 'border-amber-500/50 bg-amber-500/5')
-        : 'border-hairline bg-cream';
+      const sevKey = String(a.severity || 'informational').toLowerCase();
+      const st = sevStyles[sevKey] || sevStyles.informational;
+      const cardBorder = isUnread ? st.border : 'border-hairline bg-cream';
       const dt = a.timestamp ? new Date(a.timestamp).toLocaleString() : '';
       const hasCoords = Boolean(a.latitude && a.longitude);
       const mapUrl = hasCoords ? `https://maps.google.com/?q=${encodeURIComponent(`${a.latitude},${a.longitude}`)}` : '';
       const ownerBadge = a.ownerSignedInMethod
         ? `<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 text-[10px] font-semibold">Owner Later Signed In (${escapeHtml(a.ownerSignedInMethod)})</span>`
         : '<span class="px-2 py-0.5 rounded-full bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-500/25 text-[10px] font-semibold">Unverified Visitor</span>';
+      const dupBadge = a._dupCount > 1
+        ? `<span class="px-1.5 py-0.5 rounded-full bg-charcoal text-ivory font-mono text-[10px] font-bold">×${a._dupCount} repeated</span>`
+        : '';
       const ispText = [a.asOrganization || 'Unknown ISP', a.asn ? `AS${a.asn}` : ''].filter(Boolean).join(' · ');
       const geoMeta = [a.location || 'Unknown', a.postalCode ? `ZIP ${a.postalCode}` : '', a.timezone ? `TZ ${a.timezone}` : '', a.continent ? `Region ${a.continent}` : '', a.colo ? `CF Edge ${a.colo}` : ''].filter(Boolean).join(' · ');
 
@@ -2130,23 +2238,24 @@
         <article class="p-3.5 rounded-2xl border ${cardBorder} space-y-2">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex flex-wrap items-center gap-1.5">
-              <span class="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold uppercase ${sevCls}">${escapeHtml(a.severity || 'warn')}</span>
+              <span class="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold uppercase ${st.badge}">${escapeHtml(sevKey)}</span>
               ${isUnread ? '<span class="px-1.5 py-0.5 rounded-md bg-vermilion text-white text-[10px] font-bold">NEW</span>' : ''}
               <span class="font-bold text-charcoal text-xs sm:text-sm">${escapeHtml(a.title || a.event)}</span>
               <span class="px-1.5 py-0.5 rounded bg-card border border-hairline font-mono text-[10px] text-muted">${escapeHtml(a.event || '')}</span>
+              ${dupBadge}
               ${ownerBadge}
             </div>
             <time class="text-[11px] font-mono text-muted">${escapeHtml(dt)}</time>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-[11px]">
             <div class="p-2 rounded-xl bg-card border border-hairline">
-              <div class="text-[10px] uppercase tracking-wider text-muted font-semibold mb-0.5">📍 Location &amp; Edge</div>
+              <div class="text-[10px] uppercase tracking-wider text-muted font-semibold mb-0.5">📍 Approx Location &amp; Edge</div>
               <div class="font-semibold text-charcoal">${escapeHtml(geoMeta)}</div>
               ${hasCoords ? `<div class="mt-0.5 flex items-center gap-2"><span class="font-mono text-muted">${escapeHtml(a.latitude)}, ${escapeHtml(a.longitude)}</span><a href="${mapUrl}" target="_blank" rel="noopener noreferrer" class="text-vermilion font-bold hover:underline">Open Map ↗</a></div>` : ''}
             </div>
             <div class="p-2 rounded-xl bg-card border border-hairline">
               <div class="text-[10px] uppercase tracking-wider text-muted font-semibold mb-0.5">🌐 IP &amp; Network</div>
-              <div class="font-mono font-bold text-charcoal">${escapeHtml(a.ip || a.ipMasked || 'hidden')} <span class="font-normal text-muted">(hash ${escapeHtml(a.ipHash || '-')})</span></div>
+              <div class="font-mono font-bold text-charcoal">${escapeHtml(a.ipMasked || a.ip || 'hidden')} <span class="font-normal text-muted">(hash ${escapeHtml(a.ipHash || '-')})</span></div>
               <div class="text-muted truncate" title="${escapeHtml(ispText)}">${escapeHtml(ispText)}${a.tlsVersion ? ` · ${escapeHtml(a.tlsVersion)}` : ''}</div>
             </div>
             <div class="p-2 rounded-xl bg-card border border-hairline">
@@ -2230,6 +2339,34 @@
       }
 
       renderIntrusionAlerts(auditRes.intrusionAlerts, auditRes.alertConfig, notifyNew);
+
+      const passkeyOnlyChk = $('#chk-passkey-only');
+      if (passkeyOnlyChk) {
+        passkeyOnlyChk.checked = Boolean(auditRes.authPolicy?.passkeyOnly);
+        if ($('#passkey-only-label')) $('#passkey-only-label').textContent = passkeyOnlyChk.checked ? 'On (Strict)' : 'Off';
+      }
+      const rcMeta = auditRes.recoveryCodes || {};
+      if ($('#recovery-codes-status')) {
+        $('#recovery-codes-status').textContent = rcMeta.configured
+          ? `${rcMeta.remaining}/${rcMeta.total} unused emergency recovery codes available`
+          : 'Not generated yet — generate 10 offline codes for emergency access';
+      }
+      const tdList = $('#trusted-devices-list');
+      if (tdList) {
+        const devs = auditRes.trustedDevices || [];
+        tdList.innerHTML = devs.length ? '' : '<p class="text-[11px] text-muted italic">Trusted device fingerprints will appear after sign-in.</p>';
+        devs.forEach(d => {
+          const row = document.createElement('div');
+          row.className = 'flex items-center justify-between gap-2 p-2 rounded-xl bg-cream border border-hairline';
+          row.innerHTML = `<div class="min-w-0"><div class="font-semibold truncate">${escapeHtml(d.device || 'Device')} · <span class="text-muted">${escapeHtml(d.location || '')}</span></div><div class="text-[10px] font-mono text-muted">${escapeHtml(d.ipMasked || '')} · Seen ${new Date(d.lastSeenAt).toLocaleDateString()}</div></div><button type="button" class="px-2 py-1 rounded-lg bg-rose-500/10 text-rose-700 text-[10px] font-bold cursor-pointer">Remove</button>`;
+          row.querySelector('button').addEventListener('click', async () => {
+            await apiFetch(`/api/admin/security/trusted-devices/${encodeURIComponent(d.id)}`, { method: 'DELETE' });
+            toast('Trusted device removed ✓', 'ok');
+            await refreshSecurityTab(false);
+          });
+          tdList.appendChild(row);
+        });
+      }
 
       $('#audit-log-tbody').innerHTML = (auditRes.logs || []).map(l => `<tr><td class="py-2 pr-3 font-mono whitespace-nowrap text-muted">${new Date(l.created_at).toLocaleString()}</td><td class="py-2 pr-3 font-semibold">${escapeHtml(l.event)}</td><td class="py-2 pr-3 text-muted">${escapeHtml(l.details || '')}</td><td class="py-2 font-mono text-muted">${escapeHtml(l.ip_hash || '')}</td></tr>`).join('');
     } catch (err) {
@@ -2611,7 +2748,8 @@
       try {
         const ttlDays = Number($('#preview-link-ttl')?.value || 7);
         const label = ($('#preview-link-label')?.value || '').trim();
-        const res = await apiFetch('/api/admin/preview-link', { method: 'POST', body: JSON.stringify({ kind: state.kind, id: state.editingId, ttlDays, label }) });
+        const allowDownloads = $('#preview-allow-downloads') ? $('#preview-allow-downloads').checked : true;
+        const res = await apiFetch('/api/admin/preview-link', { method: 'POST', body: JSON.stringify({ kind: state.kind, id: state.editingId, ttlDays, label, allowDownloads }) });
         const inp = $('#private-preview-url-out');
         inp.value = res.previewUrl;
         inp.classList.remove('hidden');
@@ -2852,6 +2990,9 @@
             if (srcEl) srcEl.value = importedHtml;
           }
           if (m) {
+            if (m.privacyFindings?.length) {
+              toast(`🛡️ DOCX Privacy Scan: ${m.privacyFindings[0]}`, 'info');
+            }
             const parts = [];
             if (m.titleMm && !$('#field-title-mm').value.trim()) { $('#field-title-mm').value = m.titleMm; parts.push('Title (MM)'); }
             if (m.titleEn && !$('#field-title-en').value.trim()) { $('#field-title-en').value = m.titleEn; parts.push('Title (EN)'); }
@@ -2947,6 +3088,40 @@
       e.target.value = '';
     });
 
+    // Non-Destructive Backup Dry-Run Verification
+    $('#verify-backup-input')?.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0]; if (!file) return;
+      try {
+        let json = JSON.parse(await file.text());
+        if (json?.encrypted && json?.ciphertext) {
+          const pass = window.prompt('Dry-Run စစ်ဆေးရန် Encrypted Backup Passphrase ထည့်ပါ:') || '';
+          if (!pass) return;
+          json = await decryptBackupJson(json, pass);
+        }
+        const res = await apiFetch('/api/admin/backup/verify', { method: 'POST', body: JSON.stringify(json) });
+        const c = res.counts || {};
+        toast(`🧪 Backup Verified OK ✓ (${c.articles || 0} articles, ${c.posts || 0} posts, ${c.publications || 0} pubs, SHA-256 ${res.checksumValid ? 'MATCH' : 'N/A'})`, 'ok');
+      } catch (err) {
+        toast(`Dry-Run Verify Failed: ${err.message}`, 'error');
+      }
+      e.target.value = '';
+    });
+
+    // Pre-Publication Privacy Shield Dialog Wiring
+    $('#btn-clean-tracking-links')?.addEventListener('click', () => {
+      if (!window.HtetPrivacy?.stripTrackingParamsFromHtml) return;
+      $('#editor-mm').innerHTML = window.HtetPrivacy.stripTrackingParamsFromHtml($('#editor-mm').innerHTML);
+      $('#editor-en').innerHTML = window.HtetPrivacy.stripTrackingParamsFromHtml($('#editor-en').innerHTML);
+      toast('🧹 Tracking parameters (`utm_*`, `fbclid`, `gclid`) ဖယ်ရှားပြီးပါပြီ ✓', 'ok');
+      $('#studio-privacy-dialog').close();
+      publishCurrentItem(false);
+    });
+    $('#btn-cancel-privacy-pub')?.addEventListener('click', () => $('#studio-privacy-dialog').close());
+    $('#btn-proceed-privacy-pub')?.addEventListener('click', () => {
+      $('#studio-privacy-dialog').close();
+      publishCurrentItem(true);
+    });
+
     [$('#editor-mm'), $('#editor-en')].forEach(ed => {
       if (!ed) return;
       ed.addEventListener('dragover', (e) => {
@@ -2977,6 +3152,40 @@
       e.target.value = '';
     });
 
+    // Non-Destructive Backup Dry-Run Verification
+    $('#verify-backup-input')?.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0]; if (!file) return;
+      try {
+        let json = JSON.parse(await file.text());
+        if (json?.encrypted && json?.ciphertext) {
+          const pass = window.prompt('Dry-Run စစ်ဆေးရန် Encrypted Backup Passphrase ထည့်ပါ:') || '';
+          if (!pass) return;
+          json = await decryptBackupJson(json, pass);
+        }
+        const res = await apiFetch('/api/admin/backup/verify', { method: 'POST', body: JSON.stringify(json) });
+        const c = res.counts || {};
+        toast(`🧪 Backup Verified OK ✓ (${c.articles || 0} articles, ${c.posts || 0} posts, ${c.publications || 0} pubs, SHA-256 ${res.checksumValid ? 'MATCH' : 'N/A'})`, 'ok');
+      } catch (err) {
+        toast(`Dry-Run Verify Failed: ${err.message}`, 'error');
+      }
+      e.target.value = '';
+    });
+
+    // Pre-Publication Privacy Shield Dialog Wiring
+    $('#btn-clean-tracking-links')?.addEventListener('click', () => {
+      if (!window.HtetPrivacy?.stripTrackingParamsFromHtml) return;
+      $('#editor-mm').innerHTML = window.HtetPrivacy.stripTrackingParamsFromHtml($('#editor-mm').innerHTML);
+      $('#editor-en').innerHTML = window.HtetPrivacy.stripTrackingParamsFromHtml($('#editor-en').innerHTML);
+      toast('🧹 Tracking parameters (`utm_*`, `fbclid`, `gclid`) ဖယ်ရှားပြီးပါပြီ ✓', 'ok');
+      $('#studio-privacy-dialog').close();
+      publishCurrentItem(false);
+    });
+    $('#btn-cancel-privacy-pub')?.addEventListener('click', () => $('#studio-privacy-dialog').close());
+    $('#btn-proceed-privacy-pub')?.addEventListener('click', () => {
+      $('#studio-privacy-dialog').close();
+      publishCurrentItem(true);
+    });
+
     $('#inline-image-upload-input')?.addEventListener('change', async (e) => {
       const file = e.target.files?.[0]; if (!file) return;
       try {
@@ -2989,6 +3198,40 @@
       e.target.value = '';
     });
 
+    // Non-Destructive Backup Dry-Run Verification
+    $('#verify-backup-input')?.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0]; if (!file) return;
+      try {
+        let json = JSON.parse(await file.text());
+        if (json?.encrypted && json?.ciphertext) {
+          const pass = window.prompt('Dry-Run စစ်ဆေးရန် Encrypted Backup Passphrase ထည့်ပါ:') || '';
+          if (!pass) return;
+          json = await decryptBackupJson(json, pass);
+        }
+        const res = await apiFetch('/api/admin/backup/verify', { method: 'POST', body: JSON.stringify(json) });
+        const c = res.counts || {};
+        toast(`🧪 Backup Verified OK ✓ (${c.articles || 0} articles, ${c.posts || 0} posts, ${c.publications || 0} pubs, SHA-256 ${res.checksumValid ? 'MATCH' : 'N/A'})`, 'ok');
+      } catch (err) {
+        toast(`Dry-Run Verify Failed: ${err.message}`, 'error');
+      }
+      e.target.value = '';
+    });
+
+    // Pre-Publication Privacy Shield Dialog Wiring
+    $('#btn-clean-tracking-links')?.addEventListener('click', () => {
+      if (!window.HtetPrivacy?.stripTrackingParamsFromHtml) return;
+      $('#editor-mm').innerHTML = window.HtetPrivacy.stripTrackingParamsFromHtml($('#editor-mm').innerHTML);
+      $('#editor-en').innerHTML = window.HtetPrivacy.stripTrackingParamsFromHtml($('#editor-en').innerHTML);
+      toast('🧹 Tracking parameters (`utm_*`, `fbclid`, `gclid`) ဖယ်ရှားပြီးပါပြီ ✓', 'ok');
+      $('#studio-privacy-dialog').close();
+      publishCurrentItem(false);
+    });
+    $('#btn-cancel-privacy-pub')?.addEventListener('click', () => $('#studio-privacy-dialog').close());
+    $('#btn-proceed-privacy-pub')?.addEventListener('click', () => {
+      $('#studio-privacy-dialog').close();
+      publishCurrentItem(true);
+    });
+
     $('#doc-upload-input')?.addEventListener('change', async (e) => {
       const file = e.target.files?.[0]; if (!file) return;
       try {
@@ -2998,6 +3241,40 @@
         refreshMediaLibrary();
       } catch (err) { toast(err.message, 'error'); }
       e.target.value = '';
+    });
+
+    // Non-Destructive Backup Dry-Run Verification
+    $('#verify-backup-input')?.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0]; if (!file) return;
+      try {
+        let json = JSON.parse(await file.text());
+        if (json?.encrypted && json?.ciphertext) {
+          const pass = window.prompt('Dry-Run စစ်ဆေးရန် Encrypted Backup Passphrase ထည့်ပါ:') || '';
+          if (!pass) return;
+          json = await decryptBackupJson(json, pass);
+        }
+        const res = await apiFetch('/api/admin/backup/verify', { method: 'POST', body: JSON.stringify(json) });
+        const c = res.counts || {};
+        toast(`🧪 Backup Verified OK ✓ (${c.articles || 0} articles, ${c.posts || 0} posts, ${c.publications || 0} pubs, SHA-256 ${res.checksumValid ? 'MATCH' : 'N/A'})`, 'ok');
+      } catch (err) {
+        toast(`Dry-Run Verify Failed: ${err.message}`, 'error');
+      }
+      e.target.value = '';
+    });
+
+    // Pre-Publication Privacy Shield Dialog Wiring
+    $('#btn-clean-tracking-links')?.addEventListener('click', () => {
+      if (!window.HtetPrivacy?.stripTrackingParamsFromHtml) return;
+      $('#editor-mm').innerHTML = window.HtetPrivacy.stripTrackingParamsFromHtml($('#editor-mm').innerHTML);
+      $('#editor-en').innerHTML = window.HtetPrivacy.stripTrackingParamsFromHtml($('#editor-en').innerHTML);
+      toast('🧹 Tracking parameters (`utm_*`, `fbclid`, `gclid`) ဖယ်ရှားပြီးပါပြီ ✓', 'ok');
+      $('#studio-privacy-dialog').close();
+      publishCurrentItem(false);
+    });
+    $('#btn-cancel-privacy-pub')?.addEventListener('click', () => $('#studio-privacy-dialog').close());
+    $('#btn-proceed-privacy-pub')?.addEventListener('click', () => {
+      $('#studio-privacy-dialog').close();
+      publishCurrentItem(true);
     });
 
     // Media Tab & Picker
@@ -3137,9 +3414,13 @@
       if (encrypted) {
         const encPkg = await encryptBackupJson(snap, passphrase);
         window.HtetStudioExport.downloadBlob(new Blob([JSON.stringify(encPkg, null, 2)], { type: 'application/json' }), `htet-studio-encrypted-${new Date().toISOString().slice(0, 10)}.htetbak`);
+        try { localStorage.setItem('htet_last_local_backup_at', String(Date.now())); } catch {}
+        if ($('#tracker-local-status')) $('#tracker-local-status').textContent = `Saved locally: ${new Date().toLocaleString()}`;
         return toast('🔒 AES-256-GCM Encrypted Backup downloaded cleanly ✓', 'ok');
       }
       window.HtetStudioExport.downloadBlob(new Blob([JSON.stringify(snap, null, 2)], { type: 'application/json' }), `htet-studio-backup-${new Date().toISOString().slice(0, 10)}.json`);
+      try { localStorage.setItem('htet_last_local_backup_at', String(Date.now())); } catch {}
+      if ($('#tracker-local-status')) $('#tracker-local-status').textContent = `Saved locally: ${new Date().toLocaleString()}`;
       toast(saveToR2 ? 'Backup saved to R2 & downloaded (SHA-256 verified) ✓' : 'Full database backup downloaded (SHA-256 verified) ✓', 'ok');
       if (saveToR2) await refreshR2Backups();
     };
@@ -3162,6 +3443,40 @@
         await loadLibraryAndSiteItems();
       } catch (err) { toast(err.message || 'Decrypt / Restore failed', 'error'); }
       e.target.value = '';
+    });
+
+    // Non-Destructive Backup Dry-Run Verification
+    $('#verify-backup-input')?.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0]; if (!file) return;
+      try {
+        let json = JSON.parse(await file.text());
+        if (json?.encrypted && json?.ciphertext) {
+          const pass = window.prompt('Dry-Run စစ်ဆေးရန် Encrypted Backup Passphrase ထည့်ပါ:') || '';
+          if (!pass) return;
+          json = await decryptBackupJson(json, pass);
+        }
+        const res = await apiFetch('/api/admin/backup/verify', { method: 'POST', body: JSON.stringify(json) });
+        const c = res.counts || {};
+        toast(`🧪 Backup Verified OK ✓ (${c.articles || 0} articles, ${c.posts || 0} posts, ${c.publications || 0} pubs, SHA-256 ${res.checksumValid ? 'MATCH' : 'N/A'})`, 'ok');
+      } catch (err) {
+        toast(`Dry-Run Verify Failed: ${err.message}`, 'error');
+      }
+      e.target.value = '';
+    });
+
+    // Pre-Publication Privacy Shield Dialog Wiring
+    $('#btn-clean-tracking-links')?.addEventListener('click', () => {
+      if (!window.HtetPrivacy?.stripTrackingParamsFromHtml) return;
+      $('#editor-mm').innerHTML = window.HtetPrivacy.stripTrackingParamsFromHtml($('#editor-mm').innerHTML);
+      $('#editor-en').innerHTML = window.HtetPrivacy.stripTrackingParamsFromHtml($('#editor-en').innerHTML);
+      toast('🧹 Tracking parameters (`utm_*`, `fbclid`, `gclid`) ဖယ်ရှားပြီးပါပြီ ✓', 'ok');
+      $('#studio-privacy-dialog').close();
+      publishCurrentItem(false);
+    });
+    $('#btn-cancel-privacy-pub')?.addEventListener('click', () => $('#studio-privacy-dialog').close());
+    $('#btn-proceed-privacy-pub')?.addEventListener('click', () => {
+      $('#studio-privacy-dialog').close();
+      publishCurrentItem(true);
     });
 
     // Step-Up Re-Authentication Dialog Actions
@@ -3300,6 +3615,241 @@
         renderIntrusionAlerts(res, null, true);
       } catch {}
     }, 60000);
+
+    // 5-Tier Threat Filters + Duplicate Collapse + Incident Report + Prune Logs
+    $('#radar-severity-filters')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-threat-filter]');
+      if (!btn) return;
+      state.radarFilter = btn.getAttribute('data-threat-filter') || 'all';
+      $$('.radar-sev-btn').forEach(b => {
+        const on = b === btn;
+        b.className = on
+          ? 'radar-sev-btn px-2.5 py-1 rounded-lg bg-vermilion text-white font-bold cursor-pointer'
+          : 'radar-sev-btn px-2.5 py-1 rounded-lg bg-cream border border-hairline text-charcoal font-semibold cursor-pointer';
+      });
+      renderIntrusionAlerts(null, null, false);
+    });
+    $('#radar-collapse-dups')?.addEventListener('change', (e) => {
+      state.radarCollapseDups = Boolean(e.target.checked);
+      renderIntrusionAlerts(null, null, false);
+    });
+    $('#btn-export-incident-report')?.addEventListener('click', () => {
+      window.open(`${API_BASE}/api/admin/security/incident-report`, '_blank', 'noopener');
+    });
+    $('#btn-prune-logs')?.addEventListener('click', async () => {
+      if (!window.confirm('ရက် ၉၀ ကျော်ဟောင်းနွမ်းပြီးသော Security Audit Log များကို ဖျက်သိမ်းမည်လား?')) return;
+      try {
+        const r = await apiFetch('/api/admin/security/logs/prune', { method: 'POST', body: JSON.stringify({ retentionDays: 90 }) });
+        toast(`🧹 ${r.pruned} ခုသော >90d logs ကို ဖျက်သိမ်းပြီးပါပြီ ✓`, 'ok');
+        await refreshSecurityTab(false);
+      } catch (err) { toast(err.message, 'error'); }
+    });
+
+    // Recovery Code Login & Emergency Lockdown Deactivate on Lock Gate
+    $('#btn-toggle-recovery-login')?.addEventListener('click', () => {
+      $('#recovery-login-box')?.classList.toggle('hidden');
+    });
+    $('#btn-submit-recovery-login')?.addEventListener('click', async () => {
+      const code = ($('#recovery-code-input')?.value || '').trim();
+      if (!code) return toast('Recovery code ရေးထည့်ပါ', 'error');
+      try {
+        if (state.lockdownActive) {
+          const password = $('#recovery-lockdown-pw')?.value || '';
+          const res = await apiFetch('/api/auth/lockdown/deactivate', { method: 'POST', body: JSON.stringify({ recoveryCode: code, password }) });
+          state.authenticated = true;
+          state.lockdownActive = false;
+          $('#lockdown-auth-banner')?.classList.add('hidden');
+          state.method = res.method || 'recovery-override';
+          toast('🔓 Emergency Lockdown ဖြုတ်ချပြီး ဝင်ရောက်ပြီးပါပြီ ✓', 'ok');
+        } else {
+          const res = await apiFetch('/api/auth/recovery-login', { method: 'POST', body: JSON.stringify({ recoveryCode: code }) });
+          state.authenticated = true;
+          state.method = res.method || 'recovery-code';
+          toast('🔑 Recovery Code ဖြင့် ဝင်ရောက်ပြီးပါပြီ ✓', 'ok');
+        }
+        if ($('#recovery-code-input')) $('#recovery-code-input').value = '';
+        if ($('#recovery-lockdown-pw')) $('#recovery-lockdown-pw').value = '';
+        renderAuthState();
+        await loadWorkspaceData();
+      } catch (err) { showAuthError(err.message); }
+    });
+
+    // Emergency Lockdown Activate + Passkey-Only Mode + Recovery Codes
+    $('#btn-activate-lockdown')?.addEventListener('click', async () => {
+      if (!window.confirm('🚨 Emergency Security Lockdown ကို စတင်မည်လား? Active Sessions နှင့် Preview Links အားလုံး ချက်ချင်းပိတ်သွားပြီး Public Website ကို Read-Only ထားရှိပါမည်။')) return;
+      try {
+        const reason = ($('#lockdown-reason-input')?.value || '').trim();
+        await apiFetch('/api/admin/security/lockdown/activate', { method: 'POST', body: JSON.stringify({ reason }) });
+        state.authenticated = false;
+        state.lockdownActive = true;
+        renderAuthState();
+        await checkSession();
+        toast('🚨 Emergency Security Lockdown Activated', 'error');
+      } catch (err) { toast(err.message, 'error'); }
+    });
+    $('#chk-passkey-only')?.addEventListener('change', async (e) => {
+      const on = Boolean(e.target.checked);
+      try {
+        await apiFetch('/api/admin/security/auth-policy', { method: 'POST', body: JSON.stringify({ passkeyOnly: on }) });
+        toast(on ? 'Passkey-only Mode ဖွင့်ပြီးပါပြီ ✓' : 'Passkey-only Mode ပိတ်ပြီးပါပြီ ✓', 'ok');
+        await refreshSecurityTab(false);
+      } catch (err) {
+        e.target.checked = !on;
+        toast(err.message, 'error');
+      }
+    });
+    $('#btn-gen-recovery-codes')?.addEventListener('click', async () => {
+      if (!window.confirm('Offline Recovery Code အသစ် ၁၀ ခု ထုတ်ယူပါက ယခင် Code အဟောင်းများ ပျက်ပြယ်သွားပါမည်။ ဆက်လက်လုပ်ဆောင်မည်လား?')) return;
+      try {
+        const res = await apiFetch('/api/admin/security/recovery-codes', { method: 'POST', body: '{}' });
+        state.lastRecoveryCodes = res.codes || [];
+        const grid = $('#recovery-codes-grid');
+        if (grid) grid.innerHTML = state.lastRecoveryCodes.map(c => `<div class="p-2 rounded-lg bg-card border border-hairline text-center">${escapeHtml(c)}</div>`).join('');
+        openDialog('studio-recovery-dialog');
+        await refreshSecurityTab(false);
+      } catch (err) { toast(err.message, 'error'); }
+    });
+    $('#btn-copy-recovery-codes')?.addEventListener('click', () => {
+      navigator.clipboard?.writeText((state.lastRecoveryCodes || []).join('\n')).catch(() => {});
+      toast('Recovery codes copied ✓', 'ok');
+    });
+    $('#btn-download-recovery-codes')?.addEventListener('click', () => {
+      const txt = `HTET STUDIO ONE-TIME RECOVERY CODES (${new Date().toISOString()})\nKeep offline in a secure place:\n\n${(state.lastRecoveryCodes || []).join('\n')}\n`;
+      window.HtetStudioExport.downloadBlob(new Blob([txt], { type: 'text/plain;charset=utf-8' }), `htet-studio-recovery-codes-${new Date().toISOString().slice(0, 10)}.txt`);
+    });
+
+    // Zero-Knowledge Private Research Vault Controller
+    const lockVaultNow = (silent = false) => {
+      clearTimeout(state.vaultAutoLockTimer);
+      state.vaultPassphrase = '';
+      if ($('#vault-passphrase-input')) $('#vault-passphrase-input').value = '';
+      if ($('#vault-entry-secret')) $('#vault-entry-secret').value = '';
+      if ($('#vault-items-list')) $('#vault-items-list').innerHTML = '';
+      $('#vault-unlocked-area')?.classList.add('hidden');
+      $('#vault-lock-screen')?.classList.remove('hidden');
+      if (!silent) toast('🔒 Private Research Vault locked cleanly', 'info');
+    };
+    const bumpVaultAutoLock = () => {
+      clearTimeout(state.vaultAutoLockTimer);
+      if (!state.vaultPassphrase) return;
+      const mins = Math.max(1, Number($('#vault-autolock-mins')?.value || 5));
+      state.vaultAutoLockTimer = setTimeout(() => {
+        if (state.vaultPassphrase) {
+          lockVaultNow(true);
+          toast('⏱️ Vault Auto-Lock ပြည့်သွားသဖြင့် Lock ချလိုက်ပါပြီ', 'info');
+        }
+      }, mins * 60000);
+    };
+    const refreshVaultList = async () => {
+      if (!state.vaultPassphrase) return;
+      const listEl = $('#vault-items-list');
+      try {
+        const res = await apiFetch('/api/admin/vault');
+        state.vaultItems = res.items || [];
+        if ($('#vault-count')) $('#vault-count').textContent = String(state.vaultItems.length);
+        if (!state.vaultItems.length) {
+          listEl.innerHTML = '<p class="text-xs text-muted italic">Vault ထဲတွင် Encrypted စာမူ မရှိသေးပါ။</p>';
+          return;
+        }
+        listEl.innerHTML = '';
+        for (const row of state.vaultItems) {
+          const card = document.createElement('div');
+          card.className = 'p-3 rounded-2xl border border-hairline bg-cream space-y-2';
+          let decryptedText = '';
+          let decryptErr = false;
+          try {
+            const plainObj = await window.HtetVault.decryptJsonRecord(row, state.vaultPassphrase);
+            decryptedText = plainObj?.body || '';
+          } catch { decryptErr = true; }
+          card.innerHTML = `
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <span class="font-bold text-charcoal">${escapeHtml(row.label || 'Record')}</span>
+                <span class="ml-1.5 px-1.5 py-0.5 rounded bg-card border border-hairline font-mono text-[10px] text-vermilion">${escapeHtml(row.category || 'research')}</span>
+              </div>
+              <div class="flex items-center gap-1.5">
+                ${row.attachment_key ? `<button type="button" class="vault-dl-btn px-2 py-1 rounded-lg bg-emerald-500/15 text-emerald-700 border border-emerald-500/30 text-[10px] font-bold cursor-pointer">🔓 Decrypt File (${escapeHtml(row.attachment_name || 'file')})</button>` : ''}
+                <button type="button" class="vault-del-btn px-2 py-1 rounded-lg bg-rose-500/10 text-rose-700 text-[10px] font-bold cursor-pointer">Delete</button>
+              </div>
+            </div>
+            <div class="p-2.5 rounded-xl bg-card border border-hairline whitespace-pre-wrap text-[11px] ${decryptErr ? 'text-rose-600 italic' : 'text-charcoal'}">${decryptErr ? '🔐 Different Passphrase (Cannot decrypt with current key)' : escapeHtml(decryptedText)}</div>
+            <div class="text-[10px] text-muted font-mono">Updated ${new Date(row.updated_at || row.created_at).toLocaleString()}</div>`;
+          card.querySelector('.vault-dl-btn')?.addEventListener('click', async () => {
+            try {
+              const r = await fetch(`${API_BASE}/api/admin/vault/blob/${encodeURIComponent(row.attachment_key)}`, { credentials: 'include', headers: { 'X-Requested-With': 'HtetStudio' } });
+              if (!r.ok) throw new Error(`HTTP ${r.status}`);
+              const buf = await r.arrayBuffer();
+              const plainBuf = await window.HtetVault.decryptFileBinary(buf, state.vaultPassphrase);
+              window.HtetStudioExport.downloadBlob(new Blob([plainBuf]), row.attachment_name || 'vault-decrypted.bin');
+              bumpVaultAutoLock();
+            } catch (err) { toast(err.message, 'error'); }
+          });
+          card.querySelector('.vault-del-btn')?.addEventListener('click', async () => {
+            if (!window.confirm(`Vault entry "${row.label}" ကို ဖျက်ရန် သေချာပါသလား?`)) return;
+            await apiFetch(`/api/admin/vault/${encodeURIComponent(row.id)}`, { method: 'DELETE' });
+            toast('Encrypted entry deleted ✓', 'ok');
+            await refreshVaultList();
+          });
+          listEl.appendChild(card);
+        }
+        bumpVaultAutoLock();
+      } catch (err) {
+        listEl.innerHTML = `<p class="text-xs text-rose-600">${escapeHtml(err.message)}</p>`;
+      }
+    };
+    $('#btn-unlock-vault')?.addEventListener('click', async () => {
+      const pw = ($('#vault-passphrase-input')?.value || '').trim();
+      if (pw.length < 8) return toast('Vault passphrase သည် အနည်းဆုံး ၈ လုံး ရှိရပါမည်', 'error');
+      state.vaultPassphrase = pw;
+      $('#vault-lock-screen')?.classList.add('hidden');
+      $('#vault-unlocked-area')?.classList.remove('hidden');
+      await refreshVaultList();
+    });
+    $('#btn-lock-vault')?.addEventListener('click', () => lockVaultNow(false));
+    $('#btn-refresh-vault')?.addEventListener('click', refreshVaultList);
+    $('#vault-attachment-file')?.addEventListener('change', (e) => {
+      const f = e.target.files?.[0];
+      if ($('#vault-attachment-label')) $('#vault-attachment-label').textContent = f ? `🔐 ${f.name} (Will encrypt client-side)` : 'Attach Encrypted File (PDF/DOCX/IMG, max 50MB)';
+    });
+    $('#btn-save-vault-entry')?.addEventListener('click', async () => {
+      if (!state.vaultPassphrase) return toast('Unlock Vault first', 'error');
+      const label = ($('#vault-entry-label')?.value || '').trim() || `Research Note ${new Date().toISOString().slice(0, 10)}`;
+      const category = $('#vault-entry-cat')?.value || 'research';
+      const secretBody = ($('#vault-entry-secret')?.value || '').trim();
+      const attFile = $('#vault-attachment-file')?.files?.[0];
+      if (!secretBody && !attFile) return toast('Enter encrypted text or choose a file attachment', 'error');
+      try {
+        let attachment_key = null, attachment_name = null, attachment_size = 0;
+        if (attFile) {
+          toast(`Encrypting ${attFile.name} locally (AES-256-GCM)...`, 'info');
+          const encBytes = await window.HtetVault.encryptFileBinary(attFile, state.vaultPassphrase);
+          const up = await apiFetch('/api/admin/vault/blob', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/octet-stream' },
+            body: encBytes
+          });
+          attachment_key = up.key;
+          attachment_name = attFile.name;
+          attachment_size = attFile.size;
+        }
+        const encRec = await window.HtetVault.encryptJsonRecord({ body: secretBody, savedAt: Date.now() }, state.vaultPassphrase);
+        await apiFetch('/api/admin/vault', {
+          method: 'POST',
+          body: JSON.stringify({ label, category, ...encRec, attachment_key, attachment_name, attachment_size })
+        });
+        if ($('#vault-entry-label')) $('#vault-entry-label').value = '';
+        if ($('#vault-entry-secret')) $('#vault-entry-secret').value = '';
+        if ($('#vault-attachment-file')) $('#vault-attachment-file').value = '';
+        if ($('#vault-attachment-label')) $('#vault-attachment-label').textContent = 'Attach Encrypted File (PDF/DOCX/IMG, max 50MB)';
+        toast('🔐 Encrypted locally & saved cleanly ✓', 'ok');
+        await refreshVaultList();
+      } catch (err) { toast(err.message, 'error'); }
+    });
+    $('#btn-export-vault-offline')?.addEventListener('click', () => {
+      const pkg = window.HtetVault.buildOfflineVaultArchive(state.vaultItems || []);
+      window.HtetStudioExport.downloadBlob(new Blob([JSON.stringify(pkg, null, 2)], { type: 'application/json' }), `htet-research-vault-${new Date().toISOString().slice(0, 10)}.htetvault`);
+      toast('⬇️ Offline Encrypted .htetvault archive exported ✓', 'ok');
+    });
     const revokeAllOtherSessions = async () => {
       try {
         await apiFetch('/api/admin/security/revoke-sessions', { method: 'POST', body: '{}' });
