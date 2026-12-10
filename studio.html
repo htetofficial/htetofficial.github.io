@@ -393,6 +393,11 @@
           <i class="ri-voiceprint-line" aria-hidden="true"></i>
           <span>Voice &amp; Models</span>
         </button>
+        <button type="button" data-studio-tab="downloads" class="studio-tab-btn px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 text-muted hover:text-charcoal hover:bg-cream cursor-pointer">
+          <i class="ri-download-cloud-2-line" aria-hidden="true"></i>
+          <span>Downloads</span>
+          <span id="tab-downloads-badge" class="hidden px-1.5 py-0.5 rounded-full bg-vermilion text-white text-[10px] font-mono font-bold animate-pulse">0</span>
+        </button>
         <button type="button" data-studio-tab="security" class="studio-tab-btn px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 text-muted hover:text-charcoal hover:bg-cream cursor-pointer">
           <i class="ri-shield-user-line" aria-hidden="true"></i>
           <span>Security</span>
@@ -2087,6 +2092,44 @@
         <div id="ai-hub-models-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3"></div>
       </div>
     </section>
+
+    <!-- ======================================================================
+         TAB 9: UNIFIED DOWNLOADS & BACKGROUND JOBS MONITOR
+         ==================================================================== -->
+    <section id="tab-downloads" class="studio-tab-panel hidden space-y-5">
+      <div class="bg-card border border-hairline rounded-3xl p-5 sm:p-6 space-y-4">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 class="font-serif-editorial text-lg sm:text-xl font-bold flex items-center gap-2">
+              <i class="ri-download-cloud-2-fill text-vermilion" aria-hidden="true"></i>
+              <span>Downloads &amp; Background Transfers Monitor</span>
+            </h2>
+            <p class="text-xs text-muted mt-0.5">AI Models (Ollama / HuggingFace), Female Voice ONNX, Pip Packages, Mac Setup နှင့် Upload / Export လုပ်ငန်းစဉ်အားလုံးကို ရာခိုင်နှုန်း (%), MB/s, ETA နှင့်အတူ တစ်နေရာတည်းတွင် ကြည့်ရှု Cancel လုပ်နိုင်ပါသည်။</p>
+            <div id="downloads-status-summary" class="text-[11px] font-mono text-charcoal mt-1.5">Checking downloads...</div>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="btn-downloads-refresh" type="button" class="studio-focusable px-3 py-1.5 rounded-xl bg-cream border border-hairline hover:border-vermilion/50 text-xs font-semibold cursor-pointer">🔄 Refresh</button>
+            <button id="btn-downloads-clear" type="button" class="studio-focusable px-3 py-1.5 rounded-xl bg-cream border border-hairline hover:border-rose-400 text-xs font-semibold cursor-pointer">🗑 Clear Completed</button>
+          </div>
+        </div>
+
+        <div class="space-y-2.5">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-vermilion flex items-center gap-1.5">
+            <i class="ri-loader-4-line" aria-hidden="true"></i>
+            <span>Active Downloads &amp; Running Tasks</span>
+          </h3>
+          <div id="downloads-active-list" class="space-y-2.5"></div>
+        </div>
+
+        <div class="space-y-2.5 pt-2 border-t border-hairline">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-muted flex items-center gap-1.5">
+            <i class="ri-history-line" aria-hidden="true"></i>
+            <span>Completed &amp; Recent History</span>
+          </h3>
+          <div id="downloads-history-list" class="space-y-2.5"></div>
+        </div>
+      </div>
+    </section>
   </section>
   </main>
 
@@ -2287,6 +2330,10 @@
     <button type="button" role="menuitem" data-menu-tab="voice" class="studio-tb-menu-item font-semibold">
       <span class="flex items-center gap-2"><i class="ri-voiceprint-line text-vermilion" aria-hidden="true"></i>Voice &amp; Models</span>
     </button>
+    <button type="button" role="menuitem" data-menu-tab="downloads" class="studio-tb-menu-item font-semibold">
+      <span class="flex items-center gap-2"><i class="ri-download-cloud-2-line text-vermilion" aria-hidden="true"></i>Downloads</span>
+      <span id="menu-downloads-badge" class="hidden px-1.5 py-0.5 rounded-full bg-vermilion text-white font-mono text-[10px] font-bold">0</span>
+    </button>
     <button type="button" role="menuitem" data-menu-tab="security" class="studio-tb-menu-item font-semibold">
       <span class="flex items-center gap-2"><i class="ri-shield-user-line text-vermilion" aria-hidden="true"></i>Security Centre</span>
     </button>
@@ -2380,14 +2427,14 @@
   <script src="js/data-loader.js?v=4.0"></script>
   <script src="js/nara-g2p.js?v=2.0"></script>
   <script src="js/nara-tts.js?v=8.2"></script>
-  <script src="js/studio-progress.js?v=9.4"></script>
+  <script src="js/studio-progress.js?v=9.5"></script>
   <script src="js/studio-research.js?v=9.0"></script>
   <script src="js/studio-english-engine.js?v=9.0"></script>
   <script src="js/studio-privacy.js?v=5.7"></script>
   <script src="js/studio-vault.js?v=5.7"></script>
   <script src="js/studio-export.js?v=9.0"></script>
-  <script src="js/studio-local.js?v=9.4" defer></script>
-  <script src="js/studio-voice.js?v=9.4" defer></script>
-  <script src="js/studio.js?v=9.0" defer></script>
+  <script src="js/studio-local.js?v=9.5" defer></script>
+  <script src="js/studio-voice.js?v=9.5" defer></script>
+  <script src="js/studio.js?v=9.5" defer></script>
 </body>
 </html>

@@ -238,6 +238,7 @@
       vault: 'Vault',
       local: 'Local + AI',
       voice: 'Voice & Models',
+      downloads: 'Downloads',
       security: 'Security'
     };
     if ($('#studio-nav-menu-label')) $('#studio-nav-menu-label').textContent = tabLabels[state.activeTab] || 'Menu';
@@ -2713,6 +2714,7 @@
     if (tabName === 'analytics') refreshAnalyticsTab();
     if (tabName === 'local') localController?.refreshStatusAndFiles?.();
     if (tabName === 'voice') voiceController?.syncPreferencesFromMac?.();
+    if (tabName === 'downloads') global.HtetStudioProgress?.refreshRemoteJobs?.();
     if (tabName === 'security') { refreshSecurityTab(); runSelfAudit(); }
   }
 

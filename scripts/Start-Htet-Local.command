@@ -90,7 +90,11 @@ print(" ".join(pip for mod, pip in need if u.find_spec(mod) is None))
 ' 2>/dev/null || true)"
   if [ -n "$MISSING_PKGS" ]; then
     echo -e "${AMBER}⬇ Installing missing runtime packages ($MISSING_PKGS) in background...${RESET}"
-    nohup "$VENV_PY" -m pip install $MISSING_PKGS > "$TARGET_ROOT/bridge/pip-setup.log" 2>&1 &
+    (
+      echo $$ > "$TARGET_ROOT/bridge/pip-setup.pid"
+      "$VENV_PY" -m pip install $MISSING_PKGS > "$TARGET_ROOT/bridge/pip-setup.log" 2>&1 || true
+      rm -f "$TARGET_ROOT/bridge/pip-setup.pid"
+    ) &
   fi
 fi
 

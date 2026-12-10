@@ -620,21 +620,25 @@
         logEl.classList.remove('hidden');
         logEl.textContent = `Preparing ${modelRef}...`;
       }
+      const pullCtrl = new AbortController();
       const progTask = global.HtetStudioProgress?.startTask({
         title: `Downloading ${modelRef}`,
         icon: '⬇️',
         detail: 'Connecting to Ollama / Hugging Face...',
         pct: 2,
         indeterminate: false,
+        onCancel: () => pullCtrl.abort(),
         onChange: (snap) => {
           if (logEl && global.HtetStudioProgress?.renderInlineProgress) {
             global.HtetStudioProgress.renderInlineProgress(logEl, snap);
           }
         }
       });
+      setTimeout(() => global.HtetStudioProgress?.refreshRemoteJobs?.(), 450);
       try {
         const res = await fetch(`${getBridgeBase()}${route}`, {
           method: 'POST',
+          signal: pullCtrl.signal,
           headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'HtetStudio' },
           body: JSON.stringify({ model: modelRef })
         });

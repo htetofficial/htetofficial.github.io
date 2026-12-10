@@ -353,6 +353,163 @@ async function probeEnglishEngines() {
   return engines;
 }
 
+const activeJobs = new Map();
+let bridgeJobSeq = 0;
+
+function createBridgeJob({ title, category = 'download', phase = 'Starting...', detail = '' } = {}) {
+  const id = `job-${Date.now().toString(36)}-${++bridgeJobSeq}`;
+  const now = Date.now();
+  const job = {
+    id,
+    title: String(title || 'Mac Bridge Task'),
+    category,
+    status: 'active',
+    pct: 0,
+    loadedBytes: 0,
+    totalBytes: 0,
+    speedBps: 0,
+    etaSec: 0,
+    phase: String(phase || ''),
+    detail: String(detail || ''),
+    startedAt: now,
+    updatedAt: now,
+    finishedAt: 0,
+    cancelled: false,
+    _child: null,
+    _abortCtrl: null,
+    _samples: []
+  };
+  activeJobs.set(id, job);
+  if (activeJobs.size > 40) {
+    for (const [oldId, oldJob] of activeJobs.entries()) {
+      if (activeJobs.size <= 40) break;
+      if (oldJob.status !== 'active') activeJobs.delete(oldId);
+    }
+  }
+  return {
+    id,
+    job,
+    setChild(child) { job._child = child; },
+    setAbort(ctrl) { job._abortCtrl = ctrl; },
+    update(patch = {}) {
+      if (job.cancelled) return;
+      const t = Date.now();
+      job.updatedAt = t;
+      if (typeof patch.totalBytes === 'number' && patch.totalBytes >= 0) job.totalBytes = patch.totalBytes;
+      if (typeof patch.loadedBytes === 'number' && patch.loadedBytes >= 0) {
+        job.loadedBytes = patch.loadedBytes;
+        job._samples.push({ t, b: patch.loadedBytes });
+        while (job._samples.length > 1 && t - job._samples[0].t > 3000) job._samples.shift();
+        const dt = Math.max(0.1, (t - job._samples[0].t) / 1000);
+        const db = patch.loadedBytes - job._samples[0].b;
+        job.speedBps = job._samples.length > 1 && db >= 0
+          ? db / dt
+          : patch.loadedBytes / Math.max(0.2, (t - job.startedAt) / 1000);
+        if (job.totalBytes > 0 && job.speedBps > 0) {
+          job.etaSec = Math.max(0, (job.totalBytes - patch.loadedBytes) / job.speedBps);
+        }
+      }
+      if (typeof patch.pct === 'number' && Number.isFinite(patch.pct)) {
+        job.pct = Math.max(0, Math.min(100, patch.pct));
+      } else if (job.totalBytes > 0) {
+        job.pct = Math.min(100, (job.loadedBytes / job.totalBytes) * 100);
+      }
+      if (typeof patch.phase === 'string') job.phase = patch.phase;
+      if (typeof patch.detail === 'string') job.detail = patch.detail;
+    },
+    complete(msg = 'Completed ✓', finalBytes = 0) {
+      if (job.cancelled) return;
+      job.status = 'done';
+      job.pct = 100;
+      job.etaSec = 0;
+      job.updatedAt = Date.now();
+      job.finishedAt = job.updatedAt;
+      if (finalBytes > 0) { job.loadedBytes = finalBytes; job.totalBytes = finalBytes; }
+      else if (job.totalBytes > 0) job.loadedBytes = job.totalBytes;
+      if (msg) job.phase = msg;
+      job._child = null;
+      job._abortCtrl = null;
+    },
+    fail(errMsg = 'Failed') {
+      if (job.cancelled) return;
+      job.status = 'error';
+      job.updatedAt = Date.now();
+      job.finishedAt = job.updatedAt;
+      job.phase = String(errMsg || 'Failed');
+      job._child = null;
+      job._abortCtrl = null;
+    },
+    cancel() {
+      job.cancelled = true;
+      job.status = 'cancelled';
+      job.updatedAt = Date.now();
+      job.finishedAt = job.updatedAt;
+      job.phase = 'Cancelled by user';
+      try { job._abortCtrl?.abort?.(); } catch {}
+      try { job._child?.kill?.('SIGTERM'); } catch {}
+      job._child = null;
+      job._abortCtrl = null;
+    }
+  };
+}
+
+function serializeJob(job) {
+  return {
+    id: job.id,
+    source: 'mac-bridge',
+    title: job.title,
+    category: job.category,
+    status: job.status,
+    pct: +Number(job.pct || 0).toFixed(1),
+    loadedBytes: job.loadedBytes || 0,
+    totalBytes: job.totalBytes || 0,
+    speedBps: Math.round(job.speedBps || 0),
+    etaSec: Math.round(job.etaSec || 0),
+    elapsedSec: +((((job.finishedAt || Date.now()) - job.startedAt) / 1000).toFixed(1)),
+    phase: job.phase,
+    detail: job.detail,
+    startedAt: job.startedAt,
+    updatedAt: job.updatedAt,
+    finishedAt: job.finishedAt
+  };
+}
+
+async function detectStartupPipJob() {
+  const pidFile = path.join(ROOT_DIR, 'bridge', 'pip-setup.pid');
+  const logFile = path.join(ROOT_DIR, 'bridge', 'pip-setup.log');
+  if (!fs.existsSync(pidFile)) return null;
+  try {
+    const pid = Number((await fsp.readFile(pidFile, 'utf8')).trim());
+    if (!pid) return null;
+    try { process.kill(pid, 0); } catch { return null; }
+    let tail = 'Installing Mac runtime dependencies...';
+    if (fs.existsSync(logFile)) {
+      const txt = await fsp.readFile(logFile, 'utf8');
+      const lines = txt.trim().split(/\r?\n/).filter(Boolean);
+      if (lines.length) tail = lines[lines.length - 1].slice(0, 90);
+    }
+    return {
+      id: `startup-pip-${pid}`,
+      source: 'mac-bridge',
+      title: 'Start-Htet-Local Background Runtime Setup',
+      category: 'engine',
+      status: 'active',
+      pct: 50,
+      loadedBytes: 0,
+      totalBytes: 0,
+      speedBps: 0,
+      etaSec: 0,
+      elapsedSec: 0,
+      phase: tail,
+      detail: 'pip install in ~/HtetStudioLocal/ai/venv',
+      startedAt: Date.now(),
+      updatedAt: Date.now(),
+      finishedAt: 0,
+      _pid: pid
+    };
+  } catch { return null; }
+}
+
 function startNdjson(res, req) {
   res.writeHead(200, {
     'Content-Type': 'application/x-ndjson; charset=utf-8',
@@ -364,9 +521,10 @@ function startNdjson(res, req) {
   };
 }
 
-function runSpawnStreaming(bin, args, opts = {}, onLine = null) {
+function runSpawnStreaming(bin, args, opts = {}, onLine = null, jobHandle = null) {
   return new Promise((resolve, reject) => {
     const child = spawn(bin, args, { ...opts, stdio: ['ignore', 'pipe', 'pipe'] });
+    jobHandle?.setChild?.(child);
     let stdoutAll = '';
     let stderrAll = '';
     let bufOut = '';
@@ -388,9 +546,12 @@ function runSpawnStreaming(bin, args, opts = {}, onLine = null) {
     child.stdout.on('data', d => flushLines(d, false));
     child.stderr.on('data', d => flushLines(d, true));
     child.on('error', reject);
-    child.on('close', code => {
+    child.on('close', (code, signal) => {
       if (bufOut.trim() && onLine) onLine(bufOut, false);
       if (bufErr.trim() && onLine) onLine(bufErr, true);
+      if (jobHandle?.job?.cancelled || signal === 'SIGTERM') {
+        return reject(new Error('Cancelled by user'));
+      }
       if (code === 0) resolve({ stdout: stdoutAll, stderr: stderrAll });
       else {
         const lastJsonErr = stdoutAll.trim().split(/\r?\n/).reverse().find(l => l.startsWith('{'));
@@ -424,26 +585,36 @@ async function detectFfmpegBinary() {
   } catch { return null; }
 }
 
-async function installPipPackagesStreaming(py, pkgList, emit, basePct = 5, spanPct = 20) {
+async function installPipPackagesStreaming(py, pkgList, emit, basePct = 5, spanPct = 20, jobHandle = null) {
   if (!pkgList.length) return;
   let seenCount = 0;
-  emit({ type: 'progress', pct: basePct, phase: `Installing Python packages: ${pkgList.join(', ')}...`, detail: 'pip' });
+  const initPhase = `Installing Python packages: ${pkgList.join(', ')}...`;
+  emit({ type: 'progress', pct: basePct, phase: initPhase, detail: 'pip' });
+  jobHandle?.update({ pct: basePct, phase: initPhase, detail: 'pip' });
   await runSpawnStreaming(py, ['-m', 'pip', 'install', ...pkgList], { maxBuffer: 10 * 1024 * 1024 }, (line) => {
     const clean = line.trim();
     if (/Collecting|Downloading|Installing collected|Successfully installed/i.test(clean)) {
       seenCount++;
       const p = Math.min(basePct + spanPct - 1, basePct + seenCount * 2.5);
-      emit({ type: 'progress', pct: p, phase: clean.slice(0, 76), detail: pkgList.join(', ') });
+      const ph = clean.slice(0, 76);
+      emit({ type: 'progress', pct: p, phase: ph, detail: pkgList.join(', ') });
+      jobHandle?.update({ pct: p, phase: ph, detail: pkgList.join(', ') });
     }
-  });
-  emit({ type: 'progress', pct: basePct + spanPct, phase: `Installed Python runtime (${pkgList.join(', ')}) ✓` });
+  }, jobHandle);
+  const donePhase = `Installed Python runtime (${pkgList.join(', ')}) ✓`;
+  emit({ type: 'progress', pct: basePct + spanPct, phase: donePhase });
+  jobHandle?.update({ pct: basePct + spanPct, phase: donePhase });
 }
 
-async function downloadHfRepoStreaming(py, hfRepo, dest, emit, basePct = 25, spanPct = 72, allowPatterns = null) {
-  emit({ type: 'progress', pct: basePct, phase: `Fetching file sizes from HuggingFace (${hfRepo})...`, detail: hfRepo });
+async function downloadHfRepoStreaming(py, hfRepo, dest, emit, basePct = 25, spanPct = 72, allowPatterns = null, jobHandle = null) {
+  const fetchMsg = `Fetching file sizes from HuggingFace (${hfRepo})...`;
+  emit({ type: 'progress', pct: basePct, phase: fetchMsg, detail: hfRepo });
+  jobHandle?.update({ pct: basePct, phase: fetchMsg, detail: hfRepo });
   const patternsJson = Array.isArray(allowPatterns) && allowPatterns.length ? JSON.stringify(allowPatterns) : '';
   const pyScript = `
 import os, sys, json, threading, time, fnmatch
+os.environ["HF_HUB_DISABLE_XET"] = "1"
+os.environ["HF_HUB_ENABLE_HF_TRANSFER"] = "0"
 from huggingface_hub import HfApi, snapshot_download
 
 repo_id = sys.argv[1]
@@ -474,7 +645,8 @@ def calc_dir_bytes(path):
             fp = os.path.join(root, f)
             try:
                 tot += os.path.getsize(fp)
-                latest_name = f
+                if not f.endswith(".lock"):
+                    latest_name = f.replace(".incomplete", "")
             except Exception:
                 pass
     return tot, latest_name
@@ -503,7 +675,9 @@ finally:
 `;
   const args = ['-c', pyScript, hfRepo, dest];
   if (patternsJson) args.push(patternsJson);
-  await runSpawnStreaming(py, args, { env: { ...process.env, HF_HOME: HF_CACHE_DIR } }, (line) => {
+  await runSpawnStreaming(py, args, {
+    env: { ...process.env, HF_HOME: HF_CACHE_DIR, HF_HUB_DISABLE_XET: '1', HF_HUB_ENABLE_HF_TRANSFER: '0' }
+  }, (line) => {
     if (line.startsWith('PROGRESS:')) {
       try {
         const p = JSON.parse(line.slice(9));
@@ -511,17 +685,13 @@ finally:
         const total = Number(p.totalBytes || 0);
         const frac = total > 0 ? Math.min(1, loaded / total) : 0.25;
         const pct = basePct + frac * spanPct;
-        emit({
-          type: 'progress',
-          pct: +pct.toFixed(1),
-          loadedBytes: loaded,
-          totalBytes: total,
-          phase: `Downloading ${hfRepo.split('/').pop()} (${p.file || 'weights'})...`,
-          detail: total > 0 ? `${(loaded / 1048576).toFixed(1)} / ${(total / 1048576).toFixed(1)} MB` : `${(loaded / 1048576).toFixed(1)} MB`
-        });
+        const ph = `Downloading ${hfRepo.split('/').pop()} (${p.file || 'weights'})...`;
+        const det = total > 0 ? `${(loaded / 1048576).toFixed(1)} / ${(total / 1048576).toFixed(1)} MB` : `${(loaded / 1048576).toFixed(1)} MB`;
+        emit({ type: 'progress', pct: +pct.toFixed(1), loadedBytes: loaded, totalBytes: total, phase: ph, detail: det });
+        jobHandle?.update({ pct: +pct.toFixed(1), loadedBytes: loaded, totalBytes: total, phase: ph, detail: det });
       } catch {}
     }
-  });
+  }, jobHandle);
 }
 
 async function probeAiRuntimes() {
@@ -627,7 +797,8 @@ const server = http.createServer(async (req, res) => {
 
       return sendJson(res, req, 200, {
         ok: true,
-        bridgeVersion: '1.2.3',
+        bridgeVersion: '1.2.4',
+        activeJobsCount: Array.from(activeJobs.values()).filter(j => j.status === 'active').length + ((await detectStartupPipJob()) ? 1 : 0),
         rootDir: ROOT_DIR,
         zones: ZONES,
         counts: {
@@ -649,6 +820,48 @@ const server = http.createServer(async (req, res) => {
         recommendedModel: REQUIRED_MODEL_DEFAULT,
         localGgufs
       });
+    }
+
+    if (req.method === 'GET' && route === '/api/local/jobs') {
+      const startupPip = await detectStartupPipJob();
+      const list = Array.from(activeJobs.values()).map(serializeJob);
+      if (startupPip) list.unshift(startupPip);
+      list.sort((a, b) => ((b.status === 'active' ? 1 : 0) - (a.status === 'active' ? 1 : 0)) || ((b.updatedAt || 0) - (a.updatedAt || 0)));
+      const disk = await getDiskInfo();
+      return sendJson(res, req, 200, {
+        ok: true,
+        bridgeVersion: '1.2.4',
+        activeCount: list.filter(j => j.status === 'active').length,
+        disk,
+        jobs: list
+      });
+    }
+
+    if (req.method === 'POST' && route === '/api/local/jobs/cancel') {
+      const body = await readJsonBody(req).catch(() => ({}));
+      const id = String(body.id || '').trim();
+      const startupPip = await detectStartupPipJob();
+      if (startupPip && startupPip.id === id && startupPip._pid) {
+        try { process.kill(startupPip._pid, 'SIGTERM'); } catch {}
+        await fsp.unlink(path.join(ROOT_DIR, 'bridge', 'pip-setup.pid')).catch(() => {});
+        return sendJson(res, req, 200, { ok: true, cancelled: id });
+      }
+      const existing = activeJobs.get(id);
+      if (!existing) return sendJson(res, req, 404, { error: 'Job not found' });
+      existing.cancelled = true;
+      existing.status = 'cancelled';
+      existing.finishedAt = Date.now();
+      existing.phase = 'Cancelled by user';
+      try { existing._abortCtrl?.abort?.(); } catch {}
+      try { existing._child?.kill?.('SIGTERM'); } catch {}
+      return sendJson(res, req, 200, { ok: true, cancelled: id });
+    }
+
+    if (req.method === 'POST' && route === '/api/local/jobs/clear') {
+      for (const [id, job] of activeJobs.entries()) {
+        if (job.status !== 'active') activeJobs.delete(id);
+      }
+      return sendJson(res, req, 200, { ok: true });
     }
 
     if (req.method === 'GET' && route === '/api/local/preferences') {
@@ -710,18 +923,30 @@ const server = http.createServer(async (req, res) => {
       if (!resolved) return sendJson(res, req, 400, { error: 'Invalid audio filename' });
 
       const emit = wantStream ? startNdjson(res, req) : () => {};
-      const sendErr = (status, msg) => wantStream ? (emit({ type: 'error', error: msg }), res.end()) : sendJson(res, req, status, { error: msg });
+      const sendErr = (status, msg) => {
+        job.fail(msg);
+        return wantStream ? (emit({ type: 'error', error: msg }), res.end()) : sendJson(res, req, status, { error: msg });
+      };
+      const job = createBridgeJob({
+        title: `Voice Synthesis · ${voice}`,
+        category: 'tts',
+        phase: `Starting ${engine} (${voice})...`
+      });
 
       try {
         if (engine === 'macos-say') {
-          emit({ type: 'progress', pct: 20, phase: `Step 1/2: Synthesizing macOS Voice (${voice})...` });
+          const p1 = `Step 1/2: Synthesizing macOS Voice (${voice})...`;
+          emit({ type: 'progress', pct: 20, phase: p1 });
+          job.update({ pct: 20, phase: p1 });
           const wpm = Math.round(175 * rate);
           const aiffTmp = path.join(os.tmpdir(), `htet-say-${Date.now()}.aiff`);
           const txtTmp = path.join(os.tmpdir(), `htet-say-${Date.now()}.txt`);
           try {
             await fsp.writeFile(txtTmp, text, 'utf8');
             await execFileAsync('/usr/bin/say', ['-v', voice || 'Samantha', '-r', String(wpm), '-f', txtTmp, '-o', aiffTmp]);
-            emit({ type: 'progress', pct: 70, phase: `Step 2/2: Encoding ${fmt.toUpperCase()} via ffmpeg...` });
+            const p2 = `Step 2/2: Encoding ${fmt.toUpperCase()} via ffmpeg...`;
+            emit({ type: 'progress', pct: 70, phase: p2 });
+            job.update({ pct: 70, phase: p2 });
             const ffBin = (await detectFfmpegBinary()) || 'ffmpeg';
             if (fmt === 'mp3') {
               await execFileAsync(ffBin, ['-y', '-i', aiffTmp, '-c:a', 'libmp3lame', '-q:a', '3', resolved.target]);
@@ -733,7 +958,9 @@ const server = http.createServer(async (req, res) => {
             await fsp.unlink(txtTmp).catch(() => {});
           }
         } else {
-          emit({ type: 'progress', pct: 4, phase: `Step 1/3: Checking MacBook runtime for ${engine}...` });
+          const s1 = `Step 1/3: Checking MacBook runtime for ${engine}...`;
+          emit({ type: 'progress', pct: 4, phase: s1 });
+          job.update({ pct: 4, phase: s1 });
           const py = await ensureVenvReady();
           const currentTts = await probeTtsAndVenv();
           const needPkgs = [];
@@ -744,7 +971,7 @@ const server = http.createServer(async (req, res) => {
             if (!currentTts.pythonPackages?.huggingface_hub) needPkgs.push('huggingface_hub');
           }
           if (needPkgs.length) {
-            await installPipPackagesStreaming(py, needPkgs, emit, 6, 12);
+            await installPipPackagesStreaming(py, needPkgs, emit, 6, 12, job);
           }
 
           if (engine === 'nara-mini-v1' || engine === 'nara-browser') {
@@ -759,12 +986,17 @@ const server = http.createServer(async (req, res) => {
                 emit,
                 8,
                 42,
-                ['frontend/**', 'config.json', 'inference_config.json', `onnx/${voiceId}/**`]
+                ['frontend/**', 'config.json', 'inference_config.json', `onnx/${voiceId}/**`],
+                job
               );
             }
-            emit({ type: 'progress', pct: 52, phase: `Step 2/3: Running Nara Mini v1 (${voiceId}) ONNX on Mac...` });
+            const s2 = `Step 2/3: Running Nara Mini v1 (${voiceId}) ONNX on Mac...`;
+            emit({ type: 'progress', pct: 52, phase: s2 });
+            job.update({ pct: 52, phase: s2 });
           } else {
-            emit({ type: 'progress', pct: 22, phase: `Step 2/3: Running ${engine} (${voice})...` });
+            const s2 = `Step 2/3: Running ${engine} (${voice})...`;
+            emit({ type: 'progress', pct: 22, phase: s2 });
+            job.update({ pct: 22, phase: s2 });
           }
 
           const runner = path.join(ROOT_DIR, 'bridge', 'ai_runner.py');
@@ -778,9 +1010,10 @@ const server = http.createServer(async (req, res) => {
                 try {
                   const p = JSON.parse(line.slice(9));
                   emit({ type: 'progress', pct: p.pct, phase: p.phase, detail: p.detail });
+                  job.update({ pct: p.pct, phase: p.phase, detail: p.detail });
                 } catch {}
               }
-            });
+            }, job);
           } finally {
             await fsp.unlink(txtTmp).catch(() => {});
           }
@@ -794,6 +1027,8 @@ const server = http.createServer(async (req, res) => {
           if (dm) durationSec = Math.round(Number(dm[1]) * 10) / 10;
         } catch {}
 
+        const doneMsg = `Audio Ready: ${resolved.safe} (${Math.round(buf.length / 1024)} KB · ${durationSec || '?'}s)`;
+        job.complete(doneMsg, buf.length);
         const payload = {
           type: 'done',
           ok: true,
@@ -805,7 +1040,7 @@ const server = http.createServer(async (req, res) => {
           voice,
           mime: fmt === 'wav' ? 'audio/wav' : 'audio/mpeg',
           base64: buf.toString('base64'),
-          message: `Audio Ready: ${resolved.safe} (${Math.round(buf.length / 1024)} KB · ${durationSec || '?'}s)`
+          message: doneMsg
         };
         if (wantStream) {
           emit(payload);
@@ -864,10 +1099,15 @@ const server = http.createServer(async (req, res) => {
       const target = String(body.target || '').trim();
       const wantStream = body.stream !== false;
       const emit = wantStream ? startNdjson(res, req) : () => {};
-      const failOut = (msg) => wantStream ? (emit({ type: 'error', error: msg }), res.end()) : sendJson(res, req, 500, { error: msg });
+      const job = createBridgeJob({ title: `Setup Tool · ${target}`, category: 'engine', phase: `Starting ${target} setup...` });
+      const failOut = (msg) => {
+        job.fail(msg);
+        return wantStream ? (emit({ type: 'error', error: msg }), res.end()) : sendJson(res, req, 500, { error: msg });
+      };
 
       try {
         const finishOk = async (msg) => {
+          job.complete(msg);
           const engines = await probeEnglishEngines();
           const ttsInfo = await probeTtsAndVenv();
           const payload = { type: 'done', ok: true, target, message: msg, engines, ttsInfo };
@@ -877,12 +1117,16 @@ const server = http.createServer(async (req, res) => {
 
         if (target === 'harper') {
           emit({ type: 'progress', pct: 20, phase: 'Step 1/2: Creating ~/HtetStudioLocal/engines folder...' });
+          job.update({ pct: 20, phase: 'Step 1/2: Creating engines folder...' });
           await fsp.mkdir(ZONES.engines, { recursive: true });
           emit({ type: 'progress', pct: 45, phase: 'Step 2/2: Running npm install harper.js...' });
+          job.update({ pct: 45, phase: 'Step 2/2: Installing harper.js...' });
           const npmBin = fs.existsSync('/opt/homebrew/bin/npm') ? '/opt/homebrew/bin/npm' : 'npm';
           await runSpawnStreaming(npmBin, ['install', '--no-audit', '--no-fund', 'harper.js'], { cwd: ZONES.engines }, (line) => {
-            emit({ type: 'progress', pct: 75, phase: `npm: ${line.trim().slice(0, 72)}` });
-          });
+            const ph = `npm: ${line.trim().slice(0, 72)}`;
+            emit({ type: 'progress', pct: 75, phase: ph });
+            job.update({ pct: 75, phase: ph });
+          }, job);
           return await finishOk('Harper Offline Grammar (harper.js) installed ✓');
         }
 
@@ -893,13 +1137,17 @@ const server = http.createServer(async (req, res) => {
             const eng = await probeEnglishEngines();
             if (!eng.languageTool.binaryAvailable) {
               emit({ type: 'progress', pct: 15, phase: 'Installing LanguageTool via Homebrew (this takes ~1 min)...' });
+              job.update({ pct: 15, phase: 'Installing LanguageTool via Homebrew...' });
               await runSpawnStreaming(brew, ['install', 'languagetool'], {}, (line) => {
                 if (/Pouring|Downloading|Installing|Summary/i.test(line)) {
-                  emit({ type: 'progress', pct: 55, phase: line.trim().slice(0, 76) });
+                  const ph = line.trim().slice(0, 76);
+                  emit({ type: 'progress', pct: 55, phase: ph });
+                  job.update({ pct: 55, phase: ph });
                 }
-              });
+              }, job);
             }
             emit({ type: 'progress', pct: 80, phase: 'Starting LanguageTool HTTP Server on port 8081...' });
+            job.update({ pct: 80, phase: 'Starting LanguageTool Server...' });
             const ltBin = fs.existsSync('/opt/homebrew/bin/languagetool-server') ? '/opt/homebrew/bin/languagetool-server' : 'languagetool-server';
             const child = spawn(ltBin, ['--port', '8081', '--allow-origin'], { detached: true, stdio: 'ignore' });
             child.unref();
@@ -913,16 +1161,20 @@ const server = http.createServer(async (req, res) => {
             return await finishOk('LanguageTool Server running on 127.0.0.1:8081 ✓');
           }
           emit({ type: 'progress', pct: 25, phase: `Installing ${target} via Homebrew...` });
+          job.update({ pct: 25, phase: `Installing ${target} via Homebrew...` });
           await runSpawnStreaming(brew, ['install', target], {}, (line) => {
             if (/Pouring|Downloading|Installing|Summary/i.test(line)) {
-              emit({ type: 'progress', pct: 65, phase: line.trim().slice(0, 76) });
+              const ph = line.trim().slice(0, 76);
+              emit({ type: 'progress', pct: 65, phase: ph });
+              job.update({ pct: 65, phase: ph });
             }
-          });
+          }, job);
           return await finishOk(`${target} installed cleanly on Mac ✓`);
         }
 
         if (target === 'start-languagetool') {
           emit({ type: 'progress', pct: 35, phase: 'Starting LanguageTool Server on 127.0.0.1:8081...' });
+          job.update({ pct: 35, phase: 'Starting LanguageTool Server...' });
           const ltBin = fs.existsSync('/opt/homebrew/bin/languagetool-server') ? '/opt/homebrew/bin/languagetool-server' : 'languagetool-server';
           const child = spawn(ltBin, ['--port', '8081', '--allow-origin'], { detached: true, stdio: 'ignore' });
           child.unref();
@@ -938,24 +1190,28 @@ const server = http.createServer(async (req, res) => {
 
         if (target === 'essentials') {
           emit({ type: 'progress', pct: 10, phase: 'Step 1/4: Starting Ollama Engine...' });
+          job.update({ pct: 10, phase: 'Step 1/4: Starting Ollama...' });
           await ensureOllamaRunning();
           emit({ type: 'progress', pct: 30, phase: 'Step 2/4: Checking Python Virtualenv & Edge Burmese TTS...' });
+          job.update({ pct: 30, phase: 'Step 2/4: Checking Python TTS...' });
           const py = await ensureVenvReady();
           const tInfo = await probeTtsAndVenv();
           if (!tInfo.pythonPackages?.edge_tts) {
-            await installPipPackagesStreaming(py, ['edge-tts', 'huggingface_hub'], emit, 32, 28);
+            await installPipPackagesStreaming(py, ['edge-tts', 'huggingface_hub'], emit, 32, 28, job);
           }
           emit({ type: 'progress', pct: 68, phase: 'Step 3/4: Checking Harper Offline Grammar (harper.js)...' });
+          job.update({ pct: 68, phase: 'Step 3/4: Checking Harper...' });
           const harperPkg = path.join(ZONES.engines, 'node_modules', 'harper.js');
           if (!fs.existsSync(harperPkg)) {
             await fsp.mkdir(ZONES.engines, { recursive: true });
             const npmBin = fs.existsSync('/opt/homebrew/bin/npm') ? '/opt/homebrew/bin/npm' : 'npm';
-            await runSpawnStreaming(npmBin, ['install', '--no-audit', '--no-fund', 'harper.js'], { cwd: ZONES.engines });
+            await runSpawnStreaming(npmBin, ['install', '--no-audit', '--no-fund', 'harper.js'], { cwd: ZONES.engines }, null, job);
           }
           emit({ type: 'progress', pct: 90, phase: 'Step 4/4: Verifying ffmpeg & local folders...' });
+          job.update({ pct: 90, phase: 'Step 4/4: Verifying ffmpeg...' });
           if (!(await detectFfmpegBinary())) {
             const brew = await detectBrewBinary();
-            if (brew) await runSpawnStreaming(brew, ['install', 'ffmpeg']);
+            if (brew) await runSpawnStreaming(brew, ['install', 'ffmpeg'], null, null, job);
           }
           return await finishOk('All Essential MacBook AI & Voice Tools Ready ✓');
         }
@@ -968,28 +1224,33 @@ const server = http.createServer(async (req, res) => {
 
     if (req.method === 'POST' && route === '/api/local/ai/install-pack') {
       const body = await readJsonBody(req);
+      const pkgList = Array.isArray(body.pipPackages) ? body.pipPackages.filter(p => /^[a-zA-Z0-9._\-\[\]]+$/.test(p)) : [];
+      const hfRepo = body.hfRepo && /^[a-zA-Z0-9._\-]+\/[a-zA-Z0-9._\-]+$/.test(body.hfRepo) ? body.hfRepo : '';
+      const allowPatterns = Array.isArray(body.allowPatterns) ? body.allowPatterns.map(s => String(s)).filter(Boolean) : null;
+      const subDir = sanitizeFileName(body.subDir || (hfRepo ? hfRepo.split('/')[1] : 'pack'));
+      const jobTitle = hfRepo ? `Download ${hfRepo.split('/').pop()}` : `Install ${pkgList.join(', ')}`;
+      const job = createBridgeJob({ title: jobTitle, category: body.zone === 'tts' ? 'voice' : 'model', phase: 'Preparing Python environment on MacBook...' });
       const wantStream = body.stream === true;
       const emit = wantStream ? startNdjson(res, req) : () => {};
-      const sendErr = (status, msg) => wantStream ? (emit({ type: 'error', error: msg }), res.end()) : sendJson(res, req, status, { error: msg });
+      const sendErr = (status, msg) => {
+        job.fail(msg);
+        return wantStream ? (emit({ type: 'error', error: msg }), res.end()) : sendJson(res, req, status, { error: msg });
+      };
 
       try {
         const disk = await getDiskInfo();
         if (disk.availGb > 0 && disk.availGb < 1.2) {
           return sendErr(507, `MacBook Disk (${disk.availGb} GB) နည်းလွန်းနေပါသည်။`);
         }
-        const pkgList = Array.isArray(body.pipPackages) ? body.pipPackages.filter(p => /^[a-zA-Z0-9._\-\[\]]+$/.test(p)) : [];
-        const hfRepo = body.hfRepo && /^[a-zA-Z0-9._\-]+\/[a-zA-Z0-9._\-]+$/.test(body.hfRepo) ? body.hfRepo : '';
-        const allowPatterns = Array.isArray(body.allowPatterns) ? body.allowPatterns.map(s => String(s)).filter(Boolean) : null;
-        const subDir = sanitizeFileName(body.subDir || (hfRepo ? hfRepo.split('/')[1] : 'pack'));
         emit({ type: 'progress', pct: 3, phase: 'Preparing Python environment on MacBook...' });
         const py = await ensureVenvReady();
         if (pkgList.length) {
-          await installPipPackagesStreaming(py, pkgList, emit, 5, hfRepo ? 20 : 88);
+          await installPipPackagesStreaming(py, pkgList, emit, 5, hfRepo ? 20 : 88, job);
         }
         if (hfRepo) {
           const dest = path.join(body.zone === 'tts' ? ZONES.tts : ZONES.models, subDir);
           try {
-            await downloadHfRepoStreaming(py, hfRepo, dest, emit, pkgList.length ? 26 : 6, pkgList.length ? 70 : 90, allowPatterns);
+            await downloadHfRepoStreaming(py, hfRepo, dest, emit, pkgList.length ? 26 : 6, pkgList.length ? 70 : 90, allowPatterns, job);
           } catch (dlErr) {
             const check = await inspectModelWeightsDir(dest);
             if (!check.hasWeights) await fsp.rm(dest, { recursive: true, force: true }).catch(() => {});
@@ -997,7 +1258,9 @@ const server = http.createServer(async (req, res) => {
           }
         }
         const ttsInfo = await probeTtsAndVenv();
-        const donePayload = { type: 'done', ok: true, installed: { pkgList, hfRepo }, ttsInfo, message: `${hfRepo || pkgList.join(', ')} Installed ✓` };
+        const doneMsg = `${hfRepo || pkgList.join(', ')} Installed ✓`;
+        job.complete(doneMsg);
+        const donePayload = { type: 'done', ok: true, installed: { pkgList, hfRepo }, ttsInfo, message: doneMsg };
         if (wantStream) { emit(donePayload); return res.end(); }
         return sendJson(res, req, 200, donePayload);
       } catch (err) {
@@ -1144,20 +1407,55 @@ const server = http.createServer(async (req, res) => {
         });
       }
 
+      const job = createBridgeJob({ title: `Ollama Pull · ${modelRef.split('/').pop()}`, category: 'model', phase: 'Connecting to Ollama...' });
+      const pullCtrl = new AbortController();
+      job.setAbort(pullCtrl);
       res.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8', ...corsHeaders(req) });
-      const pullRes = await fetch(`${OLLAMA_URL}/api/pull`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: modelRef, stream: true })
-      });
+      let pullRes;
+      try {
+        pullRes = await fetch(`${OLLAMA_URL}/api/pull`, {
+          method: 'POST',
+          signal: pullCtrl.signal,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model: modelRef, stream: true })
+        });
+      } catch (err) {
+        job.fail(err.message);
+        res.end(JSON.stringify({ status: 'error', error: err.message }) + '\n');
+        return;
+      }
       if (!pullRes.body) {
+        job.fail('No response stream from Ollama');
         res.end(JSON.stringify({ status: 'error', error: 'No response stream from Ollama' }) + '\n');
         return;
       }
-      for await (const chunk of pullRes.body) {
-        res.write(chunk);
+      let lineBuf = '';
+      try {
+        for await (const chunk of pullRes.body) {
+          try { res.write(chunk); } catch {}
+          lineBuf += Buffer.from(chunk).toString('utf8');
+          const lines = lineBuf.split('\n');
+          lineBuf = lines.pop() || '';
+          for (const line of lines) {
+            if (!line.trim()) continue;
+            try {
+              const j = JSON.parse(line);
+              if (j.error) throw new Error(j.error);
+              job.update({
+                loadedBytes: typeof j.completed === 'number' ? j.completed : undefined,
+                totalBytes: typeof j.total === 'number' ? j.total : undefined,
+                phase: j.status || 'Downloading model...'
+              });
+            } catch (e) {
+              if (e && !/JSON/i.test(e.message)) throw e;
+            }
+          }
+        }
+        job.complete(`Pulled ${modelRef.split('/').pop()} ✓`);
+      } catch (err) {
+        if (!job.job.cancelled) job.fail(err.message);
       }
-      res.end();
+      try { res.end(); } catch {}
       return;
     }
 
