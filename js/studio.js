@@ -1692,6 +1692,7 @@
       refreshSecurityTab(),
       refreshCloudDrafts()
     ]);
+    $('#btn-refresh-previews')?.click();
   }
 
   async function loadLibraryAndSiteItems() {
@@ -2503,8 +2504,8 @@
         });
       } catch {}
     };
-    refreshPreviewLinksList();
-    $('#btn-refresh-previews')?.addEventListener('click', refreshPreviewLinksList);
+    if (state.authenticated) refreshPreviewLinksList();
+    $('#btn-refresh-previews')?.addEventListener('click', () => { if (state.authenticated) refreshPreviewLinksList(); });
     $('#btn-create-preview-link')?.addEventListener('click', async () => {
       if (!state.editingId) return toast('Save the draft to Cloud first before creating a preview link.', 'error');
       try {
