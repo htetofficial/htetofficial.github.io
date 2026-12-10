@@ -13,12 +13,16 @@ mkdir -p \
   "$TARGET_ROOT/local" \
   "$TARGET_ROOT/cloud" \
   "$TARGET_ROOT/web" \
+  "$TARGET_ROOT/audio" \
   "$TARGET_ROOT/ai/models" \
+  "$TARGET_ROOT/ai/tts" \
+  "$TARGET_ROOT/ai/hf-cache" \
   "$TARGET_ROOT/ai/prompts" \
   "$TARGET_ROOT/engines" \
   "$TARGET_ROOT/bridge"
 
 cp "$SCRIPT_DIR/server.mjs" "$TARGET_ROOT/bridge/server.mjs"
+cp "$SCRIPT_DIR/ai_runner.py" "$TARGET_ROOT/bridge/ai_runner.py"
 cp "$SCRIPT_DIR/README.md" "$TARGET_ROOT/README.md"
 
 cat > "$TARGET_ROOT/ai/models/Modelfile.sea-lion-v5" << 'EOF'

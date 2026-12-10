@@ -25,10 +25,16 @@ const ZONES = {
   local: path.join(ROOT_DIR, 'local'),
   cloud: path.join(ROOT_DIR, 'cloud'),
   web: path.join(ROOT_DIR, 'web'),
+  audio: path.join(ROOT_DIR, 'audio'),
   models: path.join(ROOT_DIR, 'ai', 'models'),
+  tts: path.join(ROOT_DIR, 'ai', 'tts'),
   prompts: path.join(ROOT_DIR, 'ai', 'prompts'),
   engines: path.join(ROOT_DIR, 'engines')
 };
+const VENV_DIR = path.join(ROOT_DIR, 'ai', 'venv');
+const VENV_PY = path.join(VENV_DIR, 'bin', 'python3');
+const HF_CACHE_DIR = path.join(ROOT_DIR, 'ai', 'hf-cache');
+const PREFS_FILE = path.join(ROOT_DIR, 'ai', 'preferences.json');
 
 const MODEL_CATALOG = [
   { id: 'hf.co/aisingapore/Nemotron-SEA-LION-v5-E4B-GGUF:Q4_K_M', label: 'SEA-LION v5 Nemotron 4B (Q4_K_M)', sizeGb: 5.3, role: 'Myanmar + English + SEA Research', ramOk16: true },
@@ -89,6 +95,55 @@ async function ensureWorkspaceDirs() {
     await fsp.mkdir(dir, { recursive: true });
   }
   await fsp.mkdir(path.join(ROOT_DIR, 'bridge'), { recursive: true });
+  await fsp.mkdir(HF_CACHE_DIR, { recursive: true });
+}
+
+async function readPreferences() {
+  try {
+    const raw = await fsp.readFile(PREFS_FILE, 'utf8');
+    const p = JSON.parse(raw);
+    return typeof p === 'object' && p ? p : {};
+  } catch {
+    return { favorites: [], liked: [], hidden: [], notes: {}, defaultVoice: 'macos-Samantha', defaultSpeed: 1.0 };
+  }
+}
+
+async function writePreferences(prefs) {
+  await fsp.mkdir(path.dirname(PREFS_FILE), { recursive: true });
+  await fsp.writeFile(PREFS_FILE, JSON.stringify({ ...prefs, updatedAt: new Date().toISOString() }, null, 2), 'utf8');
+}
+
+async function probeTtsAndVenv() {
+  const out = {
+    sayAvailable: fs.existsSync('/usr/bin/say'),
+    ffmpegAvailable: fs.existsSync('/opt/homebrew/bin/ffmpeg') || fs.existsSync('/usr/local/bin/ffmpeg'),
+    venvReady: fs.existsSync(VENV_PY),
+    pythonPackages: {},
+    installedDirs: []
+  };
+  if (out.venvReady) {
+    try {
+      const { stdout } = await execFileAsync(VENV_PY, [
+        '-c',
+        'import importlib.util as u, json; pkgs=["edge_tts","kokoro","kittentts","transformers","ctranslate2","huggingface_hub","mlx_whisper","sentence_transformers"]; print(json.dumps({p: u.find_spec(p) is not None for p in pkgs}))'
+      ]);
+      out.pythonPackages = JSON.parse(stdout.trim() || '{}');
+    } catch {}
+  }
+  try {
+    for (const parent of [ZONES.tts, ZONES.models]) {
+      const ents = await fsp.readdir(parent, { withFileTypes: true });
+      ents.filter(e => e.isDirectory()).forEach(e => out.installedDirs.push(`${path.basename(parent)}/${e.name}`));
+    }
+  } catch {}
+  return out;
+}
+
+async function ensureVenvReady() {
+  if (fs.existsSync(VENV_PY)) return VENV_PY;
+  await execFileAsync('python3', ['-m', 'venv', VENV_DIR]);
+  await execFileAsync(VENV_PY, ['-m', 'pip', 'install', '--upgrade', 'pip']);
+  return VENV_PY;
 }
 
 function sanitizeFileName(rawName) {
@@ -296,15 +351,18 @@ const server = http.createServer(async (req, res) => {
     await ensureWorkspaceDirs();
 
     if (req.method === 'GET' && route === '/api/local/status') {
-      const [localFiles, cloudFiles, webFiles, modelFiles, disk, runtimes, ollamaBin, engines] = await Promise.all([
+      const [localFiles, cloudFiles, webFiles, audioFiles, modelFiles, disk, runtimes, ollamaBin, engines, ttsInfo, preferences] = await Promise.all([
         listZoneFiles('local'),
         listZoneFiles('cloud'),
         listZoneFiles('web'),
+        listZoneFiles('audio'),
         listZoneFiles('models'),
         getDiskInfo(),
         probeAiRuntimes(),
         detectOllamaBinary(),
-        probeEnglishEngines()
+        probeEnglishEngines(),
+        probeTtsAndVenv(),
+        readPreferences()
       ]);
 
       const allModels = [
@@ -317,19 +375,22 @@ const server = http.createServer(async (req, res) => {
 
       return sendJson(res, req, 200, {
         ok: true,
-        bridgeVersion: '1.1.0',
+        bridgeVersion: '1.2.0',
         rootDir: ROOT_DIR,
         zones: ZONES,
         counts: {
           local: localFiles.length,
           cloud: cloudFiles.length,
           web: webFiles.length,
+          audio: audioFiles.length,
           models: modelFiles.length
         },
         disk,
         ollamaBinary: ollamaBin,
         runtimes,
         engines,
+        ttsInfo,
+        preferences,
         catalog: MODEL_CATALOG,
         hasSeaLion,
         hasBgeM3,
@@ -338,9 +399,31 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
+    if (req.method === 'GET' && route === '/api/local/preferences') {
+      return sendJson(res, req, 200, { ok: true, preferences: await readPreferences() });
+    }
+
+    if (req.method === 'POST' && route === '/api/local/preferences') {
+      const body = await readJsonBody(req);
+      const next = body.preferences && typeof body.preferences === 'object' ? body.preferences : body;
+      await writePreferences(next);
+      return sendJson(res, req, 200, { ok: true, preferences: next });
+    }
+
+    if (req.method === 'GET' && route === '/api/local/audio') {
+      const name = url.searchParams.get('name') || '';
+      const resolved = resolveZoneFile('audio', name);
+      if (!resolved || !fs.existsSync(resolved.target)) return sendJson(res, req, 404, { error: 'Audio file not found' });
+      const ext = path.extname(resolved.safe).toLowerCase();
+      const mime = ext === '.wav' ? 'audio/wav' : ext === '.m4a' ? 'audio/mp4' : 'audio/mpeg';
+      const buf = await fsp.readFile(resolved.target);
+      res.writeHead(200, { 'Content-Type': mime, 'Content-Length': buf.length, ...corsHeaders(req) });
+      return res.end(buf);
+    }
+
     if (req.method === 'GET' && route === '/api/local/files') {
       const zone = url.searchParams.get('zone') || 'all';
-      const targetZones = zone === 'all' ? ['local', 'cloud', 'web', 'models', 'prompts'] : [zone];
+      const targetZones = zone === 'all' ? ['local', 'cloud', 'web', 'audio', 'models', 'tts', 'prompts'] : [zone];
       const items = [];
       for (const z of targetZones) {
         if (ZONES[z]) items.push(...(await listZoneFiles(z)));
@@ -357,6 +440,160 @@ const server = http.createServer(async (req, res) => {
       if (/\.gguf$/i.test(resolved.safe)) return sendJson(res, req, 400, { error: 'Binary GGUF weights cannot be streamed as text' });
       const content = await fsp.readFile(resolved.target, 'utf8');
       return sendJson(res, req, 200, { ok: true, zone, name: resolved.safe, content });
+    }
+
+    if (req.method === 'POST' && route === '/api/local/tts/synthesize') {
+      const body = await readJsonBody(req);
+      const text = String(body.text || '').trim().slice(0, 60000);
+      if (!text) return sendJson(res, req, 400, { error: 'text required' });
+      const engine = String(body.engine || 'macos-say');
+      const voice = String(body.voice || 'Samantha').replace(/[^a-zA-Z0-9._ \-]/g, '').trim();
+      const rate = Math.max(0.6, Math.min(1.6, Number(body.rate || 1.0)));
+      const fmt = body.format === 'wav' ? 'wav' : 'mp3';
+      const baseSlug = sanitizeFileName(String(body.slug || 'article').replace(/[^a-zA-Z0-9\-_]+/g, '-').slice(0, 48)) || 'article';
+      const stamp = new Date().toISOString().slice(0, 10);
+      const outName = `${baseSlug}-${voice.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'voice'}-${stamp}.${fmt}`;
+      const resolved = resolveZoneFile('audio', outName);
+      if (!resolved) return sendJson(res, req, 400, { error: 'Invalid audio filename' });
+
+      if (engine === 'macos-say') {
+        const wpm = Math.round(175 * rate);
+        const aiffTmp = path.join(os.tmpdir(), `htet-say-${Date.now()}.aiff`);
+        const txtTmp = path.join(os.tmpdir(), `htet-say-${Date.now()}.txt`);
+        try {
+          await fsp.writeFile(txtTmp, text, 'utf8');
+          await execFileAsync('/usr/bin/say', ['-v', voice || 'Samantha', '-r', String(wpm), '-f', txtTmp, '-o', aiffTmp]);
+          const ffBin = fs.existsSync('/opt/homebrew/bin/ffmpeg') ? '/opt/homebrew/bin/ffmpeg' : 'ffmpeg';
+          if (fmt === 'mp3') {
+            await execFileAsync(ffBin, ['-y', '-i', aiffTmp, '-c:a', 'libmp3lame', '-q:a', '3', resolved.target]);
+          } else {
+            await execFileAsync(ffBin, ['-y', '-i', aiffTmp, '-ar', '24000', '-ac', '1', resolved.target]);
+          }
+        } finally {
+          await fsp.unlink(aiffTmp).catch(() => {});
+          await fsp.unlink(txtTmp).catch(() => {});
+        }
+      } else {
+        const py = await ensureVenvReady();
+        const runner = path.join(ROOT_DIR, 'bridge', 'ai_runner.py');
+        const txtTmp = path.join(os.tmpdir(), `htet-tts-${Date.now()}.txt`);
+        await fsp.writeFile(txtTmp, text, 'utf8');
+        try {
+          const { stdout } = await execFileAsync(py, [
+            runner, 'tts', '--engine', engine, '--voice', voice, '--model-id', String(body.modelId || ''), '--rate', String(rate), '--text', text, '--out', resolved.target
+          ], { env: { ...process.env, HTET_LOCAL_DIR: ROOT_DIR, HF_HOME: HF_CACHE_DIR }, maxBuffer: 8 * 1024 * 1024 });
+          JSON.parse(stdout || '{}');
+        } catch (err) {
+          return sendJson(res, req, 500, { error: err.stderr || err.message || 'TTS runner error' });
+        } finally {
+          await fsp.unlink(txtTmp).catch(() => {});
+        }
+      }
+
+      const buf = await fsp.readFile(resolved.target);
+      let durationSec = 0;
+      try {
+        const { stdout } = await execFileAsync('afinfo', [resolved.target]);
+        const dm = stdout.match(/estimated duration:\s*([\d.]+)/i);
+        if (dm) durationSec = Math.round(Number(dm[1]) * 10) / 10;
+      } catch {}
+
+      return sendJson(res, req, 200, {
+        ok: true,
+        filename: resolved.safe,
+        url: `http://${HOST}:${PORT}/api/local/audio?name=${encodeURIComponent(resolved.safe)}`,
+        size: buf.length,
+        durationSec,
+        engine,
+        voice,
+        mime: fmt === 'wav' ? 'audio/wav' : 'audio/mpeg',
+        base64: buf.toString('base64')
+      });
+    }
+
+    if (req.method === 'POST' && route === '/api/local/ai/install-pack') {
+      const body = await readJsonBody(req);
+      const disk = await getDiskInfo();
+      if (disk.availGb > 0 && disk.availGb < 1.2) {
+        return sendJson(res, req, 507, { error: `MacBook Disk (${disk.availGb} GB) နည်းလွန်းနေပါသည်။` });
+      }
+      const pkgList = Array.isArray(body.pipPackages) ? body.pipPackages.filter(p => /^[a-zA-Z0-9._\-\[\]]+$/.test(p)) : [];
+      const hfRepo = body.hfRepo && /^[a-zA-Z0-9._\-]+\/[a-zA-Z0-9._\-]+$/.test(body.hfRepo) ? body.hfRepo : '';
+      const subDir = sanitizeFileName(body.subDir || (hfRepo ? hfRepo.split('/')[1] : 'pack'));
+      const py = await ensureVenvReady();
+      if (pkgList.length) {
+        await execFileAsync(py, ['-m', 'pip', 'install', ...pkgList], { maxBuffer: 10 * 1024 * 1024 });
+      }
+      if (hfRepo) {
+        const dest = path.join(body.zone === 'tts' ? ZONES.tts : ZONES.models, subDir);
+        await execFileAsync(py, [
+          '-c',
+          'import os,sys; from huggingface_hub import snapshot_download; os.makedirs(sys.argv[2], exist_ok=True); snapshot_download(repo_id=sys.argv[1], local_dir=sys.argv[2])',
+          hfRepo,
+          dest
+        ], { env: { ...process.env, HF_HOME: HF_CACHE_DIR }, maxBuffer: 10 * 1024 * 1024 });
+      }
+      return sendJson(res, req, 200, { ok: true, installed: { pkgList, hfRepo }, ttsInfo: await probeTtsAndVenv() });
+    }
+
+    if (req.method === 'DELETE' && route === '/api/local/ai/model') {
+      const targetType = url.searchParams.get('type') || 'ollama';
+      const id = String(url.searchParams.get('id') || '').trim();
+      if (!id) return sendJson(res, req, 400, { error: 'id required' });
+
+      if (targetType === 'ollama') {
+        if (!/^[a-zA-Z0-9._:/-]+$/.test(id)) return sendJson(res, req, 400, { error: 'Invalid ollama id' });
+        const started = await ensureOllamaRunning();
+        if (!started.ok) return sendJson(res, req, 500, started);
+        const bin = await detectOllamaBinary();
+        await execFileAsync(bin, ['rm', id]);
+        return sendJson(res, req, 200, { ok: true, removed: id, type: 'ollama' });
+      }
+
+      if (targetType === 'pip') {
+        if (!/^[a-zA-Z0-9._\-]+$/.test(id)) return sendJson(res, req, 400, { error: 'Invalid package' });
+        if (fs.existsSync(VENV_PY)) await execFileAsync(VENV_PY, ['-m', 'pip', 'uninstall', '-y', id]);
+        return sendJson(res, req, 200, { ok: true, removed: id, type: 'pip' });
+      }
+
+      if (targetType === 'dir' || targetType === 'file') {
+        const safeRel = id.replace(/^\/+/, '');
+        const candidate = path.resolve(path.join(ROOT_DIR, 'ai'), safeRel);
+        if (!candidate.startsWith(path.join(ROOT_DIR, 'ai') + path.sep)) {
+          return sendJson(res, req, 403, { error: 'Path outside ai/ folder not allowed' });
+        }
+        await fsp.rm(candidate, { recursive: true, force: true });
+        return sendJson(res, req, 200, { ok: true, removed: safeRel, type: targetType });
+      }
+
+      return sendJson(res, req, 400, { error: 'Unsupported uninstall type' });
+    }
+
+    if (req.method === 'POST' && route === '/api/local/translate/run') {
+      const body = await readJsonBody(req);
+      const py = await ensureVenvReady();
+      const runner = path.join(ROOT_DIR, 'bridge', 'ai_runner.py');
+      const { stdout } = await execFileAsync(py, [
+        runner, 'translate', '--task', String(body.task || 'w2s'), '--text', String(body.text || ''), '--src', String(body.src || 'my'), '--tgt', String(body.tgt || 'en')
+      ], { env: { ...process.env, HTET_LOCAL_DIR: ROOT_DIR, HF_HOME: HF_CACHE_DIR }, maxBuffer: 8 * 1024 * 1024 });
+      return sendJson(res, req, 200, JSON.parse(stdout.trim() || '{}'));
+    }
+
+    if (req.method === 'POST' && route === '/api/local/asr/transcribe') {
+      const body = await readJsonBody(req);
+      if (!body.base64) return sendJson(res, req, 400, { error: 'base64 audio required' });
+      const audioTmp = path.join(os.tmpdir(), `htet-asr-${Date.now()}.webm`);
+      await fsp.writeFile(audioTmp, Buffer.from(body.base64, 'base64'));
+      try {
+        const py = await ensureVenvReady();
+        const runner = path.join(ROOT_DIR, 'bridge', 'ai_runner.py');
+        const { stdout } = await execFileAsync(py, [
+          runner, 'asr', '--audio', audioTmp, '--model-id', String(body.modelId || 'aungzaythant/Raj-0.6B')
+        ], { env: { ...process.env, HTET_LOCAL_DIR: ROOT_DIR, HF_HOME: HF_CACHE_DIR }, maxBuffer: 8 * 1024 * 1024 });
+        return sendJson(res, req, 200, JSON.parse(stdout.trim() || '{}'));
+      } finally {
+        await fsp.unlink(audioTmp).catch(() => {});
+      }
     }
 
     if (req.method === 'DELETE' && route === '/api/local/file') {

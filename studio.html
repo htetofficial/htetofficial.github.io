@@ -377,6 +377,10 @@
           <span>Local + AI</span>
           <span id="local-tab-status-dot" class="w-2 h-2 rounded-full bg-amber-500" title="MacBook Local Bridge Status"></span>
         </button>
+        <button type="button" data-studio-tab="voice" class="studio-tab-btn px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 text-muted hover:text-charcoal hover:bg-cream cursor-pointer">
+          <i class="ri-voiceprint-line" aria-hidden="true"></i>
+          <span>Voice &amp; Models</span>
+        </button>
         <button type="button" data-studio-tab="security" class="studio-tab-btn px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 text-muted hover:text-charcoal hover:bg-cream cursor-pointer">
           <i class="ri-shield-user-line" aria-hidden="true"></i>
           <span>Security Centre</span>
@@ -436,6 +440,10 @@
 
           <button id="btn-compose-ai-audit" type="button" class="studio-focusable px-2.5 py-1.5 rounded-xl bg-indigo-500/10 text-indigo-800 dark:text-indigo-300 border border-indigo-500/30 hover:bg-indigo-500/20 text-xs font-bold flex items-center gap-1 cursor-pointer" title="AI Supervisor: စာသား၊ Meta, SEO, Research &amp; English စစ်ဆေး/ဖြည့်စွက်ရန်">
             <span>🤖 AI Check &amp; Fix</span>
+          </button>
+
+          <button id="btn-compose-tts" type="button" class="studio-focusable px-2.5 py-1.5 rounded-xl bg-rose-500/10 text-rose-800 dark:text-rose-300 border border-rose-500/30 hover:bg-rose-500/20 text-xs font-bold flex items-center gap-1 cursor-pointer" title="Female Voice Text-to-Speech ဖိုင်ထုတ်ပြီး ဤဆောင်းပါးတွင် ထည့်သွင်းရန်">
+            <span>🎙️ Voice Audio</span>
           </button>
         </div>
 
@@ -981,6 +989,29 @@
                   <span>Upload PDF / MD / DOCX (Max 50MB)</span>
                   <input id="doc-upload-input" type="file" accept=".pdf,.md,.docx,.epub" class="hidden">
                 </label>
+              </div>
+              <div class="pt-2 border-t border-hairline space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                  <label for="field-audio-url" class="block text-[11px] font-semibold text-charcoal">🎧 Article Audio Track (Female Voice MP3/WAV)</label>
+                  <button id="btn-clear-article-audio" type="button" class="text-[10px] font-bold text-rose-600 hover:underline cursor-pointer">× Remove</button>
+                </div>
+                <input id="field-audio-url" type="text" placeholder="Burmese / Primary Audio URL (/media/audio/...)" class="studio-field studio-focusable w-full px-3 py-1.5 rounded-xl border border-hairline bg-cream text-[11px] font-mono text-charcoal">
+                <input id="field-audio-url-en" type="text" placeholder="Optional English Audio URL (/media/audio/...)" class="studio-field studio-focusable w-full px-3 py-1.5 rounded-xl border border-hairline bg-cream text-[11px] font-mono text-charcoal">
+                <div class="grid grid-cols-2 gap-2">
+                  <input id="field-audio-voice" type="text" placeholder="Voice Name (e.g. Bella / Nilar)" class="studio-field studio-focusable px-2.5 py-1.5 rounded-xl border border-hairline bg-cream text-[11px]">
+                  <input id="field-audio-duration" type="number" step="0.1" placeholder="Duration (sec)" class="studio-field studio-focusable px-2.5 py-1.5 rounded-xl border border-hairline bg-cream text-[11px] font-mono">
+                </div>
+                <div id="compose-audio-preview-wrap" class="hidden">
+                  <audio id="compose-audio-preview" controls class="w-full h-9"></audio>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                  <button id="btn-open-voice-from-media" type="button" class="studio-focusable py-2 px-2.5 rounded-xl bg-vermilion/10 text-vermilion border border-vermilion/30 text-[11px] font-bold cursor-pointer">🎙️ Generate Female Voice</button>
+                  <label class="studio-focusable py-2 px-2.5 rounded-xl border border-hairline bg-cream hover:bg-taupe-light/40 text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer">
+                    <i class="ri-upload-2-line" aria-hidden="true"></i>
+                    <span>Upload Audio</span>
+                    <input id="article-audio-upload-input" type="file" accept="audio/*" class="hidden">
+                  </label>
+                </div>
               </div>
             </div>
           </details>
@@ -1907,6 +1938,139 @@
         </div>
       </div>
     </section>
+
+    <!-- ======================================================================
+         TAB 8: FEMALE VOICE TTS STUDIO · ASR · COMPLETE AI HUB & PREFERENCES
+         ==================================================================== -->
+    <section id="tab-voice" class="studio-tab-panel hidden space-y-5">
+      <!-- Top Card: Female Voice Audio Generator + Attach to Article -->
+      <div class="bg-card border border-hairline rounded-3xl p-5 sm:p-6 space-y-4">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 class="font-serif-editorial text-lg sm:text-xl font-bold flex items-center gap-2">
+              <i class="ri-voiceprint-fill text-vermilion" aria-hidden="true"></i>
+              <span>Female Voice Text-to-Speech Studio &amp; Article Audio Attacher</span>
+            </h2>
+            <p class="text-xs text-muted mt-0.5">ဆောင်းပါးများအတွက် မိန်းကလေးအသံဖိုင် (MP3/WAV) ထုတ်လုပ်ပြီး R2 Media + သက်ဆိုင်ရာ Website ဆောင်းပါး Audio Player ထဲသို့ ၁ ချက်တည်း ထည့်သွင်းနိုင်ပါသည်။</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button id="btn-asr-record-toggle" type="button" class="studio-focusable px-3 py-1.5 rounded-xl bg-cream border border-hairline hover:border-vermilion/50 text-xs font-bold cursor-pointer">🎤 Record Voice → Raj-0.6B</button>
+          </div>
+        </div>
+
+        <!-- Remembered Preferences Memory Banner -->
+        <div id="voice-prefs-summary" class="p-3 rounded-2xl bg-cream/70 border border-hairline"></div>
+
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-3 text-xs">
+          <div class="md:col-span-5">
+            <label for="tts-female-voice-select" class="block text-[11px] font-semibold text-charcoal mb-1">Female Voice &amp; Engine (★ Favorites First)</label>
+            <div class="flex gap-1.5">
+              <select id="tts-female-voice-select" class="studio-focusable flex-1 px-3 py-2 rounded-xl border border-hairline bg-cream text-xs font-semibold text-charcoal"></select>
+              <button id="btn-voice-fav-toggle" type="button" title="Save/Remove Favorite Voice" class="studio-focusable px-3 py-2 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-700 dark:text-amber-300 font-bold cursor-pointer">★ Fav</button>
+            </div>
+          </div>
+          <div class="md:col-span-3">
+            <label for="tts-source-select" class="block text-[11px] font-semibold text-charcoal mb-1">Source Text</label>
+            <select id="tts-source-select" class="studio-focusable w-full px-3 py-2 rounded-xl border border-hairline bg-cream text-xs font-semibold">
+              <option value="auto" selected>Auto (Match Language)</option>
+              <option value="mm">🇲🇲 Burmese Editor (#editor-mm)</option>
+              <option value="en">🇬🇧 English Editor (#editor-en)</option>
+              <option value="selection">✂️ Selected Text Only</option>
+            </select>
+          </div>
+          <div class="md:col-span-2">
+            <label for="tts-speed-select" class="block text-[11px] font-semibold text-charcoal mb-1">Speed</label>
+            <select id="tts-speed-select" class="studio-focusable w-full px-3 py-2 rounded-xl border border-hairline bg-cream text-xs font-mono">
+              <option value="0.85">0.85x Slow</option>
+              <option value="0.95">0.95x Calm</option>
+              <option value="1.0" selected>1.0x Normal</option>
+              <option value="1.1">1.1x Brisk</option>
+              <option value="1.2">1.2x Fast</option>
+            </select>
+          </div>
+          <div class="md:col-span-2">
+            <label for="tts-format-select" class="block text-[11px] font-semibold text-charcoal mb-1">Format</label>
+            <select id="tts-format-select" class="studio-focusable w-full px-3 py-2 rounded-xl border border-hairline bg-cream text-xs font-mono">
+              <option value="mp3" selected>MP3 (Web)</option>
+              <option value="wav">WAV (24kHz)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="space-y-1.5 text-xs">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <label for="tts-custom-text" class="text-[11px] font-semibold text-charcoal">Optional Custom Script / Override Text (ဗလာထားပါက Editor ထဲမှ စာမူတစ်ခုလုံးကို ဖတ်ပေးမည်)</label>
+            <button id="btn-tts-prep-podcast-script" type="button" class="px-2.5 py-1 rounded-lg bg-cream border border-hairline hover:border-vermilion/50 text-[11px] font-semibold cursor-pointer">🎭 Written → Spoken Podcast Style (myX-W2S)</button>
+          </div>
+          <textarea id="tts-custom-text" rows="3" placeholder="Optional narration script override..." class="studio-field studio-focusable w-full px-3.5 py-2.5 rounded-2xl border border-hairline bg-cream text-xs leading-relaxed"></textarea>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btn-voice-generate" type="button" class="studio-focusable px-4 py-2.5 rounded-xl bg-vermilion text-white text-xs font-bold cursor-pointer hover:opacity-95">▶ Generate Female Voice Audio File</button>
+          <button id="btn-tts-install-engine" type="button" class="studio-focusable px-3.5 py-2.5 rounded-xl bg-cream border border-hairline hover:border-vermilion/50 text-xs font-semibold cursor-pointer">⬇ Install Selected Voice Engine on Mac</button>
+        </div>
+        <div id="tts-gen-status" class="hidden p-3 rounded-xl bg-cream border border-hairline text-xs font-mono text-charcoal"></div>
+
+        <!-- Generated Audio Result + Attach to Article -->
+        <div id="tts-result-box" class="hidden p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 space-y-3 text-xs">
+          <div class="font-bold text-emerald-800 dark:text-emerald-300">🎧 Generated Female Voice Audio Preview</div>
+          <audio id="tts-preview-audio" controls class="w-full"></audio>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <label class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-charcoal cursor-pointer">
+              <input id="chk-tts-also-embed-inline" type="checkbox" class="accent-vermilion">
+              <span>Also embed inline &lt;audio&gt; player in article body</span>
+            </label>
+            <div class="flex flex-wrap gap-2">
+              <button id="btn-tts-download" type="button" class="studio-focusable px-3 py-2 rounded-xl bg-card border border-hairline text-xs font-bold cursor-pointer">⬇️ Download Audio</button>
+              <button id="btn-tts-attach-article" type="button" class="studio-focusable px-4 py-2 rounded-xl bg-charcoal text-ivory text-xs font-bold cursor-pointer">🚀 Upload R2 &amp; Attach to Active Article</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Section: Full HuggingFace / Ollama AI Ecosystem Hub (Favorites, Remove/Uninstall, Custom Add) -->
+      <div class="bg-card border border-hairline rounded-3xl p-5 sm:p-6 space-y-4">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h3 class="font-serif-editorial text-lg font-bold flex items-center gap-2">
+              <i class="ri-apps-2-fill text-vermilion" aria-hidden="true"></i>
+              <span>AI &amp; Voice Model Hub — Favorites (★), Memory &amp; Easy Uninstall (🗑)</span>
+            </h3>
+            <p class="text-xs text-muted mt-0.5">TTS, ASR (Raj 0.6B), Burmese Style (myX-S2W/W2S), Translation (Hy-MT3, MyTranslation, M2M100, NLLB-200), Embeddings (myX-Semantic, Blink, MiniLM, E5, GTE, LaBSE, BGE-M3) နှင့် LLMs အားလုံးကို စိတ်ကြိုက် ⭐ မှတ်ထား / 🗑 ပြန်ဖြုတ်နိုင်ပါသည်။</p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap gap-1.5">
+            <button type="button" data-hub-filter="all" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-vermilion text-white cursor-pointer">All</button>
+            <button type="button" data-hub-filter="favorites" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-cream border border-hairline text-muted hover:text-charcoal cursor-pointer">⭐ My Favorites</button>
+            <button type="button" data-hub-filter="installed" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-cream border border-hairline text-muted hover:text-charcoal cursor-pointer">✓ Installed</button>
+            <button type="button" data-hub-filter="tts" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-cream border border-hairline text-muted hover:text-charcoal cursor-pointer">🎙️ Female TTS</button>
+            <button type="button" data-hub-filter="asr" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-cream border border-hairline text-muted hover:text-charcoal cursor-pointer">🎤 ASR</button>
+            <button type="button" data-hub-filter="llm" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-cream border border-hairline text-muted hover:text-charcoal cursor-pointer">🧠 LLMs</button>
+            <button type="button" data-hub-filter="style" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-cream border border-hairline text-muted hover:text-charcoal cursor-pointer">📝 Style</button>
+            <button type="button" data-hub-filter="translation" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-cream border border-hairline text-muted hover:text-charcoal cursor-pointer">🌐 Translate</button>
+            <button type="button" data-hub-filter="embedding" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-cream border border-hairline text-muted hover:text-charcoal cursor-pointer">🔗 Embeddings</button>
+          </div>
+          <input id="ai-hub-search-input" type="search" placeholder="Search model (Howard, KittenTTS, NLLB, myX...)" class="studio-field studio-focusable px-3 py-1.5 rounded-xl bg-cream border border-hairline text-xs w-64">
+        </div>
+
+        <!-- Add Custom HF / Ollama Model -->
+        <div class="flex flex-wrap items-center gap-2 p-3 rounded-2xl bg-cream border border-hairline text-xs">
+          <input id="custom-hub-model-id" type="text" placeholder="Add custom model (e.g. aungzaythant/Howard-0.6B or qwen3.5:14b)" class="studio-field studio-focusable flex-1 min-w-[220px] px-3 py-1.5 rounded-xl bg-card border border-hairline font-mono text-xs">
+          <select id="custom-hub-model-cat" aria-label="Custom Model Category" class="studio-focusable px-2.5 py-1.5 rounded-xl bg-card border border-hairline text-xs font-semibold">
+            <option value="tts">🎙️ TTS</option>
+            <option value="llm" selected>🧠 LLM</option>
+            <option value="translation">🌐 Translation</option>
+            <option value="embedding">🔗 Embedding</option>
+            <option value="asr">🎤 ASR</option>
+          </select>
+          <button id="btn-add-custom-ai-model" type="button" class="studio-focusable px-3 py-1.5 rounded-xl bg-charcoal text-ivory text-xs font-bold cursor-pointer">+ Add &amp; Favorite</button>
+        </div>
+
+        <div id="ai-hub-models-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+      </div>
+    </section>
   </section>
   </main>
 
@@ -2104,6 +2268,9 @@
     <button type="button" role="menuitem" data-menu-tab="local" class="studio-tb-menu-item font-semibold">
       <span class="flex items-center gap-2"><i class="ri-macbook-line text-vermilion" aria-hidden="true"></i>Local + AI (Mac)</span>
     </button>
+    <button type="button" role="menuitem" data-menu-tab="voice" class="studio-tb-menu-item font-semibold">
+      <span class="flex items-center gap-2"><i class="ri-voiceprint-line text-vermilion" aria-hidden="true"></i>Voice &amp; Models</span>
+    </button>
     <button type="button" role="menuitem" data-menu-tab="security" class="studio-tb-menu-item font-semibold">
       <span class="flex items-center gap-2"><i class="ri-shield-user-line text-vermilion" aria-hidden="true"></i>Security Centre</span>
     </button>
@@ -2179,12 +2346,13 @@
 
   <script src="js/theme.js"></script>
   <script src="js/data-loader.js?v=4.0"></script>
-  <script src="js/studio-research.js?v=7.0"></script>
-  <script src="js/studio-english-engine.js?v=7.0"></script>
+  <script src="js/studio-research.js?v=8.0"></script>
+  <script src="js/studio-english-engine.js?v=8.0"></script>
   <script src="js/studio-privacy.js?v=5.7"></script>
   <script src="js/studio-vault.js?v=5.7"></script>
-  <script src="js/studio-export.js?v=7.0"></script>
-  <script src="js/studio-local.js?v=7.0" defer></script>
-  <script src="js/studio.js?v=7.0" defer></script>
+  <script src="js/studio-export.js?v=8.0"></script>
+  <script src="js/studio-local.js?v=8.0" defer></script>
+  <script src="js/studio-voice.js?v=8.0" defer></script>
+  <script src="js/studio.js?v=8.0" defer></script>
 </body>
 </html>

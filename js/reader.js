@@ -579,6 +579,8 @@
       if (typeof this.updateProgress === 'function') {
         this.updateProgress();
       }
+      window.HTET_CURRENT_ARTICLE = article;
+      window.dispatchEvent(new CustomEvent('htet:article-rendered', { detail: { article, lang } }));
     },
 
     // --------------------------------------------------------------------------

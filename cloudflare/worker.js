@@ -29,7 +29,7 @@ const STUDIO_CSP = [
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "img-src 'self' data: blob: https:",
   "font-src 'self' https://fonts.gstatic.com data:",
-  "connect-src 'self' https://htet.uk https://official.htet.uk https://me.htet.uk https://web.htetofficial.workers.dev http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:*",
+  "connect-src 'self' https://htet.uk https://official.htet.uk https://me.htet.uk https://web.htetofficial.workers.dev https://huggingface.co https://*.hf.co http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:*",
   "media-src 'self' blob: https:",
   "frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com",
   "object-src 'none'",
@@ -1879,8 +1879,13 @@ function sanitizeContentPayload(kind, b, now, existingCreatedAt) {
   for (const f of ['content_mm', 'content_en', 'excerpt_mm', 'excerpt_en', 'abstract_mm', 'abstract_en', 'methodology_mm', 'methodology_en']) {
     if (typeof item[f] === 'string') item[f] = sanitizeHtml(item[f]);
   }
-  for (const f of ['title_mm', 'title_en', 'category_mm', 'category_en', 'author', 'author_mm', 'author_en', 'location_mm', 'location_en', 'seo_title', 'seo_description', 'writing_mode', 'publication_history', 'article_type', 'discipline', 'language_label', 'publication_venue', 'pub_version', 'peer_review_status', 'doi_issn', 'funding']) {
+  for (const f of ['title_mm', 'title_en', 'category_mm', 'category_en', 'author', 'author_mm', 'author_en', 'location_mm', 'location_en', 'seo_title', 'seo_description', 'writing_mode', 'publication_history', 'article_type', 'discipline', 'language_label', 'publication_venue', 'pub_version', 'peer_review_status', 'doi_issn', 'funding', 'audio_url', 'audio_url_en', 'audio_voice']) {
     if (typeof item[f] === 'string') item[f] = item[f].replace(/<[^>]*>/g, '').trim();
+  }
+  for (const af of ['audio_url', 'audio_url_en']) {
+    if (item[af] && !/^(?:\/media\/|https:\/\/|assets\/audio\/)/i.test(item[af])) {
+      delete item[af];
+    }
   }
   if (Array.isArray(item.secondary_categories)) {
     item.secondary_categories = item.secondary_categories.map(s => String(s || '').replace(/<[^>]*>/g, '').trim()).filter(Boolean);

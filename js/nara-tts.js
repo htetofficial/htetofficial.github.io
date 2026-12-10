@@ -1303,6 +1303,15 @@
     function resolvePregeneratedTrack() {
       const isEn = (document.documentElement.getAttribute('data-lang') === 'en') ||
                    (localStorage.getItem('site_lang') === 'en');
+      const curArt = window.HTET_CURRENT_ARTICLE || window.Reader?.articleData || null;
+      const artAudio = curArt ? (isEn ? (curArt.audio_url_en || curArt.audio_url) : (curArt.audio_url || curArt.audio_url_en)) : '';
+      if (artAudio) {
+        return {
+          url: artAudio,
+          voice: curArt.audio_voice || (isEn ? 'Female Voice' : 'Htet Studio Voice'),
+          duration_sec: Number(curArt.audio_duration_sec) || 0
+        };
+      }
       const baseId = state.articleId ? state.articleId.replace(/-mm$/, '') : '';
       const enTrackId = baseId ? (baseId + '-en') : '';
       if (isEn && enTrackId && state.manifest && state.manifest.tracks && state.manifest.tracks[enTrackId]) {
@@ -1319,17 +1328,21 @@
 
     state.pregeneratedTrack = resolvePregeneratedTrack();
 
-    // Re-resolve track if user toggles language between MM and EN
-    window.addEventListener('languageChanged', () => {
+    const refreshTrackForArticle = () => {
+      if (window.HTET_CURRENT_ARTICLE?.id) state.articleId = window.HTET_CURRENT_ARTICLE.id;
       const updated = resolvePregeneratedTrack();
-      if (updated && updated !== state.pregeneratedTrack) {
+      if ((updated?.url || '') !== (state.pregeneratedTrack?.url || '')) {
         state.pregeneratedTrack = updated;
         if (state.audioEl) {
           state.audioEl.dataset.loadedSrc = '';
         }
         renderUI();
       }
-    });
+    };
+
+    // Re-resolve track when dynamic article finishes loading or user toggles MM/EN
+    window.addEventListener('htet:article-rendered', refreshTrackForArticle);
+    window.addEventListener('languageChanged', refreshTrackForArticle);
 
     wirePreAudioControls();
     await scanInstalledVoices();

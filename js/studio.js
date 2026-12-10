@@ -1670,7 +1670,11 @@
       citations: refs,
       seo_title: $('#field-seo-title')?.value.trim() || undefined,
       seo_description: $('#field-seo-desc')?.value.trim() || undefined,
-      canonical_url: $('#field-canonical-url')?.value.trim() || undefined
+      canonical_url: $('#field-canonical-url')?.value.trim() || undefined,
+      audio_url: $('#field-audio-url')?.value.trim() || undefined,
+      audio_url_en: $('#field-audio-url-en')?.value.trim() || undefined,
+      audio_voice: $('#field-audio-voice')?.value.trim() || undefined,
+      audio_duration_sec: $('#field-audio-duration')?.value ? Number($('#field-audio-duration').value) : undefined
     };
 
     if (state.kind === 'articles') {
@@ -1759,9 +1763,10 @@
     state.editingId = null;
     $('#editing-banner').classList.add('hidden');
     $('#editing-item-id').textContent = '';
-    ['#field-title-mm', '#field-title-en', '#field-excerpt-mm', '#field-excerpt-en', '#field-slug', '#field-cat-mm', '#field-cat-en', '#field-secondary-cats', '#field-tags', '#field-cover-url', '#field-pdf-url', '#field-source-url', '#field-references', '#field-methodology-mm', '#field-methodology-en', '#field-author-custom', '#field-article-type', '#field-discipline', '#field-language-label', '#field-pub-venue', '#field-pub-status-note', '#field-pub-version', '#field-peer-review', '#field-doi-issn', '#field-funding', '#field-pub-history', '#field-seo-title', '#field-seo-desc', '#field-canonical-url', '#field-scheduled-at', '#private-preview-url-out'].forEach(sel => {
+    ['#field-title-mm', '#field-title-en', '#field-excerpt-mm', '#field-excerpt-en', '#field-slug', '#field-cat-mm', '#field-cat-en', '#field-secondary-cats', '#field-tags', '#field-cover-url', '#field-pdf-url', '#field-audio-url', '#field-audio-url-en', '#field-audio-voice', '#field-audio-duration', '#field-source-url', '#field-references', '#field-methodology-mm', '#field-methodology-en', '#field-author-custom', '#field-article-type', '#field-discipline', '#field-language-label', '#field-pub-venue', '#field-pub-status-note', '#field-pub-version', '#field-peer-review', '#field-doi-issn', '#field-funding', '#field-pub-history', '#field-seo-title', '#field-seo-desc', '#field-canonical-url', '#field-scheduled-at', '#private-preview-url-out'].forEach(sel => {
       if ($(sel)) $(sel).value = '';
     });
+    $('#compose-audio-preview-wrap')?.classList.add('hidden');
     $('#private-preview-url-out')?.classList.add('hidden');
     $('#field-date').value = new Date().toISOString().slice(0, 10);
     setWorkflowStatus('draft'); // Draft by default!
@@ -1823,6 +1828,13 @@
     $('#field-seo-title').value = item.seo_title || '';
     $('#field-seo-desc').value = item.seo_description || '';
     $('#field-canonical-url').value = item.canonical_url || '';
+    if ($('#field-audio-url')) $('#field-audio-url').value = item.audio_url || '';
+    if ($('#field-audio-url-en')) $('#field-audio-url-en').value = item.audio_url_en || '';
+    if ($('#field-audio-voice')) $('#field-audio-voice').value = item.audio_voice || '';
+    if ($('#field-audio-duration')) $('#field-audio-duration').value = item.audio_duration_sec ? String(item.audio_duration_sec) : '';
+    const prevAud = item.audio_url || item.audio_url_en || '';
+    $('#compose-audio-preview-wrap')?.classList.toggle('hidden', !prevAud);
+    if (prevAud && $('#compose-audio-preview')) $('#compose-audio-preview').src = prevAud;
     if (item.reading_time) $('#field-read-mins').value = String(item.reading_time);
     if (kind === 'posts' && item.type) $('#field-post-type').value = item.type;
     if (kind === 'articles' && item.category) $('#field-category-key').value = item.category;
@@ -1849,6 +1861,7 @@
 
   let draftTimer = null;
   let localController = null;
+  let voiceController = null;
   function scheduleDraftSave() {
     clearTimeout(draftTimer);
     draftTimer = setTimeout(() => {
@@ -2681,6 +2694,7 @@
     if (tabName === 'calendar') renderCalendar();
     if (tabName === 'analytics') refreshAnalyticsTab();
     if (tabName === 'local') localController?.refreshStatusAndFiles?.();
+    if (tabName === 'voice') voiceController?.syncPreferencesFromMac?.();
     if (tabName === 'security') { refreshSecurityTab(); runSelfAudit(); }
   }
 
@@ -4287,6 +4301,33 @@
       updateStickyHeaderTitle,
       updateWordStats,
       scheduleDraftSave
+    });
+
+    $('#article-audio-upload-input')?.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        toast(`Uploading ${file.name} to R2 Audio...`, 'info');
+        const url = await uploadFileToR2(file, 'audio', !!$('#compose-media-private')?.checked);
+        if (url && $('#field-audio-url')) {
+          $('#field-audio-url').value = url;
+          if ($('#compose-audio-preview')) $('#compose-audio-preview').src = url;
+          $('#compose-audio-preview-wrap')?.classList.remove('hidden');
+          scheduleDraftSave();
+          toast('🎧 Audio file attached to article ✓', 'ok');
+        }
+      } catch (err) { toast(err.message, 'error'); }
+      e.target.value = '';
+    });
+
+    voiceController = window.HtetStudioVoice?.buildVoiceAndHubController({
+      collectPayload,
+      activeEditor,
+      insertHtmlAtCursor,
+      toast,
+      switchStudioTab,
+      scheduleDraftSave,
+      uploadFileToR2
     });
 
     checkSession();
