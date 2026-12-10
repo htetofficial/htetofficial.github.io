@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
-import {
+import worker, {
   sanitizeHtml,
   sanitizeSvg,
   sanitizePathForLog,
@@ -103,6 +103,128 @@ async function runTests() {
   assert.ok(scanHits.some(w => w.type === 'tracker'), 'Must detect tracking query params');
   const cleanedHtml = privWin.HtetPrivacy.stripTrackingParamsFromHtml('<a href="https://news.example.org/story?utm_source=fb&fbclid=123&keep=1">Read</a>');
   assert.equal(cleanedHtml, '<a href="https://news.example.org/story?keep=1">Read</a>');
+
+  console.log('7. Testing Worker Fetch End-to-End Auth, Scoped Preview Media, Vault & Lockdown...');
+  const kv = new Map();
+  const r2 = new Map();
+  const authCfg = new Map([['password_hash', stored], ['passcode_hash', await hashPbkdf2('669366')]]);
+  const vaultRows = new Map();
+  const draftPayload = JSON.stringify({ id: 'draft-1', title_mm: 'Draft', content_mm: '<img src="/api/private-media/images/allowed.png">' });
+  r2.set('private-media/images/allowed.png', Buffer.from('PNG_ALLOWED'));
+  r2.set('private-media/images/forbidden.png', Buffer.from('PNG_FORBIDDEN'));
+
+  const mockEnv = {
+    SESSION_SECRET: 'unit-test-session-secret-0123456789',
+    KV: {
+      get: async (k, t) => { const v = kv.get(k); return v === undefined ? null : (t === 'json' ? JSON.parse(v) : v); },
+      put: async (k, v) => { kv.set(k, v); },
+      delete: async (k) => { kv.delete(k); }
+    },
+    CDN_BUCKET: {
+      put: async (k, buf) => { r2.set(k, Buffer.from(buf)); },
+      get: async (k) => { const b = r2.get(k); return b ? { body: b, httpEtag: '"etag"', writeHttpMetadata: (h) => h.set('Content-Type', 'application/octet-stream') } : null; },
+      delete: async (k) => { r2.delete(k); },
+      list: async () => ({ objects: [] })
+    },
+    DB: {
+      prepare: (sql) => {
+        let params = [];
+        const stmt = {
+          bind: (...args) => { params = args; return stmt; },
+          first: async () => {
+            if (sql.includes("'recovery_codes_json'")) return authCfg.has('recovery_codes_json') ? { value: authCfg.get('recovery_codes_json') } : null;
+            if (sql.includes("'passkey_only'")) return authCfg.has('passkey_only') ? { value: authCfg.get('passkey_only') } : null;
+            if (sql.includes("'session_version'")) return authCfg.has('session_version') ? { value: authCfg.get('session_version') } : null;
+            if (sql.includes('FROM auth_config WHERE key =')) return authCfg.has(params[0]) ? { value: authCfg.get(params[0]) } : null;
+            if (sql.includes('FROM articles WHERE id =')) return params[0] === 'draft-1' ? { payload: draftPayload } : null;
+            if (sql.includes('COUNT(*)')) return { cnt: 0 };
+            if (sql.includes('FROM vault_items WHERE id =')) return vaultRows.get(params[0]) || null;
+            return null;
+          },
+          all: async () => {
+            if (sql.includes('FROM auth_config WHERE key IN')) {
+              const out = [];
+              for (const [k, v] of authCfg.entries()) if (sql.includes(`'${k}'`)) out.push({ key: k, value: v });
+              return { results: out };
+            }
+            if (sql.includes('FROM vault_items')) return { results: Array.from(vaultRows.values()) };
+            return { results: [] };
+          },
+          run: async () => {
+            if (sql.includes('INSERT OR REPLACE INTO auth_config')) authCfg.set(params[0], params[1]);
+            if (sql.includes('INSERT OR REPLACE INTO vault_items')) {
+              vaultRows.set(params[0], { id: params[0], label: params[1], category: params[2], salt: params[3], iv: params[4], ciphertext: params[5], attachment_key: params[6], attachment_name: params[7], attachment_size: params[8], created_at: params[9], updated_at: params[10] });
+            }
+            if (sql.includes('DELETE FROM vault_items')) vaultRows.delete(params[0]);
+            return { meta: { changes: 1 } };
+          }
+        };
+        return stmt;
+      }
+    }
+  };
+  const mockCtx = { waitUntil: () => {} };
+
+  const loginRes = await worker.fetch(new Request('https://htet.uk/api/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'HtetStudio' },
+    body: JSON.stringify({ password: pw, passcode: '669366' })
+  }), mockEnv, mockCtx);
+  assert.equal(loginRes.status, 200, 'Owner password+PIN login must return 200');
+  const setCookie = loginRes.headers.get('Set-Cookie') || '';
+  const sessionCookie = setCookie.split(';')[0];
+  assert.ok(sessionCookie.includes('__Host-htet_session='), 'Must issue __Host-htet_session cookie');
+
+  // Create Scoped Preview Link for draft-1 and enforce strict Private Media scope
+  const pvCreate = await worker.fetch(new Request('https://htet.uk/api/admin/preview-link', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'HtetStudio', Cookie: sessionCookie },
+    body: JSON.stringify({ kind: 'articles', id: 'draft-1', ttlDays: 3, label: 'Peer Reviewer' })
+  }), mockEnv, mockCtx);
+  assert.equal(pvCreate.status, 200);
+  const pvJson = await pvCreate.json();
+  assert.equal(pvJson.scopedMediaCount, 1);
+
+  const allowedMediaRes = await worker.fetch(new Request(`https://htet.uk/api/private-media/images/allowed.png?preview=${encodeURIComponent(pvJson.token)}`), mockEnv, mockCtx);
+  assert.equal(allowedMediaRes.status, 200, 'Scoped private media inside preview draft must succeed');
+
+  const blockedMediaRes = await worker.fetch(new Request(`https://htet.uk/api/private-media/images/forbidden.png?preview=${encodeURIComponent(pvJson.token)}`), mockEnv, mockCtx);
+  assert.equal(blockedMediaRes.status, 403, 'Out-of-scope private media with another draft preview token MUST return 403');
+
+  // Generate Recovery Code, Activate Lockdown (423 Locked), then Deactivate cleanly with Recovery Code
+  const rcRes = await worker.fetch(new Request('https://htet.uk/api/admin/security/recovery-codes', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'HtetStudio', Cookie: sessionCookie },
+    body: '{}'
+  }), mockEnv, mockCtx);
+  assert.equal(rcRes.status, 200);
+  const rcJson = await rcRes.json();
+  assert.equal(rcJson.codes.length, 10);
+
+  const lockRes = await worker.fetch(new Request('https://htet.uk/api/admin/security/lockdown/activate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'HtetStudio', Cookie: sessionCookie },
+    body: JSON.stringify({ reason: 'Regression test lockdown' })
+  }), mockEnv, mockCtx);
+  assert.equal(lockRes.status, 200);
+
+  const blockedPvDuringLock = await worker.fetch(new Request(`https://htet.uk/api/private-media/images/allowed.png?preview=${encodeURIComponent(pvJson.token)}`), mockEnv, mockCtx);
+  assert.equal(blockedPvDuringLock.status, 403, 'Private media MUST be blocked during Emergency Lockdown');
+
+  const unlockRes = await worker.fetch(new Request('https://htet.uk/api/auth/lockdown/deactivate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'HtetStudio' },
+    body: JSON.stringify({ password: pw, recoveryCode: rcJson.codes[0] })
+  }), mockEnv, mockCtx);
+  assert.equal(unlockRes.status, 200, 'Master Password + one-time Recovery Code must deactivate lockdown');
+
+  // Same recovery code cannot be reused
+  const reuseRes = await worker.fetch(new Request('https://htet.uk/api/auth/recovery-login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'HtetStudio' },
+    body: JSON.stringify({ recoveryCode: rcJson.codes[0] })
+  }), mockEnv, mockCtx);
+  assert.equal(reuseRes.status, 401, 'Used recovery code must be rejected');
 
   console.log('ALL_SECURITY_REGRESSION_TESTS_PASSED');
 }

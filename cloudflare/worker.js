@@ -972,6 +972,18 @@ async function checkSessionAnomaly(req, env, session) {
     }
   } catch {}
 }
+async function getActiveSessionsList(env) {
+  if (!env.KV) return [];
+  try {
+    const list = await env.KV.get('sess:list', 'json');
+    const nowMs = Date.now();
+    return Array.isArray(list) ? list.filter(x => x && x.expiresAt > nowMs) : [];
+  } catch { return []; }
+}
+async function saveActiveSessionsList(env, list) {
+  if (!env.KV) return;
+  try { await env.KV.put('sess:list', JSON.stringify(list.slice(0, 25)), { expirationTtl: SESSION_TTL }); } catch {}
+}
 async function recordActiveSession(req, env, jti, method, nowSec, sv, replaceAllOthers = false) {
   const f = await extractClientForensics(req);
   const entry = {
