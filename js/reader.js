@@ -483,6 +483,14 @@
         }
 
         contentContainer.innerHTML = bodyHtml;
+        const previewTok = new URLSearchParams(window.location.search).get('preview');
+        if (previewTok && article._isPreview) {
+          contentContainer.querySelectorAll('[src^="/private-media/"], [href^="/private-media/"]').forEach(el => {
+            const attr = el.hasAttribute('src') ? 'src' : 'href';
+            const cur = el.getAttribute(attr);
+            if (cur && !cur.includes('preview=')) el.setAttribute(attr, `${cur}?preview=${encodeURIComponent(previewTok)}`);
+          });
+        }
         this.applyFontSize();
 
         // Re-execute any script tags inserted via innerHTML so dynamic inline components activate

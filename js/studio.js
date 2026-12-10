@@ -70,7 +70,20 @@
     txt.textContent = msg || '';
   }
 
-  async function apiFetch(path, options = {}) {
+  let stepUpResolver = null;
+  function promptStepUpReauth() {
+    return new Promise((resolve) => {
+      const dlg = document.getElementById('studio-stepup-dialog');
+      if (!dlg || typeof dlg.showModal !== 'function') return resolve(null);
+      stepUpResolver = resolve;
+      dlg.addEventListener('close', () => {
+        if (stepUpResolver) { const r = stepUpResolver; stepUpResolver = null; r(null); }
+      }, { once: true });
+      dlg.showModal();
+    });
+  }
+
+  async function apiFetch(path, options = {}, _retried = false) {
     const headers = new Headers(options.headers || {});
     headers.set('X-Requested-With', 'HtetStudio');
     if (options.body && !(options.body instanceof FormData) && !headers.has('Content-Type')) {
@@ -78,6 +91,13 @@
     }
     const res = await fetch(`${API_BASE}${path}`, { credentials: 'include', ...options, headers });
     const data = await res.json().catch(() => ({}));
+    if (res.status === 428 && data.stepUpRequired && !_retried) {
+      const tok = await promptStepUpReauth();
+      if (tok) {
+        headers.set('X-Studio-StepUp', tok);
+        return apiFetch(path, { ...options, headers }, true);
+      }
+    }
     if (!res.ok) {
       const err = new Error(data.error || `HTTP ${res.status}`);
       err.status = res.status;
@@ -1241,13 +1261,14 @@
   /* ========================================================================
    * Media Upload, Media Library & Media Picker
    * ====================================================================== */
-  async function uploadFileToR2(file, folder = 'media') {
+  async function uploadFileToR2(file, folder = 'media', isPrivate = false) {
     const form = new FormData();
     form.append('file', file);
     form.append('folder', folder);
-    toast(`Uploading ${file.name} to R2...`, 'info');
+    form.append('visibility', isPrivate ? 'private' : 'public');
+    toast(`Uploading ${file.name} to ${isPrivate ? 'Private R2' : 'R2'}...`, 'info');
     const res = await apiFetch('/api/admin/upload', { method: 'POST', body: form });
-    toast(`Uploaded ${file.name} ✓`, 'ok');
+    toast(`Uploaded ${file.name}${isPrivate ? ' (🔒 Private)' : ''} ✓`, 'ok');
     return res;
   }
 
@@ -1263,19 +1284,27 @@
     const grid = $('#media-library-grid');
     if (!grid) return;
     const filter = $('#media-filter-type')?.value || 'all';
-    const items = state.mediaItems.filter(m => filter === 'all' || m.media_kind === filter);
+    const items = state.mediaItems.filter(m => {
+      if (filter === 'all') return true;
+      if (filter === 'private') return m.visibility === 'private' || String(m.key || '').startsWith('private-media/');
+      return m.media_kind === filter;
+    });
     if (!items.length) {
       grid.innerHTML = '<div class="col-span-full py-10 text-center text-xs text-muted">Media ဖိုင်များ မရှိသေးပါ။</div>';
       return;
     }
     grid.innerHTML = items.map(m => {
+      const isPriv = m.visibility === 'private' || String(m.key || '').startsWith('private-media/');
       const preview = m.media_kind === 'image'
         ? `<img src="${escapeHtml(m.url)}" alt="${escapeHtml(m.alt_text || m.filename)}" class="w-full h-32 object-cover">`
         : `<div class="w-full h-32 flex flex-col items-center justify-center bg-cream text-muted"><i class="${m.media_kind === 'audio' ? 'ri-music-2-line' : m.media_kind === 'video' ? 'ri-video-line' : 'ri-file-text-line'} text-3xl text-vermilion"></i><span class="text-[10px] mt-1 font-mono uppercase">${escapeHtml(m.media_kind)}</span></div>`;
-      const canDel = m.key.startsWith('media/') || m.key.startsWith('downloads/uploads/');
+      const canDel = m.key.startsWith('media/') || m.key.startsWith('private-media/') || m.key.startsWith('downloads/uploads/');
       return `
-        <article class="rounded-2xl border border-hairline bg-card overflow-hidden flex flex-col justify-between text-xs">
-          ${preview}
+        <article class="rounded-2xl border ${isPriv ? 'border-amber-500/40 bg-amber-500/5' : 'border-hairline bg-card'} overflow-hidden flex flex-col justify-between text-xs">
+          <div class="relative">
+            ${preview}
+            ${isPriv ? '<span class="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-charcoal/90 text-ivory text-[10px] font-bold">🔒 Private</span>' : ''}
+          </div>
           <div class="p-3 space-y-2">
             <div class="font-semibold truncate" title="${escapeHtml(m.filename)}">${escapeHtml(m.filename)}</div>
             <div class="text-[10px] text-muted font-mono">${(Number(m.size || 0) / 1024).toFixed(1)} KB</div>
@@ -2438,15 +2467,57 @@
       } catch (err) { outEl.innerHTML = `<span class="text-rose-600">${escapeHtml(err.message)}</span>`; }
     });
 
+    const refreshPreviewLinksList = async () => {
+      const box = $('#active-preview-links-list');
+      if (!box) return;
+      try {
+        const res = await apiFetch('/api/admin/preview-links');
+        const links = res.links || [];
+        if (!links.length) {
+          box.innerHTML = '<p class="text-muted italic">Active preview links မရှိသေးပါ။</p>';
+          return;
+        }
+        box.innerHTML = '';
+        links.forEach(l => {
+          const row = document.createElement('div');
+          row.className = 'flex items-center justify-between gap-2 p-2 rounded-xl bg-cream border border-hairline';
+          row.innerHTML = `
+            <div class="min-w-0 flex-1">
+              <div class="font-semibold truncate text-charcoal">${escapeHtml(l.label || l.id)} <span class="text-[10px] font-mono text-vermilion">(${Number(l.views || 0)} views)</span></div>
+              <div class="text-[10px] text-muted truncate font-mono">${escapeHtml(l.id)} · exp ${new Date(l.expiresAt).toLocaleDateString()}</div>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <button type="button" class="pv-copy-btn px-1.5 py-0.5 rounded bg-card border border-hairline cursor-pointer">Copy</button>
+              <button type="button" class="pv-revoke-btn px-1.5 py-0.5 rounded bg-rose-500/10 text-rose-700 cursor-pointer" title="Revoke immediately">Revoke</button>
+            </div>`;
+          row.querySelector('.pv-copy-btn').addEventListener('click', () => {
+            navigator.clipboard?.writeText(l.previewUrl).catch(() => {});
+            toast('Preview URL copied ✓', 'ok');
+          });
+          row.querySelector('.pv-revoke-btn').addEventListener('click', async () => {
+            await apiFetch(`/api/admin/preview-links/${encodeURIComponent(l.token)}`, { method: 'DELETE' });
+            toast('Preview link revoked immediately ✓', 'ok');
+            await refreshPreviewLinksList();
+          });
+          box.appendChild(row);
+        });
+      } catch {}
+    };
+    refreshPreviewLinksList();
+    $('#btn-refresh-previews')?.addEventListener('click', refreshPreviewLinksList);
     $('#btn-create-preview-link')?.addEventListener('click', async () => {
       if (!state.editingId) return toast('Save the draft to Cloud first before creating a preview link.', 'error');
       try {
-        const res = await apiFetch('/api/admin/preview-link', { method: 'POST', body: JSON.stringify({ kind: state.kind, id: state.editingId }) });
+        const ttlDays = Number($('#preview-link-ttl')?.value || 7);
+        const label = ($('#preview-link-label')?.value || '').trim();
+        const res = await apiFetch('/api/admin/preview-link', { method: 'POST', body: JSON.stringify({ kind: state.kind, id: state.editingId, ttlDays, label }) });
         const inp = $('#private-preview-url-out');
         inp.value = res.previewUrl;
         inp.classList.remove('hidden');
+        if ($('#preview-link-label')) $('#preview-link-label').value = '';
         try { await navigator.clipboard.writeText(res.previewUrl); } catch {}
-        toast('7-day Private Preview URL copied to clipboard ✓', 'ok');
+        toast(`${ttlDays}-day Private Preview URL copied to clipboard ✓`, 'ok');
+        await refreshPreviewLinksList();
       } catch (err) { toast(err.message, 'error'); }
     });
 
@@ -2795,7 +2866,8 @@
     $('#cover-upload-input')?.addEventListener('change', async (e) => {
       const file = e.target.files?.[0]; if (!file) return;
       try {
-        const res = await uploadFileToR2(file, 'media');
+        const isPriv = !!$('#compose-media-private')?.checked;
+        const res = await uploadFileToR2(file, 'media', isPriv);
         $('#field-cover-url').value = res.url;
         $('#cover-preview-img').src = res.url;
         $('#cover-preview-box').classList.remove('hidden');
@@ -2807,7 +2879,8 @@
     $('#inline-image-upload-input')?.addEventListener('change', async (e) => {
       const file = e.target.files?.[0]; if (!file) return;
       try {
-        const res = await uploadFileToR2(file, 'media');
+        const isPriv = !!$('#compose-media-private')?.checked;
+        const res = await uploadFileToR2(file, 'media', isPriv);
         const cap = window.prompt('Figure caption (optional):', '') || '';
         insertHtmlAtCursor(`<figure class="my-5 text-center"><img src="${escapeHtml(res.url)}" alt="${escapeHtml(cap || file.name)}" class="rounded-2xl shadow-sm mx-auto max-w-full">${cap ? `<figcaption class="text-xs text-muted mt-2">${escapeHtml(cap)}</figcaption>` : ''}</figure><p><br></p>`);
         refreshMediaLibrary();
@@ -2818,7 +2891,8 @@
     $('#doc-upload-input')?.addEventListener('change', async (e) => {
       const file = e.target.files?.[0]; if (!file) return;
       try {
-        const res = await uploadFileToR2(file, 'downloads');
+        const isPriv = !!$('#compose-media-private')?.checked;
+        const res = await uploadFileToR2(file, 'downloads', isPriv);
         $('#field-pdf-url').value = res.url;
         refreshMediaLibrary();
       } catch (err) { toast(err.message, 'error'); }
@@ -2830,8 +2904,9 @@
     $('#media-filter-type')?.addEventListener('change', renderMediaGrid);
     $('#btn-refresh-media')?.addEventListener('click', refreshMediaLibrary);
     $('#media-lib-upload-input')?.addEventListener('change', async (e) => {
+      const isPriv = !!$('#media-upload-private')?.checked;
       for (const file of Array.from(e.target.files || [])) {
-        try { await uploadFileToR2(file, 'media'); } catch (err) { toast(err.message, 'error'); }
+        try { await uploadFileToR2(file, 'media', isPriv); } catch (err) { toast(err.message, 'error'); }
       }
       e.target.value = '';
       refreshMediaLibrary();
@@ -2915,27 +2990,147 @@
     $('#cal-next-month')?.addEventListener('click', () => { state.calDate.setMonth(state.calDate.getMonth() + 1); renderCalendar(); });
     $('#cal-today-btn')?.addEventListener('click', () => { state.calDate = new Date(); renderCalendar(); });
 
-    // Backup, Restore & P0 Self-Audit
-    const doBackup = async (saveToR2 = false) => {
-      const snap = await apiFetch(`/api/admin/backup${saveToR2 ? '?saveToR2=1' : ''}`);
+    // Backup (Plain + Zero-Knowledge AES-256-GCM Encrypted), Restore, Step-Up Auth & Idle Lock
+    const deriveAesKey = async (passphrase, saltBytes) => {
+      const rawKey = await crypto.subtle.importKey('raw', new TextEncoder().encode(passphrase), 'PBKDF2', false, ['deriveKey']);
+      return crypto.subtle.deriveKey(
+        { name: 'PBKDF2', salt: saltBytes, iterations: 600000, hash: 'SHA-256' },
+        rawKey,
+        { name: 'AES-GCM', length: 256 },
+        false,
+        ['encrypt', 'decrypt']
+      );
+    };
+    const encryptBackupJson = async (snapshot, passphrase) => {
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const aesKey = await deriveAesKey(passphrase, salt);
+      const cipherBuf = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, aesKey, new TextEncoder().encode(JSON.stringify(snapshot)));
+      return {
+        format: 'htet-studio-encrypted-backup-v1',
+        encrypted: true,
+        kdf: 'PBKDF2-SHA256-600k',
+        alg: 'AES-256-GCM',
+        salt: bufToB64Url(salt),
+        iv: bufToB64Url(iv),
+        ciphertext: bufToB64Url(cipherBuf),
+        exportedAt: snapshot.exportedAt,
+        counts: snapshot.counts
+      };
+    };
+    const decryptBackupJson = async (envObj, passphrase) => {
+      const salt = new Uint8Array(b64UrlToBuf(envObj.salt));
+      const iv = new Uint8Array(b64UrlToBuf(envObj.iv));
+      const aesKey = await deriveAesKey(passphrase, salt);
+      const plainBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, aesKey, b64UrlToBuf(envObj.ciphertext));
+      return JSON.parse(new TextDecoder().decode(plainBuf));
+    };
+
+    const doBackup = async (saveToR2 = false, encrypted = false) => {
+      let passphrase = '';
+      if (encrypted) {
+        passphrase = window.prompt('Backup ကို Encrypt လုပ်ရန် Passphrase ရေးထည့်ပါ (အနည်းဆုံး 8 လုံး):') || '';
+        if (passphrase.length < 8) return toast('Passphrase အနည်းဆုံး 8 လုံး လိုအပ်ပါသည်', 'error');
+      }
+      const snap = await apiFetch(`/api/admin/backup${saveToR2 && !encrypted ? '?saveToR2=1' : ''}`);
+      if (encrypted) {
+        const encPkg = await encryptBackupJson(snap, passphrase);
+        window.HtetStudioExport.downloadBlob(new Blob([JSON.stringify(encPkg, null, 2)], { type: 'application/json' }), `htet-studio-encrypted-${new Date().toISOString().slice(0, 10)}.htetbak`);
+        return toast('🔒 AES-256-GCM Encrypted Backup downloaded cleanly ✓', 'ok');
+      }
       window.HtetStudioExport.downloadBlob(new Blob([JSON.stringify(snap, null, 2)], { type: 'application/json' }), `htet-studio-backup-${new Date().toISOString().slice(0, 10)}.json`);
       toast(saveToR2 ? 'Backup saved to R2 & downloaded (SHA-256 verified) ✓' : 'Full database backup downloaded (SHA-256 verified) ✓', 'ok');
       if (saveToR2) await refreshR2Backups();
     };
-    $('#btn-bulk-export-json')?.addEventListener('click', () => doBackup(false).catch(e => toast(e.message, 'error')));
-    $('#btn-download-backup')?.addEventListener('click', () => doBackup(false).catch(e => toast(e.message, 'error')));
-    $('#btn-r2-backup')?.addEventListener('click', () => doBackup(true).catch(e => toast(e.message, 'error')));
+    $('#btn-bulk-export-json')?.addEventListener('click', () => doBackup(false, false).catch(e => toast(e.message, 'error')));
+    $('#btn-download-encrypted-backup')?.addEventListener('click', () => doBackup(false, true).catch(e => toast(e.message, 'error')));
+    $('#btn-download-backup')?.addEventListener('click', () => doBackup(false, false).catch(e => toast(e.message, 'error')));
+    $('#btn-r2-backup')?.addEventListener('click', () => doBackup(true, false).catch(e => toast(e.message, 'error')));
     $('#btn-refresh-r2-backups')?.addEventListener('click', refreshR2Backups);
     $('#restore-backup-input')?.addEventListener('change', async (e) => {
       const file = e.target.files?.[0]; if (!file) return;
       try {
-        const json = JSON.parse(await file.text());
+        let json = JSON.parse(await file.text());
+        if (json?.encrypted && json?.ciphertext) {
+          const pass = window.prompt('Encrypted Backup Passphrase ကို ထည့်သွင်းပါ:') || '';
+          if (!pass) return;
+          json = await decryptBackupJson(json, pass);
+        }
         const r = await apiFetch('/api/admin/backup/restore', { method: 'POST', body: JSON.stringify(json) });
         toast(`Restored ${r.restored} items cleanly ✓`, 'ok');
         await loadLibraryAndSiteItems();
-      } catch (err) { toast(err.message, 'error'); }
+      } catch (err) { toast(err.message || 'Decrypt / Restore failed', 'error'); }
       e.target.value = '';
     });
+
+    // Step-Up Re-Authentication Dialog Actions
+    $('#btn-stepup-passkey')?.addEventListener('click', async () => {
+      try {
+        const optRes = await apiFetch('/api/auth/step-up/passkey-options', { method: 'POST', body: '{}' });
+        const pk = optRes.options;
+        pk.challenge = b64UrlToBuf(pk.challenge);
+        if (Array.isArray(pk.allowCredentials)) pk.allowCredentials = pk.allowCredentials.map(c => ({ ...c, id: b64UrlToBuf(c.id) }));
+        const cred = await navigator.credentials.get({ publicKey: pk });
+        if (!cred) return;
+        const res = await apiFetch('/api/auth/step-up', { method: 'POST', body: JSON.stringify({ challengeId: optRes.challengeId, credential: formatPasskeyCredential(cred, false) }) });
+        if (res.stepUpToken && stepUpResolver) {
+          const r = stepUpResolver; stepUpResolver = null;
+          $('#studio-stepup-dialog').close();
+          r(res.stepUpToken);
+        }
+      } catch (err) { toast(err.message || 'Passkey step-up failed', 'error'); }
+    });
+    $('#btn-stepup-password')?.addEventListener('click', async () => {
+      try {
+        const res = await apiFetch('/api/auth/step-up', {
+          method: 'POST',
+          body: JSON.stringify({ password: $('#stepup-password')?.value || '', passcode: $('#stepup-pin')?.value.trim() || '' })
+        });
+        if ($('#stepup-password')) $('#stepup-password').value = '';
+        if ($('#stepup-pin')) $('#stepup-pin').value = '';
+        if (res.stepUpToken && stepUpResolver) {
+          const r = stepUpResolver; stepUpResolver = null;
+          $('#studio-stepup-dialog').close();
+          r(res.stepUpToken);
+        }
+      } catch (err) { toast(err.message || 'Verification failed', 'error'); }
+    });
+
+    // Auto Idle Lock Guard
+    const IDLE_KEY = 'htet_studio_idle_mins';
+    const idleSel = $('#sec-idle-timeout');
+    let idleTimer = 0;
+    let idleWarnTimer = 0;
+    const resetIdleTimers = () => {
+      clearTimeout(idleTimer);
+      clearTimeout(idleWarnTimer);
+      if (!state.authenticated) return;
+      const mins = Number(idleSel?.value || 30);
+      if (!mins || mins <= 0) return;
+      const totalMs = mins * 60000;
+      if (totalMs > 90000) {
+        idleWarnTimer = setTimeout(() => {
+          if (state.authenticated) toast('⏱️ လှုပ်ရှားမှုမရှိပါက 1 မိနစ်အတွင်း Auto-Lock ချပါမည်', 'info');
+        }, totalMs - 60000);
+      }
+      idleTimer = setTimeout(() => {
+        if (state.authenticated) {
+          toast('🔒 Idle Timeout ပြည့်သွားသဖြင့် Studio ကို အလိုအလျောက် Lock ချလိုက်ပါပြီ');
+          handleLogout();
+        }
+      }, totalMs);
+    };
+    if (idleSel) {
+      const savedMins = localStorage.getItem(IDLE_KEY);
+      if (savedMins !== null) idleSel.value = savedMins;
+      idleSel.addEventListener('change', () => {
+        try { localStorage.setItem(IDLE_KEY, idleSel.value); } catch {}
+        resetIdleTimers();
+        toast(idleSel.value === '0' ? 'Idle Lock ပိတ်ထားပါသည်' : `Idle Lock: ${idleSel.value} min သတ်မှတ်ပြီး ✓`, 'ok');
+      });
+    }
+    ['pointerdown', 'keydown', 'scroll'].forEach(ev => window.addEventListener(ev, resetIdleTimers, { passive: true }));
+    setInterval(resetIdleTimers, 120000);
 
     $('#btn-run-self-audit')?.addEventListener('click', runSelfAudit);
     $('#btn-register-passkey')?.addEventListener('click', handleRegisterPasskey);

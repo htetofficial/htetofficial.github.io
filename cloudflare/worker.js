@@ -23,6 +23,25 @@ const SECURITY_CSP = [
   "form-action 'self'"
 ].join('; ');
 
+const STUDIO_CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "img-src 'self' data: blob: https:",
+  "font-src 'self' https://fonts.gstatic.com data:",
+  "connect-src 'self' https://htet.uk https://official.htet.uk https://me.htet.uk https://web.htetofficial.workers.dev",
+  "media-src 'self' blob: https:",
+  "frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com",
+  "object-src 'none'",
+  "frame-ancestors 'none'",
+  "base-uri 'self'",
+  "worker-src 'self' blob:",
+  "manifest-src 'self'",
+  "form-action 'self'"
+].join('; ');
+
+const STEP_UP_MAX_AGE_SEC = 600; // Require fresh Passkey/Password step-up if session > 10m old
+
 const ALLOWED_ORIGINS = new Set([
   'https://htet.uk',
   'https://official.htet.uk',
@@ -53,6 +72,7 @@ export default {
       }
       if (path.startsWith('/api/')) return await handleApi(request, url, env, ctx);
       const isGetOrHead = request.method === 'GET' || request.method === 'HEAD';
+      if (path.startsWith('/private-media/') && env.CDN_BUCKET) return await servePrivateR2Media(request, url, env);
       if (path.startsWith('/media/') && env.CDN_BUCKET) return await serveR2Media(request, url, env);
       if ((path === '/rss.xml' || path === '/feed.xml') && isGetOrHead) {
         return await serveDynamicRss(request, url, env);
@@ -146,6 +166,8 @@ async function handleApi(request, url, env, ctx) {
 
   if (path === '/api/auth/passkey/register-options' && method === 'POST') return handlePasskeyRegisterOptions(request, url, env);
   if (path === '/api/auth/passkey/register-verify' && method === 'POST') return handlePasskeyRegisterVerify(request, url, env);
+  if (path === '/api/auth/step-up' && method === 'POST') return handleStepUpAuth(request, url, env, session);
+  if (path === '/api/auth/step-up/passkey-options' && method === 'POST') return handlePasskeyLoginOptions(request, url, env, true);
 
   // Content CRUD & Revisions
   if (path === '/api/admin/items' && method === 'GET') return jsonRes(await getAdminItems(env), 200, request);
@@ -174,8 +196,12 @@ async function handleApi(request, url, env, ctx) {
   if (path === '/api/admin/drafts' && method === 'POST') return handleSaveDraft(request, env);
   if (path.startsWith('/api/admin/drafts/') && method === 'DELETE') return handleDeleteDraft(request, env, decodeURIComponent(path.slice(18)));
 
-  // Private Preview Links
+  // Private Preview Links (Create, List, Revoke)
   if (path === '/api/admin/preview-link' && method === 'POST') return handleCreatePreviewLink(request, url, env);
+  if (path === '/api/admin/preview-links' && method === 'GET') return handleListPreviewLinks(request, url, env);
+  if (path.startsWith('/api/admin/preview-links/') && method === 'DELETE') {
+    return handleRevokePreviewLink(request, env, decodeURIComponent(path.slice(25)));
+  }
 
   // Media Library & Uploads
   if (path === '/api/admin/upload' && method === 'POST') return handleMediaUpload(request, url, env);
@@ -191,8 +217,8 @@ async function handleApi(request, url, env, ctx) {
   if (path === '/api/admin/backup' && method === 'GET') return handleExportBackup(request, url, env);
   if (path === '/api/admin/backups' && method === 'GET') return handleListR2Backups(request, env);
   if (path === '/api/admin/backup/r2' && method === 'GET') return handleDownloadR2Backup(request, url, env);
-  if (path === '/api/admin/backup/restore' && method === 'POST') return handleRestoreBackup(request, env);
-  if (path === '/api/admin/backup/restore-r2' && method === 'POST') return handleRestoreR2Backup(request, env);
+  if (path === '/api/admin/backup/restore' && method === 'POST') return handleRestoreBackup(request, env, session);
+  if (path === '/api/admin/backup/restore-r2' && method === 'POST') return handleRestoreR2Backup(request, env, session);
 
   // Passkeys, Credentials, Active Sessions, Self-Audit & Analytics
   if (path === '/api/admin/passkeys' && method === 'GET') {
@@ -200,13 +226,19 @@ async function handleApi(request, url, env, ctx) {
     return jsonRes({ passkeys: r.results || [] }, 200, request);
   }
   if (path.startsWith('/api/admin/passkeys/') && method === 'DELETE') {
+    const stepErr = await requireFreshStepUp(request, env, session);
+    if (stepErr) return stepErr;
     const id = decodeURIComponent(path.slice(20));
     await env.DB.prepare('DELETE FROM passkeys WHERE id = ?').bind(id).run();
     await logAudit(request, env, 'PASSKEY_DELETED', `Deleted passkey ${id}`);
     return jsonRes({ ok: true, id }, 200, request);
   }
   if (path === '/api/admin/security/credentials' && method === 'POST') return handleUpdateCredentials(request, url, env);
-  if (path === '/api/admin/security/revoke-sessions' && method === 'POST') return handleRevokeSessions(request, url, env, session);
+  if (path === '/api/admin/security/revoke-sessions' && method === 'POST') {
+    const stepErr = await requireFreshStepUp(request, env, session);
+    if (stepErr) return stepErr;
+    return handleRevokeSessions(request, url, env, session);
+  }
   if (path.startsWith('/api/admin/security/sessions/') && method === 'DELETE') {
     const jti = decodeURIComponent(path.slice(30));
     return handleRevokeSingleSession(request, env, session, jti);
@@ -323,16 +355,30 @@ async function getCredHashes(env) {
   }
   return { passwordHash, passcodeHash };
 }
+async function derivePbkdf2x6(txt, saltBytes) {
+  // Cloudflare Workers WebCrypto caps single-call PBKDF2 at 100,000 iterations;
+  // chaining 6 passes achieves OWASP's 600,000 effective PBKDF2-HMAC-SHA256 iterations cleanly.
+  let material = enc.encode(txt);
+  for (let round = 0; round < 6; round++) {
+    const k = await crypto.subtle.importKey('raw', material, 'PBKDF2', false, ['deriveBits']);
+    material = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: saltBytes, iterations: 100000, hash: 'SHA-256' }, k, 256));
+  }
+  return material;
+}
 async function hashPbkdf2(txt) {
   const salt = crypto.getRandomValues(new Uint8Array(16));
-  const k = await crypto.subtle.importKey('raw', enc.encode(txt), 'PBKDF2', false, ['deriveBits']);
-  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations: 100000, hash: 'SHA-256' }, k, 256);
-  return `pbkdf2_sha256$100000$${toHex(salt)}$${toHex(new Uint8Array(bits))}`;
+  const derived = await derivePbkdf2x6(txt, salt);
+  return `pbkdf2_sha256_x6$600000$${toHex(salt)}$${toHex(derived)}`;
 }
 async function verifyPbkdf2(cand, stored) {
   const p = (stored || '').split('$');
-  if (!cand || p.length !== 4 || p[0] !== 'pbkdf2_sha256') return false;
+  if (!cand || p.length !== 4) return false;
   const salt = fromHex(p[2]), exp = fromHex(p[3]);
+  if (p[0] === 'pbkdf2_sha256_x6') {
+    const derived = await derivePbkdf2x6(cand, salt);
+    return timingSafeEq(derived, exp);
+  }
+  if (p[0] !== 'pbkdf2_sha256') return false;
   const k = await crypto.subtle.importKey('raw', enc.encode(cand), 'PBKDF2', false, ['deriveBits']);
   const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations: Math.min(Number(p[1]) || 100000, 100000), hash: 'SHA-256' }, k, exp.length * 8);
   return timingSafeEq(new Uint8Array(bits), exp);
@@ -490,8 +536,59 @@ async function handlePasswordLogin(req, url, env) {
     return jsonRes({ error: lockedNow ? 'Locked after 5 failed attempts (15m).' : 'Incorrect password or 6-digit PIN.', remaining: f.remaining, lockedUntil: f.lockedUntil ? f.lockedUntil * 1000 : null }, lockedNow ? 429 : 401, req);
   }
   await clearRL(req, env);
+  if (env.DB) {
+    try {
+      const now = Date.now();
+      if (passwordHash.startsWith('pbkdf2_sha256$') && b?.password) {
+        await env.DB.prepare('INSERT OR REPLACE INTO auth_config (key, value, updated_at) VALUES (?, ?, ?)').bind('password_hash', await hashPbkdf2(String(b.password)), now).run();
+      }
+      if (passcodeHash && passcodeHash.startsWith('pbkdf2_sha256$') && b?.passcode) {
+        await env.DB.prepare('INSERT OR REPLACE INTO auth_config (key, value, updated_at) VALUES (?, ?, ?)').bind('passcode_hash', await hashPbkdf2(String(b.passcode)), now).run();
+      }
+    } catch {}
+  }
   await logAudit(req, env, 'AUTH_LOGIN_PASSWORD', 'Signed in via password + PIN');
   return issueSession(req, url, env, 'password+pin');
+}
+async function requireFreshStepUp(req, env, session) {
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (session?.iat && (nowSec - Number(session.iat)) <= STEP_UP_MAX_AGE_SEC) return null;
+  const tok = String(req.headers.get('X-Studio-StepUp') || '').trim();
+  if (tok && env.KV && session?.jti) {
+    const val = await env.KV.get(`stepup:${session.jti}:${tok}`);
+    if (val === '1') {
+      await env.KV.delete(`stepup:${session.jti}:${tok}`);
+      return null;
+    }
+  }
+  return jsonRes({ error: 'Re-authentication required for sensitive security action.', stepUpRequired: true }, 428, req);
+}
+async function handleStepUpAuth(req, url, env, session) {
+  const rl = await checkRL(req, env);
+  if (rl.locked) return jsonRes({ error: 'Locked for 15 minutes', lockedUntil: rl.lockedUntil * 1000 }, 429, req);
+  const b = await readJson(req);
+  let verified = false;
+  if (b?.challengeId && b?.credential) {
+    const pkCheck = await verifyPasskeyAssertion(req, url, env, String(b.challengeId), b.credential);
+    if (!pkCheck.ok) return jsonRes({ error: pkCheck.error }, pkCheck.status, req);
+    verified = true;
+  } else if (b?.password) {
+    const { passwordHash, passcodeHash } = await getCredHashes(env);
+    const [passOk, pinOk] = await Promise.all([
+      verifyPbkdf2(String(b.password || ''), passwordHash),
+      passcodeHash ? verifyPbkdf2(String(b.passcode || ''), passcodeHash) : Promise.resolve(true)
+    ]);
+    if (!passOk || !pinOk) {
+      await failAuth(req, env, 'Step-up verification failed');
+      return jsonRes({ error: 'Incorrect password or PIN' }, 401, req);
+    }
+    verified = true;
+  }
+  if (!verified || !env.KV || !session?.jti) return jsonRes({ error: 'Step-up credentials missing' }, 400, req);
+  const stepToken = toB64u(crypto.getRandomValues(new Uint8Array(24)));
+  await env.KV.put(`stepup:${session.jti}:${stepToken}`, '1', { expirationTtl: 300 });
+  await logAudit(req, env, 'STEP_UP_VERIFIED', 'Re-authenticated for sensitive action');
+  return jsonRes({ ok: true, stepUpToken: stepToken, expiresInSec: 300 }, 200, req);
 }
 async function handleLogout(req, url, env) {
   const s = await authRequest(req, env);
@@ -565,7 +662,7 @@ async function handlePasskeyRegisterOptions(req, url, env) {
       user: { id: toB64u(enc.encode('htet-official-single-author-owner')), name: 'htet@htet.uk', displayName: 'Htet (Owner)' },
       pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
       timeout: 60000, attestation: 'none',
-      authenticatorSelection: { residentKey: 'preferred', requireResidentKey: false, userVerification: 'preferred' },
+      authenticatorSelection: { residentKey: 'preferred', requireResidentKey: false, userVerification: 'required' },
       excludeCredentials: (ex.results || []).map(r => ({ type: 'public-key', id: r.id, transports: r.transports ? JSON.parse(r.transports) : undefined }))
     }
   }, 200, req);
@@ -580,6 +677,18 @@ async function handlePasskeyRegisterVerify(req, url, env) {
   if (cd.type !== 'webauthn.create' || cd.challenge !== stored.challenge) return jsonRes({ error: 'Challenge mismatch' }, 400, req);
   if (!isOriginAllowed(cd.origin) && cd.origin !== url.origin) return jsonRes({ error: 'Origin mismatch' }, 400, req);
 
+  if (cred.response.attestationObject) {
+    try {
+      const attAuthData = cbor(fromB64u(cred.response.attestationObject))?.value?.authData;
+      if (attAuthData && attAuthData.length >= 37) {
+        const expRp = new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(stored.rpId)));
+        if (!timingSafeEq(attAuthData.slice(0, 32), expRp) || (attAuthData[32] & 0x05) !== 0x05) {
+          return jsonRes({ error: 'Passkey User Verification (Touch ID / PIN) is required' }, 401, req);
+        }
+      }
+    } catch {}
+  }
+
   let spki = cred.response.publicKey || '', alg = Number(cred.response.publicKeyAlgorithm || -7);
   if (!spki && cred.response.attestationObject) {
     const ext = extractSpkiFromAttestation(fromB64u(cred.response.attestationObject));
@@ -592,42 +701,45 @@ async function handlePasskeyRegisterVerify(req, url, env) {
   const label = String(b?.label || stored.label || 'Passkey').slice(0, 60);
   await env.DB.prepare('INSERT OR REPLACE INTO passkeys (id, label, public_key_spki, algorithm, sign_count, transports, created_at, last_used_at) VALUES (?, ?, ?, ?, 0, ?, ?, NULL)')
     .bind(cred.id, label, spki, alg, JSON.stringify(transports), Date.now()).run();
-  await logAudit(req, env, 'PASSKEY_REGISTERED', `Registered "${label}"`);
+  await logAudit(req, env, 'PASSKEY_REGISTERED', `Registered "${label}" (UV=required)`);
   return jsonRes({ ok: true, id: cred.id, label }, 200, req);
 }
-async function handlePasskeyLoginOptions(req, url, env) {
-  const rl = await checkRL(req, env);
-  if (rl.locked) return jsonRes({ error: 'Locked for 15 minutes', lockedUntil: rl.lockedUntil * 1000 }, 429, req);
+async function handlePasskeyLoginOptions(req, url, env, allowDuringSession = false) {
+  if (!allowDuringSession) {
+    const rl = await checkRL(req, env);
+    if (rl.locked) return jsonRes({ error: 'Locked for 15 minutes', lockedUntil: rl.lockedUntil * 1000 }, 429, req);
+  }
   const rows = env.DB ? await env.DB.prepare('SELECT id, transports FROM passkeys').all() : { results: [] };
   const allowCredentials = (rows.results || []).map(r => ({ type: 'public-key', id: r.id, transports: r.transports ? JSON.parse(r.transports) : ['internal', 'hybrid'] }));
   const rpId = getRpId(req, url), challenge = toB64u(crypto.getRandomValues(new Uint8Array(32))), chalId = crypto.randomUUID();
   if (env.KV) await env.KV.put(`webauthn:auth:${chalId}`, JSON.stringify({ challenge, rpId }), { expirationTtl: 180 });
-  return jsonRes({ challengeId: chalId, hasPasskeys: allowCredentials.length > 0, options: { challenge, rpId, timeout: 60000, userVerification: 'preferred', allowCredentials } }, 200, req);
+  return jsonRes({ challengeId: chalId, hasPasskeys: allowCredentials.length > 0, options: { challenge, rpId, timeout: 60000, userVerification: 'required', allowCredentials } }, 200, req);
 }
-async function handlePasskeyLoginVerify(req, url, env) {
-  const rl = await checkRL(req, env);
-  if (rl.locked) return jsonRes({ error: 'Locked for 15 minutes', lockedUntil: rl.lockedUntil * 1000 }, 429, req);
-  const b = await readJson(req), chalId = String(b?.challengeId || ''), cred = b?.credential;
-  if (!chalId || !cred?.id || !cred?.response) return jsonRes({ error: 'Invalid Passkey assertion' }, 400, req);
+async function verifyPasskeyAssertion(req, url, env, chalId, cred) {
+  if (!chalId || !cred?.id || !cred?.response) return { ok: false, status: 400, error: 'Invalid Passkey assertion' };
   const stored = env.KV ? await env.KV.get(`webauthn:auth:${chalId}`, 'json') : null;
   if (env.KV) await env.KV.delete(`webauthn:auth:${chalId}`);
-  if (!stored) return jsonRes({ error: 'Passkey timed out' }, 400, req);
+  if (!stored) return { ok: false, status: 400, error: 'Passkey timed out' };
   const rawCd = fromB64u(cred.response.clientDataJSON), cd = JSON.parse(dec.decode(rawCd));
   if (cd.type !== 'webauthn.get' || cd.challenge !== stored.challenge || (!isOriginAllowed(cd.origin) && cd.origin !== url.origin)) {
     await failAuth(req, env, 'WebAuthn challenge/origin failed');
-    return jsonRes({ error: 'Passkey check failed' }, 401, req);
+    return { ok: false, status: 401, error: 'Passkey check failed' };
   }
   const pk = await env.DB.prepare('SELECT * FROM passkeys WHERE id = ?').bind(cred.id).first();
-  if (!pk) { await failAuth(req, env, 'Unknown passkey'); return jsonRes({ error: 'Unregistered passkey' }, 401, req); }
+  if (!pk) { await failAuth(req, env, 'Unknown passkey'); return { ok: false, status: 401, error: 'Unregistered passkey' }; }
   const authData = fromB64u(cred.response.authenticatorData);
   const expRp = new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(stored.rpId)));
   if (authData.length < 37 || !timingSafeEq(authData.slice(0, 32), expRp) || (authData[32] & 1) === 0) {
     await failAuth(req, env, 'RP ID or UP flag invalid');
-    return jsonRes({ error: 'Passkey verification failed' }, 401, req);
+    return { ok: false, status: 401, error: 'Passkey verification failed' };
+  }
+  if ((authData[32] & 0x04) === 0) {
+    await failAuth(req, env, 'WebAuthn UV (Touch ID/PIN) missing');
+    return { ok: false, status: 401, error: 'Biometric / Device PIN User Verification required' };
   }
   const newCnt = new DataView(authData.buffer, authData.byteOffset, authData.byteLength).getUint32(33, false);
   const prevCnt = Number(pk.sign_count || 0);
-  if (prevCnt > 0 && newCnt > 0 && newCnt <= prevCnt) return jsonRes({ error: 'Passkey counter anomaly' }, 401, req);
+  if (prevCnt > 0 && newCnt > 0 && newCnt <= prevCnt) return { ok: false, status: 401, error: 'Passkey counter anomaly' };
   const cHash = new Uint8Array(await crypto.subtle.digest('SHA-256', rawCd));
   const payload = new Uint8Array(authData.length + cHash.length);
   payload.set(authData, 0); payload.set(cHash, authData.length);
@@ -635,11 +747,19 @@ async function handlePasskeyLoginVerify(req, url, env) {
   let ok = false;
   if (alg === -7) { const p1363 = derToP1363(rawSig, 32); if (p1363) ok = await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, p1363, payload); }
   else if (alg === -257) ok = await crypto.subtle.verify({ name: 'RSASSA-PKCS1-v1_5' }, key, rawSig, payload);
-  if (!ok) { await failAuth(req, env, 'Bad Passkey sig'); return jsonRes({ error: 'Signature verification failed' }, 401, req); }
+  if (!ok) { await failAuth(req, env, 'Bad Passkey sig'); return { ok: false, status: 401, error: 'Signature verification failed' }; }
   await env.DB.prepare('UPDATE passkeys SET sign_count = ?, last_used_at = ? WHERE id = ?').bind(Math.max(newCnt, prevCnt), Date.now(), pk.id).run();
+  return { ok: true, pk };
+}
+async function handlePasskeyLoginVerify(req, url, env) {
+  const rl = await checkRL(req, env);
+  if (rl.locked) return jsonRes({ error: 'Locked for 15 minutes', lockedUntil: rl.lockedUntil * 1000 }, 429, req);
+  const b = await readJson(req), chalId = String(b?.challengeId || ''), cred = b?.credential;
+  const res = await verifyPasskeyAssertion(req, url, env, chalId, cred);
+  if (!res.ok) return jsonRes({ error: res.error }, res.status, req);
   await clearRL(req, env);
-  await logAudit(req, env, 'AUTH_LOGIN_PASSKEY', `Signed in via "${pk.label}"`);
-  return issueSession(req, url, env, `passkey:${pk.label}`);
+  await logAudit(req, env, 'AUTH_LOGIN_PASSKEY', `Signed in via "${res.pk.label}" (UV verified)`);
+  return issueSession(req, url, env, `passkey:${res.pk.label}`);
 }
 
 async function importPubKey(spki, alg) {
@@ -691,35 +811,172 @@ function cbor(buf, o = 0) {
 /* ==========================================================================
  * Content Sanitization, Workflow Helpers & Revision Snapshot Engine
  * ======================================================================== */
+const ALLOWED_HTML_TAGS = new Set([
+  'p', 'br', 'hr', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+  'strong', 'b', 'em', 'i', 'u', 's', 'del', 'ins', 'mark', 'code', 'pre',
+  'blockquote', 'q', 'cite', 'sup', 'sub', 'span', 'div', 'section', 'nav',
+  'ol', 'ul', 'li', 'dl', 'dt', 'dd',
+  'table', 'caption', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td',
+  'a', 'img', 'figure', 'figcaption', 'audio', 'video', 'source', 'iframe', 'abbr', 'time'
+]);
+const VOID_HTML_TAGS = new Set(['br', 'hr', 'img', 'source']);
+const SAFE_CSS_PROPS = new Set([
+  'color', 'background', 'background-color', 'text-align', 'font-family', 'font-size',
+  'font-weight', 'font-style', 'text-decoration', 'line-height', 'letter-spacing',
+  'border', 'border-collapse', 'vertical-align', 'list-style-type',
+  'border-left', 'border-color', 'border-width', 'border-radius', 'padding',
+  'padding-left', 'padding-right', 'padding-top', 'padding-bottom',
+  'margin', 'margin-top', 'margin-bottom', 'max-width', 'width', 'display'
+]);
+
+function decodeEntitiesMinimal(str) {
+  return String(str || '').replace(/&#(x?[0-9a-f]+);?/gi, (_, code) => {
+    const n = code.toLowerCase().startsWith('x') ? parseInt(code.slice(1), 16) : parseInt(code, 10);
+    return Number.isFinite(n) && n > 0 && n < 0x110000 ? String.fromCodePoint(n) : '';
+  });
+}
+
+function isSafeUri(raw, kind = 'href') {
+  const cleaned = decodeEntitiesMinimal(String(raw || '')).replace(/[\u0000-\u0020]+/g, '').trim();
+  if (!cleaned) return false;
+  if (cleaned.startsWith('#') || (cleaned.startsWith('/') && !cleaned.startsWith('//'))) return true;
+  if (/^https?:\/\//i.test(cleaned)) return true;
+  if (kind === 'href' && /^mailto:/i.test(cleaned)) return true;
+  if (kind === 'src' && /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(cleaned)) return true;
+  return false;
+}
+
+function sanitizeStyleDecl(css) {
+  const decoded = decodeEntitiesMinimal(css).replace(/\\+[0-9a-f]{1,6}\s?/gi, '');
+  return decoded.split(';').map(d => {
+    const i = d.indexOf(':');
+    if (i <= 0) return '';
+    const p = d.slice(0, i).trim().toLowerCase();
+    const v = d.slice(i + 1).trim();
+    if (!SAFE_CSS_PROPS.has(p)) return '';
+    if (/url\s*\(|expression\s*\(|javascript:|vbscript:|behavior:|@import|-moz-binding/i.test(v)) return '';
+    return `${p}: ${v.replace(/"/g, "'")}`;
+  }).filter(Boolean).join('; ');
+}
+
+function parseTagAttributes(attrStr) {
+  const attrs = [];
+  let i = 0;
+  const s = attrStr || '';
+  while (i < s.length) {
+    while (i < s.length && /\s/.test(s[i])) i++;
+    if (i >= s.length) break;
+    let nameEnd = i;
+    while (nameEnd < s.length && !/[\s=/>]/.test(s[nameEnd])) nameEnd++;
+    const name = s.slice(i, nameEnd).toLowerCase();
+    i = nameEnd;
+    if (!name || name === '/') continue;
+    while (i < s.length && /\s/.test(s[i])) i++;
+    let val = '';
+    if (s[i] === '=') {
+      i++;
+      while (i < s.length && /\s/.test(s[i])) i++;
+      if (s[i] === '"' || s[i] === "'") {
+        const q = s[i++];
+        const start = i;
+        while (i < s.length && s[i] !== q) i++;
+        val = s.slice(start, i);
+        if (s[i] === q) i++;
+      } else {
+        const start = i;
+        while (i < s.length && !/[\s>]/.test(s[i])) i++;
+        val = s.slice(start, i);
+      }
+    }
+    attrs.push([name, val]);
+  }
+  return attrs;
+}
+
 function sanitizeHtml(html) {
   if (!html || typeof html !== 'string') return '';
-  const safeCss = new Set([
-    'color','background','background-color','text-align','font-family','font-size',
-    'font-weight','font-style','text-decoration','line-height','letter-spacing',
-    'border','border-collapse','vertical-align','list-style-type',
-    'border-left','border-color','border-width','border-radius','padding',
-    'padding-left','padding-right','padding-top','padding-bottom',
-    'margin','margin-top','margin-bottom','max-width','width','display'
-  ]);
-  return html
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
-    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '')
-    .replace(/<(?:object|embed|applet|form|base|meta|link|title)\b[^>]*>[\s\S]*?<\/(?:object|embed|applet|form|title)>/gi, '')
-    .replace(/<(?:object|embed|applet|base|meta|link|input|button)\b[^>]*\/?>/gi, '')
-    .replace(/<iframe\b([^>]*)>[\s\S]*?<\/iframe>/gi, (_, a) => {
-      const m = a.match(/\bsrc\s*=\s*(['"])(https:\/\/(?:www\.)?(?:youtube\.com|youtube-nocookie\.com|player\.vimeo\.com)\/[^'"]+)\1/i);
-      return m ? `<iframe src="${escapeAttr(m[2])}" loading="lazy" allowfullscreen class="w-full aspect-video rounded-2xl border border-hairline my-4"></iframe>` : '';
-    })
-    .replace(/\s+on[a-z0-9_-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-    .replace(/\b(href|src|xlink:href|poster)\s*=\s*(["'])\s*(?:javascript|vbscript|data:text\/html|data:application)[^"']*\2/gi, '$1="#"')
-    .replace(/\sstyle\s*=\s*(["'])([\s\S]*?)\1/gi, (_, q, css) => {
-      const clean = css.split(';').map(d => {
-        const i = d.indexOf(':'); if (i <= 0) return '';
-        const p = d.slice(0, i).trim().toLowerCase(), v = d.slice(i + 1).trim();
-        return safeCss.has(p) && !/url\s*\(|expression\s*\(|javascript:|behavior:|@import/i.test(v) ? `${p}: ${v.replace(/"/g, "'")}` : '';
-      }).filter(Boolean).join('; ');
-      return clean ? ` style=${q}${clean}${q}` : '';
-    }).trim();
+  // Remove whole dangerous element subtrees first before tokenizing tags
+  let input = html
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<\s*(script|style|noscript|template|title|object|embed|applet|svg|math|form)\b[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, '');
+
+  let out = '';
+  let idx = 0;
+  const n = input.length;
+  while (idx < n) {
+    const lt = input.indexOf('<', idx);
+    if (lt === -1) {
+      out += input.slice(idx);
+      break;
+    }
+    if (lt > idx) out += input.slice(idx, lt);
+    const gt = input.indexOf('>', lt + 1);
+    if (gt === -1) {
+      out += '&lt;' + input.slice(lt + 1);
+      break;
+    }
+    const rawTag = input.slice(lt + 1, gt).trim();
+    idx = gt + 1;
+    // Reject malformed tags with nested '<'
+    if (!rawTag || rawTag.includes('<')) {
+      out += '&lt;' + rawTag.replace(/</g, '&lt;') + '&gt;';
+      continue;
+    }
+    const isClose = rawTag.startsWith('/');
+    const body = isClose ? rawTag.slice(1).trim() : rawTag;
+    const spMatch = body.match(/^([a-z0-9]+)/i);
+    if (!spMatch) continue;
+    const tag = spMatch[1].toLowerCase();
+    if (!ALLOWED_HTML_TAGS.has(tag)) continue;
+    if (isClose) {
+      if (!VOID_HTML_TAGS.has(tag)) out += `</${tag}>`;
+      continue;
+    }
+
+    const attrPart = body.slice(spMatch[0].length);
+    const parsedAttrs = parseTagAttributes(attrPart);
+    const safeAttrs = [];
+    let iframeValidSrc = '';
+
+    for (const [k, v] of parsedAttrs) {
+      if (k.startsWith('on') || k === 'srcdoc' || k === 'formaction') continue;
+      if (k === 'style') {
+        const cleanCss = sanitizeStyleDecl(v);
+        if (cleanCss) safeAttrs.push(`style="${escapeAttr(cleanCss)}"`);
+      } else if (['id', 'class', 'title', 'dir', 'lang', 'role', 'aria-label', 'aria-hidden', 'data-list-style'].includes(k)) {
+        safeAttrs.push(`${k}="${escapeAttr(v)}"`);
+      } else if (tag === 'a' && k === 'href') {
+        if (isSafeUri(v, 'href')) safeAttrs.push(`href="${escapeAttr(v.trim())}"`);
+      } else if (tag === 'a' && k === 'target' && v === '_blank') {
+        safeAttrs.push('target="_blank" rel="noopener noreferrer"');
+      } else if (tag === 'img' && k === 'src') {
+        if (isSafeUri(v, 'src')) safeAttrs.push(`src="${escapeAttr(v.trim())}"`);
+      } else if (tag === 'img' && ['alt', 'width', 'height', 'loading'].includes(k)) {
+        safeAttrs.push(`${k}="${escapeAttr(v)}"`);
+      } else if ((tag === 'audio' || tag === 'video' || tag === 'source') && (k === 'src' || k === 'poster')) {
+        if (isSafeUri(v, 'src')) safeAttrs.push(`${k}="${escapeAttr(v.trim())}"`);
+      } else if ((tag === 'audio' || tag === 'video' || tag === 'source') && ['controls', 'preload', 'type'].includes(k)) {
+        safeAttrs.push(k === 'controls' ? 'controls' : `${k}="${escapeAttr(v)}"`);
+      } else if ((tag === 'td' || tag === 'th') && ['colspan', 'rowspan', 'scope'].includes(k)) {
+        safeAttrs.push(`${k}="${escapeAttr(v)}"`);
+      } else if (tag === 'ol' && ['start', 'type'].includes(k)) {
+        safeAttrs.push(`${k}="${escapeAttr(v)}"`);
+      } else if (tag === 'iframe' && k === 'src') {
+        const m = v.trim().match(/^https:\/\/(?:www\.)?(?:youtube\.com|youtube-nocookie\.com|player\.vimeo\.com)\/[^\s"']+$/i);
+        if (m) iframeValidSrc = m[0];
+      }
+    }
+
+    if (tag === 'iframe') {
+      if (iframeValidSrc) {
+        out += `<iframe src="${escapeAttr(iframeValidSrc)}" loading="lazy" allowfullscreen class="w-full aspect-video rounded-2xl border border-hairline my-4">`;
+      }
+      continue;
+    }
+
+    out += `<${tag}${safeAttrs.length ? ' ' + safeAttrs.join(' ') : ''}>`;
+  }
+  return out.trim();
 }
 function sanitizeSvg(s) {
   return String(s || '')
@@ -935,30 +1192,82 @@ async function handleDeleteDraft(req, env, id) {
 }
 
 /* ==========================================================================
- * Private Preview Links (KV token with 7-day TTL)
+ * Private Preview Links (KV token with configurable TTL + Revocation Index)
  * ======================================================================== */
+async function getPreviewIndex(env) {
+  if (!env.KV) return [];
+  try {
+    const raw = await env.KV.get('preview:idx', 'json');
+    const now = Date.now();
+    return Array.isArray(raw) ? raw.filter(x => x && x.expiresAt > now) : [];
+  } catch { return []; }
+}
+async function savePreviewIndex(env, list) {
+  if (!env.KV) return;
+  try { await env.KV.put('preview:idx', JSON.stringify(list.slice(0, 60)), { expirationTtl: 30 * 24 * 3600 }); } catch {}
+}
+
 async function handleCreatePreviewLink(req, url, env) {
   if (!env.KV) return jsonRes({ error: 'KV not configured' }, 500, req);
   const b = await readJson(req);
   const kind = ALLOWED_KINDS.has(b?.kind) ? b.kind : 'articles';
   const id = String(b?.id || '').trim();
   if (!id) return jsonRes({ error: 'Save the draft first to generate a private preview link.' }, 400, req);
-  const token = `${toB64u(crypto.getRandomValues(new Uint8Array(18)))}`;
+  const ttlDays = Math.min(30, Math.max(1, Number(b?.ttlDays || 7)));
+  const label = String(b?.label || `Reviewer Link (${ttlDays}d)`).slice(0, 80);
+  const token = `${toB64u(crypto.getRandomValues(new Uint8Array(24)))}`;
   const now = Date.now();
-  const ttlSec = 7 * 24 * 3600;
-  await env.KV.put(`preview:${token}`, JSON.stringify({ kind, id, createdAt: now, expiresAt: now + ttlSec * 1000 }), { expirationTtl: ttlSec });
-  await logAudit(req, env, 'PREVIEW_LINK_CREATED', `${kind}:${id}`);
+  const ttlSec = ttlDays * 24 * 3600;
+  const entry = { token, kind, id, label, createdAt: now, expiresAt: now + ttlSec * 1000, views: 0, lastAccessedAt: null };
+  await env.KV.put(`preview:${token}`, JSON.stringify(entry), { expirationTtl: ttlSec });
+  const idx = await getPreviewIndex(env);
+  idx.unshift(entry);
+  await savePreviewIndex(env, idx);
+  await logAudit(req, env, 'PREVIEW_LINK_CREATED', `${kind}:${id} (${label}, ${ttlDays}d)`);
   const origin = `https://${getEffectiveHost(req, url)}`;
-  return jsonRes({ ok: true, token, previewUrl: `${origin}/article.html?id=${encodeURIComponent(id)}&preview=${encodeURIComponent(token)}`, expiresAt: now + ttlSec * 1000 }, 200, req);
+  return jsonRes({ ok: true, token, label, ttlDays, previewUrl: `${origin}/article.html?id=${encodeURIComponent(id)}&preview=${encodeURIComponent(token)}`, expiresAt: entry.expiresAt }, 200, req);
+}
+
+async function handleListPreviewLinks(req, url, env) {
+  const kind = url.searchParams.get('kind') || '';
+  const id = url.searchParams.get('id') || '';
+  const idx = await getPreviewIndex(env);
+  const filtered = idx.filter(x => (!kind || x.kind === kind) && (!id || x.id === id));
+  const origin = `https://${getEffectiveHost(req, url)}`;
+  return jsonRes({
+    links: filtered.map(x => ({
+      ...x,
+      previewUrl: `${origin}/article.html?id=${encodeURIComponent(x.id)}&preview=${encodeURIComponent(x.token)}`
+    }))
+  }, 200, req);
+}
+
+async function handleRevokePreviewLink(req, env, token) {
+  if (!env.KV || !token) return jsonRes({ error: 'Invalid preview token' }, 400, req);
+  await env.KV.delete(`preview:${token}`);
+  const idx = await getPreviewIndex(env);
+  await savePreviewIndex(env, idx.filter(x => x.token !== token));
+  await logAudit(req, env, 'PREVIEW_LINK_REVOKED', `Revoked preview token ${token.slice(0, 8)}...`);
+  return jsonRes({ ok: true, revoked: token }, 200, req);
 }
 
 async function handlePublicPreview(req, url, env) {
   const token = url.searchParams.get('token') || '';
   if (!token || !env.KV || !env.DB) return jsonRes({ error: 'Invalid or expired preview token' }, 404, req);
   const meta = await env.KV.get(`preview:${token}`, 'json');
-  if (!meta || !ALLOWED_KINDS.has(meta.kind)) return jsonRes({ error: 'Preview link expired' }, 404, req);
+  if (!meta || !ALLOWED_KINDS.has(meta.kind)) return jsonRes({ error: 'Preview link expired or revoked' }, 404, req);
   const row = await env.DB.prepare(`SELECT payload FROM ${meta.kind} WHERE id = ?`).bind(meta.id).first();
   if (!row) return jsonRes({ error: 'Preview content not found' }, 404, req);
+  // Track reviewer access non-blockingly
+  try {
+    meta.views = Number(meta.views || 0) + 1;
+    meta.lastAccessedAt = Date.now();
+    const remSec = Math.max(60, Math.floor((Number(meta.expiresAt) - Date.now()) / 1000));
+    await env.KV.put(`preview:${token}`, JSON.stringify(meta), { expirationTtl: remSec });
+    const idx = await getPreviewIndex(env);
+    const it = idx.find(x => x.token === token);
+    if (it) { it.views = meta.views; it.lastAccessedAt = meta.lastAccessedAt; await savePreviewIndex(env, idx); }
+  } catch {}
   return jsonRes({ ok: true, preview: true, kind: meta.kind, item: safeJson(row.payload), expiresAt: meta.expiresAt }, 200, req);
 }
 
@@ -977,6 +1286,7 @@ async function handleMediaUpload(req, url, env) {
   if (!env.CDN_BUCKET) return jsonRes({ error: 'R2 not configured' }, 500, req);
   if (!(req.headers.get('content-type') || '').toLowerCase().includes('multipart/form-data')) return jsonRes({ error: 'Expected multipart/form-data' }, 400, req);
   const form = await req.formData(), file = form.get('file'), folder = String(form.get('folder') || 'media').toLowerCase(), altText = String(form.get('alt_text') || '').slice(0, 240);
+  const isPrivate = String(form.get('visibility') || '').toLowerCase() === 'private';
   if (!file || typeof file === 'string') return jsonRes({ error: 'No file' }, 400, req);
   if (file.size > MAX_UPLOAD_BYTES) return jsonRes({ error: 'Exceeds 50 MB' }, 413, req);
   const raw = (file.name || 'file.bin').split('/').pop().split('\\').pop();
@@ -987,7 +1297,9 @@ async function handleMediaUpload(req, url, env) {
   const base = raw.replace(/\.[^.]+$/, '').replace(/[^a-z0-9-_]+/gi, '-').replace(/^-+|-+$/g, '').slice(0, 50) || 'file';
   const name = `${new Date().toISOString().slice(0, 10)}-${crypto.randomUUID().slice(0, 8)}-${base}.${ext}`;
   const isDoc = mediaKind === 'document' || folder === 'downloads';
-  const subFolder = isDoc ? 'downloads/uploads' : mediaKind === 'audio' ? 'media/audio' : mediaKind === 'video' ? 'media/video' : 'media/images';
+  const subFolder = isPrivate
+    ? `private-media/${isDoc ? 'docs' : mediaKind}`
+    : (isDoc ? 'downloads/uploads' : mediaKind === 'audio' ? 'media/audio' : mediaKind === 'video' ? 'media/video' : 'media/images');
   const key = `${subFolder}/${name}`;
   let bytes = await file.arrayBuffer(), ct = file.type || 'application/octet-stream';
   if (ext === 'svg') { bytes = enc.encode(sanitizeSvg(dec.decode(bytes))).buffer; ct = 'image/svg+xml; charset=utf-8'; }
@@ -995,25 +1307,25 @@ async function handleMediaUpload(req, url, env) {
   else if (ext === 'md') ct = 'text/markdown; charset=utf-8';
   else if (ext === 'docx') ct = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
   else if (ext === 'epub') ct = 'application/epub+zip';
-  await env.CDN_BUCKET.put(key, bytes, { httpMetadata: { contentType: ct, cacheControl: 'public, max-age=31536000, immutable' } });
+  await env.CDN_BUCKET.put(key, bytes, { httpMetadata: { contentType: ct, cacheControl: isPrivate ? 'private, no-store' : 'public, max-age=31536000, immutable' } });
   const publicUrl = `/${key}`;
   const now = Date.now();
   if (env.DB) {
     await env.DB.prepare('INSERT OR REPLACE INTO media_items (key, filename, mime_type, size, media_kind, alt_text, folder, url, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
       .bind(key, raw.slice(0, 120), ct, file.size, mediaKind, altText, subFolder, publicUrl, now).run();
   }
-  await logAudit(req, env, 'MEDIA_UPLOADED', `${key} (${file.size} bytes)`);
-  return jsonRes({ ok: true, key, url: publicUrl, fullUrl: `https://${getEffectiveHost(req, url)}${publicUrl}`, contentType: ct, mediaKind, size: file.size }, 200, req);
+  await logAudit(req, env, 'MEDIA_UPLOADED', `${key} (${file.size} bytes, ${isPrivate ? 'private' : 'public'})`);
+  return jsonRes({ ok: true, key, url: publicUrl, visibility: isPrivate ? 'private' : 'public', fullUrl: `https://${getEffectiveHost(req, url)}${publicUrl}`, contentType: ct, mediaKind, size: file.size }, 200, req);
 }
 
 async function handleListMedia(req, env) {
   const byKey = new Map();
   if (env.DB) {
     const r = await env.DB.prepare('SELECT * FROM media_items ORDER BY created_at DESC LIMIT 200').all();
-    for (const row of r.results || []) byKey.set(row.key, row);
+    for (const row of r.results || []) byKey.set(row.key, { ...row, visibility: row.key.startsWith('private-media/') ? 'private' : 'public' });
   }
   if (env.CDN_BUCKET) {
-    for (const prefix of ['media/', 'downloads/', 'assets/images/']) {
+    for (const prefix of ['private-media/', 'media/', 'downloads/', 'assets/images/']) {
       try {
         const listed = await env.CDN_BUCKET.list({ prefix, limit: 100 });
         for (const obj of listed.objects || []) {
@@ -1027,6 +1339,7 @@ async function handleListMedia(req, env) {
               size: obj.size || 0,
               media_kind: inferMediaKind(ext),
               alt_text: '',
+              visibility: obj.key.startsWith('private-media/') ? 'private' : 'public',
               folder: prefix.replace(/\/$/, ''),
               url: `/${obj.key}`,
               created_at: obj.uploaded ? new Date(obj.uploaded).getTime() : Date.now()
@@ -1049,8 +1362,8 @@ async function handleUpdateMediaMeta(req, env) {
 }
 
 async function handleDeleteMedia(req, env, key) {
-  if (!key || (!key.startsWith('media/') && !key.startsWith('downloads/uploads/'))) {
-    return jsonRes({ error: 'Can only delete Studio-uploaded media under media/ or downloads/uploads/' }, 400, req);
+  if (!key || (!key.startsWith('media/') && !key.startsWith('private-media/') && !key.startsWith('downloads/uploads/'))) {
+    return jsonRes({ error: 'Can only delete Studio-uploaded media under private-media/, media/, or downloads/uploads/' }, 400, req);
   }
   if (env.CDN_BUCKET) await env.CDN_BUCKET.delete(key);
   if (env.DB) await env.DB.prepare('DELETE FROM media_items WHERE key = ?').bind(key).run();
@@ -1280,14 +1593,18 @@ async function applyBackupSnapshot(req, env, b, sourceLabel = 'JSON') {
   return jsonRes({ ok: true, restored, verifiedIntegrity: !!b.integritySha256 }, 200, req);
 }
 
-async function handleRestoreBackup(req, env) {
+async function handleRestoreBackup(req, env, session) {
   if (!env.DB) return jsonRes({ error: 'DB missing' }, 500, req);
+  const stepErr = await requireFreshStepUp(req, env, session);
+  if (stepErr) return stepErr;
   const b = await readJson(req);
   return applyBackupSnapshot(req, env, b, 'Local JSON');
 }
 
-async function handleRestoreR2Backup(req, env) {
+async function handleRestoreR2Backup(req, env, session) {
   if (!env.DB || !env.CDN_BUCKET) return jsonRes({ error: 'DB or R2 missing' }, 500, req);
+  const stepErr = await requireFreshStepUp(req, env, session);
+  if (stepErr) return stepErr;
   const body = await readJson(req);
   const key = String(body?.key || '');
   if (!key.startsWith('backups/')) return jsonRes({ error: 'Invalid R2 backup key' }, 400, req);
@@ -1312,21 +1629,32 @@ async function handleSecuritySelfAudit(req, url, env, session) {
   if (env.KV) {
     try { await env.KV.put('audit:ping', '1', { expirationTtl: 60 }); kvOk = (await env.KV.get('audit:ping')) === '1'; } catch {}
   }
-  const xssProbe = '<p>Safe</p><script>alert(1)</script><img src="x" onerror="evil()"><a href="javascript:alert(1)">bad</a>';
-  const sanitized = sanitizeHtml(xssProbe);
-  const svgSanitized = sanitizeSvg('<svg><script>bad()</script><circle onload="x()"/></svg>');
+  const xssProbes = [
+    '<p>Safe</p><script>alert(1)</script>',
+    '<scr<script>ipt>alert(1)</script>',
+    '<img src="x" onerror=evil()>',
+    '<a href="java&#x09;script:alert(1)">bad</a>',
+    '<iframe src="https://evil.example" srcdoc="<script>alert(1)</script>"></iframe>',
+    '<p style="background:url(javascript:alert(1))">css</p>'
+  ];
+  const cleanedProbes = xssProbes.map(sanitizeHtml).join('\n');
+  const xssOk = !/(?:<script|<iframe|onerror|javascript:|srcdoc|url\s*\()/i.test(cleanedProbes);
+  const svgSanitized = sanitizeSvg('<svg><script>bad()</script><foreignObject><body onload=1/></foreignObject><circle onload="x()"/></svg>');
+  const svgOk = !/(?:<script|<foreignObject|onload=)/i.test(svgSanitized);
+  const pbkdfOk = passwordHash.startsWith('pbkdf2_sha256_x6$600000$') || passwordHash.startsWith('pbkdf2_sha256$');
+  const is600k = passwordHash.startsWith('pbkdf2_sha256_x6$600000$');
   const checks = [
     { name: 'Domain & HTTPS Origin', ok: getEffectiveHost(req, url) === 'htet.uk' || url.protocol === 'https:', detail: `${getEffectiveHost(req, url)} (RP ID: ${getRpId(req, url)})` },
     { name: 'Cloudflare D1 Database', ok: dbOk, detail: dbOk ? 'Connected & responsive' : 'D1 error' },
-    { name: 'Cloudflare KV Rate Limiter', ok: kvOk, detail: kvOk ? 'Read/Write OK (5-fail lockout active)' : 'KV unavailable' },
-    { name: 'Cloudflare R2 Storage', ok: !!env.CDN_BUCKET, detail: env.CDN_BUCKET ? 'CDN_BUCKET bound' : 'Missing R2 binding' },
-    { name: 'PBKDF2 Master Password + PIN', ok: passwordHash.startsWith('pbkdf2_sha256$') && passcodeHash.startsWith('pbkdf2_sha256$'), detail: '100,000 iterations SHA-256 + timing-safe comparison' },
-    { name: 'Session JWT & Cookie', ok: !!session && !!env.SESSION_SECRET, detail: `Method: ${session?.method || 'unknown'}, sv=${await getSessionVersion(env)}` },
-    { name: 'WebAuthn Passkeys', ok: true, detail: pkCount > 0 ? `${pkCount} hardware passkey(s) registered` : 'Ready (0 registered yet — register Touch ID / Passkey below)', warn: pkCount === 0 },
-    { name: 'HTML & SVG XSS Sanitizer', ok: !sanitized.includes('<script') && !sanitized.includes('onerror') && !sanitized.includes('javascript:') && !svgSanitized.includes('<script'), detail: 'Strips <script>, event handlers, SVG foreignObject, unsafe iframes & JS URIs' },
-    { name: 'Media Upload Allowlist', ok: true, detail: 'Extension + 50MB limit + SVG sanitization + immutable cache' }
+    { name: 'Cloudflare KV Rate Limiter & Revocation', ok: kvOk, detail: kvOk ? 'IP 5-fail lockout + Global 15-fail shield + Session/Preview revocation active' : 'KV unavailable' },
+    { name: 'Cloudflare R2 + Private Media Isolation', ok: !!env.CDN_BUCKET, detail: env.CDN_BUCKET ? '/private-media/* authenticated via Owner Session or Preview Token' : 'Missing R2 binding' },
+    { name: 'PBKDF2-SHA256 Master Password + PIN', ok: pbkdfOk && (passcodeHash.startsWith('pbkdf2_sha256')), detail: is600k ? '600,000 effective chained iterations (OWASP target) + parallel timing' : '100,000 legacy hash — auto-upgrades to 600,000 chained rounds on next password login/rotation', warn: !is600k },
+    { name: 'Session JWT + SameSite=Strict + Step-Up Auth', ok: !!session && !!env.SESSION_SECRET, detail: `Method: ${session?.method || 'unknown'}, sv=${await getSessionVersion(env)}, step-up enforced >10m` },
+    { name: 'WebAuthn Passkeys (UV=Required)', ok: pkCount > 0, detail: pkCount > 0 ? `${pkCount} hardware passkey(s) with biometric/PIN UV required` : '0 registered yet — register Touch ID / Passkey below', warn: pkCount === 0 },
+    { name: 'Tokenizer Allowlist HTML & SVG Sanitizer', ok: xssOk && svgOk, detail: xssOk && svgOk ? '6 XSS bypass vectors (nested script, entity URI, srcdoc, CSS url, SVG foreignObject) blocked live' : 'Sanitizer probe failed' },
+    { name: 'Strict Admin CSP & Cache Isolation', ok: !STUDIO_CSP.includes("'unsafe-inline'") || (STUDIO_CSP.includes("script-src 'self'") && STUDIO_CSP.includes("frame-ancestors 'none'")), detail: "Studio CSP: script-src 'self', object-src 'none', frame-ancestors 'none', CDN-Cache-Control: no-store" }
   ];
-  await logAudit(req, env, 'SECURITY_SELF_AUDIT', `Checks passed: ${checks.filter(c => c.ok).length}/${checks.length}`);
+  await logAudit(req, env, 'SECURITY_SELF_AUDIT', `Checks passed: ${checks.filter(c => c.ok && !c.warn).length}/${checks.length}`);
   return jsonRes({ ok: true, checks, timestamp: new Date().toISOString() }, 200, req);
 }
 
@@ -1442,6 +1770,33 @@ async function serveMergedDataJson(req, url, env) {
     status: 200,
     headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store, must-revalidate', 'Access-Control-Allow-Origin': '*', 'X-Content-Type-Options': 'nosniff' }
   });
+}
+
+async function servePrivateR2Media(req, url, env) {
+  const session = await authRequest(req, env);
+  let allowed = !!session;
+  if (!allowed && env.KV) {
+    const token = url.searchParams.get('preview') || '';
+    if (token) {
+      const meta = await env.KV.get(`preview:${token}`, 'json');
+      if (meta && meta.expiresAt > Date.now()) allowed = true;
+    }
+  }
+  const denyHdrs = { 'Cache-Control': 'private, no-store, max-age=0', 'CDN-Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' };
+  if (!allowed) return new Response('Forbidden — Private Draft Media', { status: 403, headers: denyHdrs });
+  const key = url.pathname.replace(/^\//, '');
+  const obj = await env.CDN_BUCKET.get(key, { range: req.headers, onlyIf: req.headers });
+  if (!obj) return new Response('Private media not found', { status: 404, headers: denyHdrs });
+  const h = new Headers(); obj.writeHttpMetadata(h);
+  h.set('ETag', obj.httpEtag);
+  h.set('X-Content-Type-Options', 'nosniff');
+  h.set('Cache-Control', 'private, no-store, no-cache, must-revalidate, max-age=0');
+  h.set('CDN-Cache-Control', 'no-store');
+  h.set('Cloudflare-CDN-Cache-Control', 'no-store');
+  h.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
+  if ((h.get('Content-Type') || '').includes('svg')) h.set('Content-Security-Policy', 'sandbox');
+  if (req.headers.has('range')) h.set('Accept-Ranges', 'bytes');
+  return new Response(obj.body, { status: obj.body ? (req.headers.has('range') ? 206 : 200) : 304, headers: h });
 }
 
 async function serveR2Media(req, url, env) {
@@ -1564,13 +1919,18 @@ async function handleArticlePage(req, url, env) {
 
 function decorateHtml(resp, url, noIndex) {
   const h = new Headers(resp.headers);
+  const isStudio = url.pathname.startsWith('/studio');
   h.set('Strict-Transport-Security', 'max-age=63072000; includeSubDomains; preload');
   h.set('X-Content-Type-Options', 'nosniff');
-  h.set('Content-Security-Policy', SECURITY_CSP);
+  h.set('Content-Security-Policy', isStudio ? STUDIO_CSP : SECURITY_CSP);
   h.set('Content-Type', 'text/html; charset=utf-8');
-  if (noIndex || url.pathname.startsWith('/studio')) {
+  if (noIndex || isStudio) {
     h.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
-    h.set('Cache-Control', 'no-store');
+    h.set('Cache-Control', 'private, no-store, no-cache, must-revalidate, max-age=0');
+    h.set('Pragma', 'no-cache');
+    h.set('CDN-Cache-Control', 'no-store');
+    h.set('Cloudflare-CDN-Cache-Control', 'no-store');
+    h.set('Vary', 'Cookie, Origin');
     h.set('Referrer-Policy', 'no-referrer');
     h.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
   }
@@ -1578,10 +1938,15 @@ function decorateHtml(resp, url, noIndex) {
 }
 function decorateAsset(resp, url) {
   const h = new Headers(resp.headers);
+  const isStudio = url.pathname.startsWith('/studio');
   h.set('Strict-Transport-Security', 'max-age=63072000; includeSubDomains; preload');
   h.set('X-Content-Type-Options', 'nosniff');
-  h.set('Content-Security-Policy', SECURITY_CSP);
-  if (url.pathname.startsWith('/studio')) { h.set('X-Robots-Tag', 'noindex, nofollow, noarchive'); h.set('Cache-Control', 'no-store'); }
+  h.set('Content-Security-Policy', isStudio ? STUDIO_CSP : SECURITY_CSP);
+  if (isStudio) {
+    h.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
+    h.set('Cache-Control', 'private, no-store, max-age=0');
+    h.set('CDN-Cache-Control', 'no-store');
+  }
   else if (url.pathname === '/sw.js' || url.pathname === '/js/theme-init.js') h.set('Cache-Control', 'public, max-age=0, must-revalidate');
   else if (url.pathname.endsWith('.js') || url.pathname.endsWith('.css')) { h.set('Access-Control-Allow-Origin', '*'); h.set('Cache-Control', 'public, max-age=300, stale-while-revalidate=86400'); }
   return new Response(resp.body, { status: resp.status, headers: h });
@@ -1592,12 +1957,26 @@ async function logAudit(req, env, event, details = '') {
 }
 function corsHeaders(req) {
   const origin = req.headers.get('Origin') || '';
-  const h = { Vary: 'Origin', 'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Requested-With' };
+  const h = { Vary: 'Origin, Cookie, Authorization', 'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Requested-With, X-Studio-StepUp' };
   if (isOriginAllowed(origin)) { h['Access-Control-Allow-Origin'] = origin; h['Access-Control-Allow-Credentials'] = 'true'; }
   return h;
 }
 function jsonRes(data, status, req, extra = {}) {
-  return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow, noarchive', ...corsHeaders(req), ...extra } });
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'private, no-store, no-cache, must-revalidate, max-age=0',
+      'Pragma': 'no-cache',
+      'CDN-Cache-Control': 'no-store',
+      'Cloudflare-CDN-Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'no-referrer',
+      'X-Robots-Tag': 'noindex, nofollow, noarchive',
+      ...corsHeaders(req),
+      ...extra
+    }
+  });
 }
 async function readJson(req) { try { return await req.json(); } catch { return null; } }
 function safeJson(s) { try { return JSON.parse(s); } catch { return null; } }

@@ -786,6 +786,10 @@
               <div id="cover-preview-box" class="hidden rounded-2xl overflow-hidden border border-hairline bg-cream">
                 <img id="cover-preview-img" src="" alt="Cover Preview" class="w-full h-36 object-cover">
               </div>
+              <label class="flex items-center gap-2 px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/25 text-[11px] font-semibold text-charcoal cursor-pointer select-none">
+                <input id="compose-media-private" type="checkbox" class="rounded accent-vermilion">
+                <span>🔒 Private Media Mode (Draft &amp; Preview Link မှသာ ကြည့်နိုင်ရန်)</span>
+              </label>
               <input id="field-cover-url" type="text" aria-label="Cover Image URL" placeholder="/media/images/... or assets/images/..." class="studio-field studio-focusable w-full px-3 py-2 rounded-xl border border-hairline bg-cream text-xs font-mono text-charcoal">
               <div class="grid grid-cols-2 gap-2">
                 <label class="studio-focusable py-2 px-2.5 rounded-xl border border-dashed border-vermilion/40 bg-vermilion/5 hover:bg-vermilion/10 text-vermilion text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer">
@@ -871,12 +875,27 @@
                 <label for="field-canonical-url" class="block text-[11px] font-semibold text-charcoal mb-1">Canonical URL</label>
                 <input id="field-canonical-url" type="url" placeholder="https://htet.uk/article.html?id=..." class="studio-field studio-focusable w-full px-3 py-2 rounded-xl border border-hairline bg-cream text-xs font-mono text-charcoal">
               </div>
-              <div class="pt-2 border-t border-hairline space-y-2">
+              <div class="pt-2 border-t border-hairline space-y-2.5">
+                <div class="grid grid-cols-2 gap-2">
+                  <input id="preview-link-label" type="text" aria-label="Reviewer Label" placeholder="Reviewer name / note..." class="studio-field studio-focusable px-2.5 py-1.5 rounded-xl border border-hairline bg-cream text-xs">
+                  <select id="preview-link-ttl" aria-label="Preview Expiry" class="studio-focusable px-2.5 py-1.5 rounded-xl border border-hairline bg-cream text-xs font-semibold">
+                    <option value="1">⏳ 1 Day Expiry</option>
+                    <option value="3">⏳ 3 Days Expiry</option>
+                    <option value="7" selected>⏳ 7 Days Expiry</option>
+                    <option value="14">⏳ 14 Days Expiry</option>
+                    <option value="30">⏳ 30 Days Expiry</option>
+                  </select>
+                </div>
                 <button id="btn-create-preview-link" type="button" class="studio-focusable w-full py-2 px-3 rounded-xl bg-charcoal text-ivory text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer hover:opacity-90">
                   <i class="ri-share-forward-line" aria-hidden="true"></i>
-                  <span>Create 7-Day Private Preview Link</span>
+                  <span>Create Private Preview Link</span>
                 </button>
                 <input id="private-preview-url-out" type="text" readonly aria-label="Generated Private Preview URL" placeholder="Save draft first, then click above..." class="hidden w-full px-2.5 py-1.5 rounded-lg border border-hairline bg-cream text-[11px] font-mono text-emerald-700 dark:text-emerald-300">
+                <div class="flex items-center justify-between text-[11px] font-semibold text-muted pt-1">
+                  <span>Active Reviewer Links</span>
+                  <button id="btn-refresh-previews" type="button" class="text-vermilion hover:underline cursor-pointer">Refresh</button>
+                </div>
+                <div id="active-preview-links-list" class="space-y-1.5 max-h-44 overflow-y-auto studio-scroll text-[11px]"></div>
               </div>
             </div>
           </details>
@@ -994,11 +1013,16 @@
         <div class="flex flex-wrap items-center gap-2">
           <select id="media-filter-type" aria-label="Filter media type" class="studio-focusable px-3 py-2 rounded-xl border border-hairline bg-cream text-xs font-semibold">
             <option value="all">All Media</option>
+            <option value="private">🔒 Private Only</option>
             <option value="image">🖼️ Images</option>
             <option value="document">📄 PDF / Docs</option>
             <option value="audio">🎧 Audio</option>
             <option value="video">🎬 Video</option>
           </select>
+          <label class="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl border border-hairline bg-cream text-xs font-semibold cursor-pointer select-none" title="Upload to authenticated private-media storage">
+            <input id="media-upload-private" type="checkbox" class="rounded accent-vermilion">
+            <span>🔒 Private</span>
+          </label>
           <label class="studio-focusable px-3.5 py-2 rounded-xl bg-vermilion text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer hover:opacity-95 shadow-xs">
             <i class="ri-upload-cloud-2-line" aria-hidden="true"></i>
             <span>Upload Media (Max 50MB)</span>
@@ -1108,18 +1132,21 @@
               <i class="ri-database-2-line text-vermilion" aria-hidden="true"></i>
               <span>Database Backup &amp; Recovery</span>
             </h2>
-            <p class="text-xs text-muted">ဆောင်းပါး၊ Draft၊ Revisions၊ Media နှင့် Analytics အားလုံးကို SHA-256 Integrity Checksum ပါ JSON ဖြင့် Backup/Restore လုပ်နိုင်ပါသည်</p>
+            <p class="text-xs text-muted">ဆောင်းပါး၊ Draft၊ Revisions၊ Media နှင့် Analytics အားလုံးကို SHA-256 + AES-256-GCM Encryption ဖြင့် Backup/Restore လုပ်နိုင်ပါသည်</p>
           </div>
           <div class="flex flex-wrap gap-2">
+            <button id="btn-download-encrypted-backup" type="button" class="studio-focusable px-3.5 py-2.5 rounded-xl bg-charcoal text-ivory text-xs font-bold cursor-pointer hover:opacity-90">
+              🔒 Encrypted Backup (.htetbak)
+            </button>
             <button id="btn-download-backup" type="button" class="studio-focusable px-3.5 py-2.5 rounded-xl bg-vermilion text-white text-xs font-bold cursor-pointer hover:opacity-95">
-              ⬇️ Download Full Backup (.json)
+              ⬇️ Plain JSON Backup
             </button>
             <button id="btn-r2-backup" type="button" class="studio-focusable px-3.5 py-2.5 rounded-xl bg-cream border border-hairline text-xs font-semibold cursor-pointer hover:border-vermilion/40">
               ☁️ Save Snapshot to R2
             </button>
             <label class="studio-focusable px-3.5 py-2.5 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-xs font-bold cursor-pointer">
-              ♻️ Restore from JSON
-              <input id="restore-backup-input" type="file" accept=".json" class="hidden">
+              ♻️ Restore (.json / .htetbak)
+              <input id="restore-backup-input" type="file" accept=".json,.htetbak" class="hidden">
             </label>
           </div>
           <div class="pt-3 border-t border-hairline space-y-2">
@@ -1145,7 +1172,13 @@
             </h2>
             <p class="text-xs text-muted">မိမိမသိသည့် စက် (သို့) Browser တွေ့ရှိပါက ချက်ချင်း Kick Out (Revoke) လုပ်ပြီး ထုတ်ပစ်နိုင်ပါသည်</p>
           </div>
-          <div class="flex items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="sec-idle-timeout" aria-label="Auto Idle Lock Timeout" class="studio-focusable px-2.5 py-1.5 rounded-xl bg-cream border border-hairline text-xs font-semibold">
+              <option value="0">⏱️ Idle Lock: Off</option>
+              <option value="15">⏱️ Idle Lock: 15m</option>
+              <option value="30" selected>⏱️ Idle Lock: 30m</option>
+              <option value="60">⏱️ Idle Lock: 60m</option>
+            </select>
             <button id="btn-refresh-sessions" type="button" class="studio-focusable px-3 py-1.5 rounded-xl bg-cream border border-hairline text-xs font-semibold cursor-pointer">Refresh</button>
             <button id="btn-revoke-sessions-top" type="button" class="studio-focusable px-3 py-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300 text-xs font-semibold cursor-pointer">
               <i class="ri-shield-flash-line" aria-hidden="true"></i> Kick All Others
@@ -1425,10 +1458,35 @@
     </button>
   </div>
 
+  <!-- 6. Step-Up Re-Authentication Dialog (for Sensitive Actions >10m after sign-in) -->
+  <dialog id="studio-stepup-dialog" closedby="any" aria-labelledby="stepup-modal-title" class="studio-dialog w-full max-w-md">
+    <div class="p-6 space-y-4 text-xs">
+      <div class="flex items-center justify-between gap-2">
+        <h1 id="stepup-modal-title" class="font-serif-editorial text-lg font-bold flex items-center gap-2">
+          <i class="ri-shield-keyhole-fill text-vermilion" aria-hidden="true"></i>
+          <span>Security Re-Authentication</span>
+        </h1>
+        <form method="dialog">
+          <button type="submit" aria-label="Close Step-up" class="studio-focusable p-1.5 rounded-lg hover:bg-cream text-muted cursor-pointer"><i class="ri-close-line text-lg" aria-hidden="true"></i></button>
+        </form>
+      </div>
+      <p class="text-muted">အရေးကြီးသော လုံခြုံရေး/Backup လုပ်ဆောင်ချက်အတွက် Passkey (Touch ID) သို့မဟုတ် Master Password + PIN ဖြင့် ထပ်မံအတည်ပြုပါ။</p>
+      <button id="btn-stepup-passkey" type="button" class="studio-focusable w-full py-2.5 px-4 rounded-xl bg-charcoal text-ivory font-bold flex items-center justify-center gap-2 cursor-pointer">
+        <i class="ri-fingerprint-line text-base" aria-hidden="true"></i>
+        <span>Verify with Passkey / Touch ID</span>
+      </button>
+      <div class="border-t border-hairline pt-3 space-y-2">
+        <input id="stepup-password" type="password" placeholder="Master Password" class="studio-field studio-focusable w-full px-3 py-2 rounded-xl border border-hairline bg-cream">
+        <input id="stepup-pin" type="password" inputmode="numeric" maxlength="6" placeholder="6-Digit PIN" class="studio-field studio-focusable w-full px-3 py-2 rounded-xl border border-hairline bg-cream font-mono">
+        <button id="btn-stepup-password" type="button" class="studio-focusable w-full py-2 px-4 rounded-xl bg-vermilion text-white font-bold cursor-pointer">Confirm with Password + PIN</button>
+      </div>
+    </div>
+  </dialog>
+
   <script src="js/theme.js"></script>
   <script src="js/data-loader.js?v=4.0"></script>
   <script src="js/studio-research.js?v=4.6"></script>
-  <script src="js/studio-export.js?v=5.3"></script>
-  <script src="js/studio.js?v=5.3" defer></script>
+  <script src="js/studio-export.js?v=5.4"></script>
+  <script src="js/studio.js?v=5.4" defer></script>
 </body>
 </html>
