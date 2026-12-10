@@ -146,6 +146,10 @@ async function handleApi(request, url, env, ctx) {
     return handlePublicPreview(request, url, env);
   }
 
+  if (path.startsWith('/api/private-media/') && (method === 'GET' || method === 'HEAD') && env.CDN_BUCKET) {
+    return await servePrivateR2Media(request, url, env);
+  }
+
   if (path === '/api/analytics/visit' && method === 'POST') {
     return handleAnalyticsVisit(request, env, ctx);
   }
@@ -1308,7 +1312,7 @@ async function handleMediaUpload(req, url, env) {
   else if (ext === 'docx') ct = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
   else if (ext === 'epub') ct = 'application/epub+zip';
   await env.CDN_BUCKET.put(key, bytes, { httpMetadata: { contentType: ct, cacheControl: isPrivate ? 'private, no-store' : 'public, max-age=31536000, immutable' } });
-  const publicUrl = `/${key}`;
+  const publicUrl = isPrivate ? `/api/${key}` : `/${key}`;
   const now = Date.now();
   if (env.DB) {
     await env.DB.prepare('INSERT OR REPLACE INTO media_items (key, filename, mime_type, size, media_kind, alt_text, folder, url, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
@@ -1322,7 +1326,10 @@ async function handleListMedia(req, env) {
   const byKey = new Map();
   if (env.DB) {
     const r = await env.DB.prepare('SELECT * FROM media_items ORDER BY created_at DESC LIMIT 200').all();
-    for (const row of r.results || []) byKey.set(row.key, { ...row, visibility: row.key.startsWith('private-media/') ? 'private' : 'public' });
+    for (const row of r.results || []) {
+      const isPriv = row.key.startsWith('private-media/');
+      byKey.set(row.key, { ...row, url: isPriv ? `/api/${row.key}` : row.url, visibility: isPriv ? 'private' : 'public' });
+    }
   }
   if (env.CDN_BUCKET) {
     for (const prefix of ['private-media/', 'media/', 'downloads/', 'assets/images/']) {
@@ -1332,6 +1339,7 @@ async function handleListMedia(req, env) {
           if (!byKey.has(obj.key)) {
             const filename = obj.key.split('/').pop() || obj.key;
             const ext = (filename.toLowerCase().match(/\.([a-z0-9]+)$/) || [])[1] || '';
+            const isPriv = obj.key.startsWith('private-media/');
             byKey.set(obj.key, {
               key: obj.key,
               filename,
@@ -1339,9 +1347,9 @@ async function handleListMedia(req, env) {
               size: obj.size || 0,
               media_kind: inferMediaKind(ext),
               alt_text: '',
-              visibility: obj.key.startsWith('private-media/') ? 'private' : 'public',
+              visibility: isPriv ? 'private' : 'public',
               folder: prefix.replace(/\/$/, ''),
-              url: `/${obj.key}`,
+              url: isPriv ? `/api/${obj.key}` : `/${obj.key}`,
               created_at: obj.uploaded ? new Date(obj.uploaded).getTime() : Date.now()
             });
           }
@@ -1647,7 +1655,7 @@ async function handleSecuritySelfAudit(req, url, env, session) {
     { name: 'Domain & HTTPS Origin', ok: getEffectiveHost(req, url) === 'htet.uk' || url.protocol === 'https:', detail: `${getEffectiveHost(req, url)} (RP ID: ${getRpId(req, url)})` },
     { name: 'Cloudflare D1 Database', ok: dbOk, detail: dbOk ? 'Connected & responsive' : 'D1 error' },
     { name: 'Cloudflare KV Rate Limiter & Revocation', ok: kvOk, detail: kvOk ? 'IP 5-fail lockout + Global 15-fail shield + Session/Preview revocation active' : 'KV unavailable' },
-    { name: 'Cloudflare R2 + Private Media Isolation', ok: !!env.CDN_BUCKET, detail: env.CDN_BUCKET ? '/private-media/* authenticated via Owner Session or Preview Token' : 'Missing R2 binding' },
+    { name: 'Cloudflare R2 + Private Media Isolation', ok: !!env.CDN_BUCKET, detail: env.CDN_BUCKET ? '/api/private-media/* authenticated via Owner Session or Preview Token' : 'Missing R2 binding' },
     { name: 'PBKDF2-SHA256 Master Password + PIN', ok: pbkdfOk && (passcodeHash.startsWith('pbkdf2_sha256')), detail: is600k ? '600,000 effective chained iterations (OWASP target) + parallel timing' : '100,000 legacy hash — auto-upgrades to 600,000 chained rounds on next password login/rotation', warn: !is600k },
     { name: 'Session JWT + SameSite=Strict + Step-Up Auth', ok: !!session && !!env.SESSION_SECRET, detail: `Method: ${session?.method || 'unknown'}, sv=${await getSessionVersion(env)}, step-up enforced >10m` },
     { name: 'WebAuthn Passkeys (UV=Required)', ok: pkCount > 0, detail: pkCount > 0 ? `${pkCount} hardware passkey(s) with biometric/PIN UV required` : '0 registered yet — register Touch ID / Passkey below', warn: pkCount === 0 },
@@ -1784,7 +1792,7 @@ async function servePrivateR2Media(req, url, env) {
   }
   const denyHdrs = { 'Cache-Control': 'private, no-store, max-age=0', 'CDN-Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' };
   if (!allowed) return new Response('Forbidden — Private Draft Media', { status: 403, headers: denyHdrs });
-  const key = url.pathname.replace(/^\//, '');
+  const key = url.pathname.replace(/^\/(?:api\/)?/, '');
   const obj = await env.CDN_BUCKET.get(key, { range: req.headers, onlyIf: req.headers });
   if (!obj) return new Response('Private media not found', { status: 404, headers: denyHdrs });
   const h = new Headers(); obj.writeHttpMetadata(h);
