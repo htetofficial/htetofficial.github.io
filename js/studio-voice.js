@@ -138,6 +138,72 @@
 
     const getBridgeUrl = () => String($('#local-bridge-url-input')?.value || 'http://127.0.0.1:4891').replace(/\/+$/, '');
 
+    async function runNdjsonStream(url, opts = {}, meta = {}) {
+      if (typeof global.HtetStudioProgress?.consumeNdjsonStream === 'function') {
+        return global.HtetStudioProgress.consumeNdjsonStream(url, opts, meta);
+      }
+      const inlineEl = meta.inlineEl || null;
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), opts.timeoutMs || 600000);
+      const task = global.HtetStudioProgress?.startTask?.({ title: meta.title || 'Working...', icon: meta.icon || '✨', detail: 'Connecting...', pct: 2, onCancel: () => ctrl.abort() });
+      const drawInline = (pct, phase, detail = '', done = false, err = false) => {
+        if (!inlineEl) return;
+        inlineEl.classList.remove('hidden');
+        const p = Math.max(0, Math.min(100, Number(pct) || 0));
+        inlineEl.innerHTML = `<div class="space-y-1.5"><div class="flex items-center justify-between gap-2 text-xs"><span class="font-semibold text-charcoal truncate">${escapeHtml(phase || 'Processing...')}</span><span class="font-mono font-bold ${err ? 'text-rose-600' : done ? 'text-emerald-600' : 'text-vermilion'}">${p.toFixed(1)}%</span></div><div class="h-2 w-full rounded-full bg-black/10 dark:bg-white/10 overflow-hidden"><div class="h-full rounded-full ${err ? 'bg-rose-500' : done ? 'bg-emerald-500' : 'bg-vermilion'}" style="width:${p.toFixed(1)}%"></div></div>${detail ? `<div class="text-[11px] font-mono text-muted truncate">${escapeHtml(detail)}</div>` : ''}</div>`;
+      };
+      drawInline(2, 'Connecting to Mac Bridge...');
+      try {
+        const res = await fetch(url, { ...opts, signal: ctrl.signal, headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'HtetStudio', ...(opts.headers || {}) } });
+        const ct = res.headers.get('content-type') || '';
+        if (!ct.includes('ndjson')) {
+          const json = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+          task?.complete?.(json.message || 'Completed ✓', json.size || 0);
+          drawInline(100, json.message || 'Completed ✓', '', true, false);
+          return json;
+        }
+        const reader = res.body.getReader();
+        const dec = new TextDecoder();
+        let buf = '';
+        let finalDone = null;
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buf += dec.decode(value, { stream: true });
+          const lines = buf.split('\n');
+          buf = lines.pop() || '';
+          for (const line of lines) {
+            if (!line.trim()) continue;
+            let ev = null;
+            try { ev = JSON.parse(line); } catch {}
+            if (!ev) continue;
+            if (ev.type === 'error' || ev.error) throw new Error(ev.error || ev.message || 'Operation failed');
+            if (ev.type === 'done') finalDone = ev;
+            else {
+              task?.update?.({ pct: ev.pct, loadedBytes: ev.loadedBytes, totalBytes: ev.totalBytes, phase: ev.phase || ev.status, detail: ev.detail, indeterminate: false });
+              drawInline(ev.pct ?? 50, ev.phase || ev.status || 'Working...', ev.detail || '');
+            }
+          }
+        }
+        if (buf.trim()) {
+          try {
+            const ev = JSON.parse(buf.trim());
+            if (ev.type === 'error' || ev.error) throw new Error(ev.error || ev.message);
+            if (ev.type === 'done') finalDone = ev;
+          } catch (err) { if (err && !/JSON/i.test(err.message)) throw err; }
+        }
+        const msg = finalDone?.message || 'Completed ✓';
+        task?.complete?.(msg, finalDone?.size || 0);
+        drawInline(100, msg, '', true, false);
+        return finalDone || { ok: true };
+      } catch (err) {
+        task?.fail?.(err.message);
+        drawInline(0, `⚠️ ${err.message}`, '', false, true);
+        throw err;
+      } finally { clearTimeout(t); }
+    }
+
     async function bridgeReq(path, opts = {}) {
       const ctrl = new AbortController();
       const t = setTimeout(() => ctrl.abort(), opts.timeoutMs || 120000);
@@ -576,7 +642,7 @@
       if (genBtn) genBtn.disabled = true;
       const targetEngine = preset.engine === 'nara-browser' ? 'nara-mini-v1' : preset.engine;
       try {
-        const res = await global.HtetStudioProgress.consumeNdjsonStream(
+        const res = await runNdjsonStream(
           `${getBridgeUrl()}/api/local/tts/synthesize`,
           {
             method: 'POST',
@@ -712,7 +778,7 @@
           } catch {}
           if (macBridgeUp) {
             try {
-              await global.HtetStudioProgress.consumeNdjsonStream(
+              await runNdjsonStream(
                 `${getBridgeUrl()}/api/local/ai/install-pack`,
                 {
                   method: 'POST',
@@ -772,7 +838,7 @@
           return bridge.toast?.('ဤ Voice သည် macOS Built-in (0 MB) ဖြစ်၍ ထပ်သွင်းစရာမလိုပါ — ချက်ချင်း Generate နှိပ်နိုင်သည် ✓', 'ok');
         }
         try {
-          await global.HtetStudioProgress.consumeNdjsonStream(
+          await runNdjsonStream(
             `${getBridgeUrl()}/api/local/ai/install-pack`,
             {
               method: 'POST',
@@ -909,7 +975,7 @@
         if (!m) return;
         bridge.toast?.(`Installing ${m.name} into ~/HtetStudioLocal...`, 'info');
         try {
-          await global.HtetStudioProgress.consumeNdjsonStream(
+          await runNdjsonStream(
             `${getBridgeUrl()}/api/local/ai/install-pack`,
             {
               method: 'POST',
