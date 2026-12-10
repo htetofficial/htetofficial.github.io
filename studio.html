@@ -430,8 +430,12 @@
             <span>✨ Auto-Cite [N]</span>
           </button>
 
-          <button id="tb-local-ai-btn" type="button" class="studio-focusable px-2.5 py-1.5 rounded-xl bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/20 text-xs font-bold flex items-center gap-1 cursor-pointer" title="MacBook Local SEA-LION v5 Nemotron 4B AI &amp; Folder Sync">
+          <button id="tb-local-ai-btn" type="button" class="studio-focusable px-2.5 py-1.5 rounded-xl bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/20 text-xs font-bold flex items-center gap-1 cursor-pointer" title="Open Local Models, Mac Folder Sync &amp; Engines">
             <span>🦁 Local AI</span>
+          </button>
+
+          <button id="btn-compose-ai-audit" type="button" class="studio-focusable px-2.5 py-1.5 rounded-xl bg-indigo-500/10 text-indigo-800 dark:text-indigo-300 border border-indigo-500/30 hover:bg-indigo-500/20 text-xs font-bold flex items-center gap-1 cursor-pointer" title="AI Supervisor: စာသား၊ Meta, SEO, Research &amp; English စစ်ဆေး/ဖြည့်စွက်ရန်">
+            <span>🤖 AI Check &amp; Fix</span>
           </button>
         </div>
 
@@ -746,6 +750,71 @@
 
         <!-- Right Sidebar: Sticky Collapsible Panels (stays alongside editor when scrolling!) -->
         <aside id="compose-sidebar" class="lg:col-span-4 space-y-3 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-5.75rem)] lg:overflow-y-auto studio-scroll lg:pr-1">
+
+          <!-- AI Copilot & English/Research Supervisor (Directly Inside Compose!) -->
+          <details open id="details-ai-copilot-panel" class="bg-card border border-hairline rounded-2xl p-4 shadow-2xs group">
+            <summary class="font-serif-editorial text-base font-bold flex items-center justify-between cursor-pointer select-none">
+              <span class="flex items-center gap-2">
+                <i class="ri-robot-2-line text-vermilion" aria-hidden="true"></i>
+                <span>AI Copilot &amp; Supervisor</span>
+                <span id="copilot-score-badge" class="px-2 py-0.5 rounded-full bg-cream border border-hairline text-[10px] font-mono font-bold text-charcoal">--%</span>
+              </span>
+              <i class="ri-arrow-down-s-line text-muted group-open:rotate-180 transition-transform" aria-hidden="true"></i>
+            </summary>
+            <div class="pt-3 mt-3 border-t border-hairline space-y-2.5 text-xs">
+              <!-- Active Model & Supervisor Quick Action Row -->
+              <div class="flex flex-wrap items-center justify-between gap-1.5">
+                <select id="copilot-model-select" aria-label="Compose Copilot AI Model" class="studio-focusable flex-1 min-w-[140px] px-2 py-1.5 rounded-xl bg-cream border border-hairline text-[11px] font-semibold text-charcoal"></select>
+                <button id="btn-copilot-audit" type="button" class="studio-focusable px-2.5 py-1.5 rounded-xl bg-cream border border-hairline hover:border-vermilion/50 text-[11px] font-bold cursor-pointer" title="Offline + Local Engine ဖြင့် Meta/SEO/Research/English ချက်ချင်းစစ်ရန်">🔍 Audit</button>
+              </div>
+
+              <!-- AI Auto-Complete & Repair for everything non-AI extraction missed -->
+              <button id="btn-copilot-autofix" type="button" class="studio-focusable w-full py-2 px-3 rounded-xl bg-vermilion text-white text-xs font-bold flex items-center justify-center gap-1.5 hover:opacity-95 cursor-pointer" title="AI မဟုတ်သောစနစ် မဖြည့်နိုင်သည့် Abstract, EN Title, Slug, Category, Tags, SEO &amp; Methodology များကို AI ဖြင့် အလိုအလျောက် စီစဉ်ဖြည့်သွင်းမည်">
+                <span>🤖 AI Auto-Complete Missing Meta / SEO / Research</span>
+              </button>
+
+              <!-- Supervisor Findings List -->
+              <div id="copilot-audit-list" class="space-y-1 max-h-44 overflow-y-auto studio-scroll text-[11px]">
+                <p class="text-muted italic">စာရေးနေစဉ် Meta, SEO, Research, UK/US Consistency နှင့် Grammar များကို AI Copilot က ကြီးကြပ်စစ်ဆေးပေးပါမည်။</p>
+              </div>
+
+              <!-- English & Bilingual Specialized Analysis Selector -->
+              <div class="pt-2 border-t border-hairline/70 space-y-1.5">
+                <div class="flex items-center justify-between gap-1">
+                  <span class="text-[10px] font-bold uppercase tracking-wider text-muted">English &amp; Editorial Checks</span>
+                  <div class="flex items-center gap-1">
+                    <button id="btn-english-unify-uk" type="button" class="studio-focusable px-2 py-0.5 rounded-lg bg-cream border border-hairline hover:border-vermilion/50 text-[10px] font-bold cursor-pointer" title="English စာကို British English (en-GB) အဖြစ် ညှိမည်">🇬🇧 UK</button>
+                    <button id="btn-english-unify-us" type="button" class="studio-focusable px-2 py-0.5 rounded-lg bg-cream border border-hairline hover:border-vermilion/50 text-[10px] font-bold cursor-pointer" title="English စာကို American English (en-US) အဖြစ် ညှိမည်">🇺🇸 US</button>
+                    <button id="btn-copilot-related" type="button" class="studio-focusable px-2 py-0.5 rounded-lg bg-cream border border-hairline hover:border-vermilion/50 text-[10px] font-bold cursor-pointer" title="BGE-M3 / Semantic Matching ဖြင့် ဆက်စပ်ဆောင်းပါးများ ရှာမည်">🔗 Related</button>
+                  </div>
+                </div>
+                <div class="grid grid-cols-2 gap-1">
+                  <button type="button" data-copilot-en-task="academic_writing" class="studio-focusable px-2 py-1.5 rounded-lg bg-cream border border-hairline hover:border-vermilion/50 text-[10px] font-semibold text-left truncate cursor-pointer">🎓 Academic Writing</button>
+                  <button type="button" data-copilot-en-task="grammar_syntax" class="studio-focusable px-2 py-1.5 rounded-lg bg-cream border border-hairline hover:border-vermilion/50 text-[10px] font-semibold text-left truncate cursor-pointer">⚡ Grammar &amp; Syntax</button>
+                  <button type="button" data-copilot-en-task="argument_logic" class="studio-focusable px-2 py-1.5 rounded-lg bg-cream border border-hairline hover:border-vermilion/50 text-[10px] font-semibold text-left truncate cursor-pointer">🧠 Argument &amp; Logic</button>
+                  <button type="button" data-copilot-en-task="vocab_tone" class="studio-focusable px-2 py-1.5 rounded-lg bg-cream border border-hairline hover:border-vermilion/50 text-[10px] font-semibold text-left truncate cursor-pointer">🗣️ Vocabulary &amp; Tone</button>
+                  <button type="button" data-copilot-en-task="methodology_review" class="studio-focusable px-2 py-1.5 rounded-lg bg-cream border border-hairline hover:border-vermilion/50 text-[10px] font-semibold text-left truncate cursor-pointer">🔬 Methodology Review</button>
+                  <button type="button" data-copilot-en-task="english_refine" class="studio-focusable px-2 py-1.5 rounded-lg bg-cream border border-hairline hover:border-vermilion/50 text-[10px] font-semibold text-left truncate cursor-pointer">✨ Refine Academic EN</button>
+                  <button type="button" data-copilot-en-task="uk_us_check" class="studio-focusable px-2 py-1.5 rounded-lg bg-cream border border-hairline hover:border-vermilion/50 text-[10px] font-semibold text-left truncate cursor-pointer">🇬🇧🇺🇸 UK / US Check</button>
+                  <button type="button" data-copilot-en-task="mm_en_review" class="studio-focusable px-2 py-1.5 rounded-lg bg-cream border border-hairline hover:border-vermilion/50 text-[10px] font-semibold text-left truncate cursor-pointer">🇲🇲🇬🇧 Translation Review</button>
+                </div>
+              </div>
+
+              <!-- Custom Inline Prompt + Result -->
+              <div class="space-y-1.5 pt-1">
+                <div class="flex gap-1.5">
+                  <input id="copilot-prompt-input" type="text" placeholder="AI ကို မေးရန် / ပြင်ခိုင်းရန် (ဥပမာ Check logic, Write SEO summary...)" class="studio-field studio-focusable flex-1 px-2.5 py-1.5 rounded-xl bg-cream border border-hairline text-[11px]">
+                  <button id="btn-copilot-ask" type="button" class="studio-focusable px-3 py-1.5 rounded-xl bg-charcoal text-ivory text-[11px] font-bold cursor-pointer">Ask</button>
+                </div>
+                <pre id="copilot-output" class="hidden p-2.5 rounded-xl bg-cream border border-hairline text-[11px] font-sans-ui whitespace-pre-wrap leading-relaxed max-h-56 overflow-y-auto studio-scroll text-charcoal"></pre>
+                <div id="copilot-output-actions" class="hidden flex flex-wrap gap-1.5">
+                  <button id="btn-copilot-insert" type="button" class="studio-focusable px-2.5 py-1 rounded-lg bg-charcoal text-ivory text-[10px] font-bold cursor-pointer">+ Insert Editor</button>
+                  <button id="btn-copilot-replace-en" type="button" class="studio-focusable px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[10px] font-bold cursor-pointer">✓ Apply to Selection / EN</button>
+                  <button id="btn-copilot-copy" type="button" class="studio-focusable px-2.5 py-1 rounded-lg bg-cream border border-hairline text-[10px] font-semibold cursor-pointer">Copy</button>
+                </div>
+              </div>
+            </div>
+          </details>
 
           <!-- 0. Heading-Based Table of Contents (မာတိကာ & Outline) -->
           <details open id="details-toc-panel" class="bg-card border border-hairline rounded-2xl p-4 shadow-2xs group">
@@ -1810,6 +1879,33 @@
           <div id="local-files-list" class="space-y-2 max-h-[540px] overflow-y-auto studio-scroll"></div>
         </div>
       </div>
+
+      <!-- Curated Local Models Library + Non-AI Fast English Engines -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div class="lg:col-span-7 bg-card border border-hairline rounded-3xl p-5 sm:p-6 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="font-serif-editorial text-base sm:text-lg font-bold flex items-center gap-2">
+                <i class="ri-stack-fill text-vermilion" aria-hidden="true"></i>
+                <span>Recommended Local AI Model Library (Ollama)</span>
+              </h3>
+              <p class="text-[11px] text-muted mt-0.5">Qwen 3.5 · Gemma 4 · OpenAI GPT-OSS (Apache 2.0) · SEA-LION v5 · BGE-M3 Embeddings</p>
+            </div>
+          </div>
+          <div id="local-model-catalog-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs"></div>
+        </div>
+
+        <div class="lg:col-span-5 bg-card border border-hairline rounded-3xl p-5 sm:p-6 space-y-4">
+          <div>
+            <h3 class="font-serif-editorial text-base sm:text-lg font-bold flex items-center gap-2">
+              <i class="ri-spell-check-line text-vermilion" aria-hidden="true"></i>
+              <span>Non-AI Instant English Engines</span>
+            </h3>
+            <p class="text-[11px] text-muted mt-0.5">AI Model ဖွင့်ထားစရာမလိုဘဲ စာရေးနေစဉ် ချက်ချင်း Grammar, UK/US Consistency &amp; Style စစ်ဆေးပေးသည့် Tools များ</p>
+          </div>
+          <div id="local-english-engines-status" class="space-y-2.5 text-xs"></div>
+        </div>
+      </div>
     </section>
   </section>
   </main>
@@ -2083,11 +2179,12 @@
 
   <script src="js/theme.js"></script>
   <script src="js/data-loader.js?v=4.0"></script>
-  <script src="js/studio-research.js?v=6.1"></script>
+  <script src="js/studio-research.js?v=7.0"></script>
+  <script src="js/studio-english-engine.js?v=7.0"></script>
   <script src="js/studio-privacy.js?v=5.7"></script>
   <script src="js/studio-vault.js?v=5.7"></script>
-  <script src="js/studio-export.js?v=6.1"></script>
-  <script src="js/studio-local.js?v=6.1" defer></script>
-  <script src="js/studio.js?v=6.1" defer></script>
+  <script src="js/studio-export.js?v=7.0"></script>
+  <script src="js/studio-local.js?v=7.0" defer></script>
+  <script src="js/studio.js?v=7.0" defer></script>
 </body>
 </html>

@@ -26,8 +26,25 @@ const ZONES = {
   cloud: path.join(ROOT_DIR, 'cloud'),
   web: path.join(ROOT_DIR, 'web'),
   models: path.join(ROOT_DIR, 'ai', 'models'),
-  prompts: path.join(ROOT_DIR, 'ai', 'prompts')
+  prompts: path.join(ROOT_DIR, 'ai', 'prompts'),
+  engines: path.join(ROOT_DIR, 'engines')
 };
+
+const MODEL_CATALOG = [
+  { id: 'hf.co/aisingapore/Nemotron-SEA-LION-v5-E4B-GGUF:Q4_K_M', label: 'SEA-LION v5 Nemotron 4B (Q4_K_M)', sizeGb: 5.3, role: 'Myanmar + English + SEA Research', ramOk16: true },
+  { id: 'qwen3.5:0.8b', label: 'Qwen 3.5 0.8B', sizeGb: 1.3, role: 'Category, Tag & Quick Summary', ramOk16: true },
+  { id: 'qwen3.5:2b', label: 'Qwen 3.5 2B', sizeGb: 3.0, role: 'Basic Text & Meta Extraction', ramOk16: true },
+  { id: 'qwen3.5:4b', label: 'Qwen 3.5 4B', sizeGb: 3.8, role: 'Lightweight Editorial Assistant', ramOk16: true },
+  { id: 'gemma4:e2b', label: 'Gemma 4 E2B (128K)', sizeGb: 5.8, role: 'Bilingual Analysis & Translation', ramOk16: true },
+  { id: 'qwen3.5:9b', label: 'Qwen 3.5 9B', sizeGb: 7.2, role: 'Article & Research Analysis', ramOk16: true },
+  { id: 'gemma4:12b', label: 'Gemma 4 12B', sizeGb: 8.0, role: 'General Editorial Analysis', ramOk16: true },
+  { id: 'bge-m3:567m', label: 'BGE-M3 567M (Embeddings)', sizeGb: 1.2, role: 'Semantic Search & Related Posts', ramOk16: true, embeddingOnly: true },
+  { id: 'gpt-oss:20b', label: 'OpenAI GPT-OSS 20B (Apache 2.0 · 128K)', sizeGb: 14.0, role: 'Deep Reasoning & Structured Output', ramOk16: false },
+  { id: 'gemma4:26b', label: 'Gemma 4 26B', sizeGb: 18.0, role: 'Advanced Manuscript Review', ramOk16: false },
+  { id: 'qwen3.5:27b', label: 'Qwen 3.5 27B', sizeGb: 19.0, role: 'Research & Argumentation', ramOk16: false },
+  { id: 'gemma4:31b', label: 'Gemma 4 31B', sizeGb: 20.0, role: 'Advanced Language Analysis', ramOk16: false },
+  { id: 'gpt-oss:120b', label: 'OpenAI GPT-OSS 120B', sizeGb: 65.0, role: 'High-Memory Research Workstation', ramOk16: false }
+];
 
 const ALLOWED_ORIGINS = new Set([
   'https://htet.uk',
@@ -163,6 +180,43 @@ async function detectOllamaBinary() {
   }
 }
 
+async function probeEnglishEngines() {
+  const engines = {
+    languageTool: { available: false, url: '' },
+    vale: { available: false, bin: '' },
+    harper: { available: false, path: '' }
+  };
+
+  for (const ltUrl of ['http://127.0.0.1:8081', 'http://127.0.0.1:8010']) {
+    try {
+      const r = await fetchWithTimeout(`${ltUrl}/v2/languages`, {}, 900);
+      if (r.ok) {
+        engines.languageTool = { available: true, url: ltUrl };
+        break;
+      }
+    } catch {}
+  }
+
+  for (const vp of ['/opt/homebrew/bin/vale', '/usr/local/bin/vale']) {
+    if (fs.existsSync(vp)) {
+      engines.vale = { available: true, bin: vp };
+      break;
+    }
+  }
+  if (!engines.vale.available) {
+    try {
+      const { stdout } = await execFileAsync('which', ['vale']);
+      if (stdout.trim()) engines.vale = { available: true, bin: stdout.trim() };
+    } catch {}
+  }
+
+  const harperPkg = path.join(ZONES.engines, 'node_modules', 'harper.js');
+  if (fs.existsSync(harperPkg)) {
+    engines.harper = { available: true, path: harperPkg };
+  }
+  return engines;
+}
+
 async function probeAiRuntimes() {
   const runtimes = {
     ollama: { running: false, url: OLLAMA_URL, models: [] },
@@ -242,14 +296,15 @@ const server = http.createServer(async (req, res) => {
     await ensureWorkspaceDirs();
 
     if (req.method === 'GET' && route === '/api/local/status') {
-      const [localFiles, cloudFiles, webFiles, modelFiles, disk, runtimes, ollamaBin] = await Promise.all([
+      const [localFiles, cloudFiles, webFiles, modelFiles, disk, runtimes, ollamaBin, engines] = await Promise.all([
         listZoneFiles('local'),
         listZoneFiles('cloud'),
         listZoneFiles('web'),
         listZoneFiles('models'),
         getDiskInfo(),
         probeAiRuntimes(),
-        detectOllamaBinary()
+        detectOllamaBinary(),
+        probeEnglishEngines()
       ]);
 
       const allModels = [
@@ -257,11 +312,12 @@ const server = http.createServer(async (req, res) => {
         ...runtimes.openaiLocal.models.map(m => ({ ...m, provider: 'openai-local' }))
       ];
       const hasSeaLion = allModels.some(m => /sea-lion|sealion|nemotron.*v5/i.test(m.name));
+      const hasBgeM3 = allModels.some(m => /bge-m3/i.test(m.name));
       const localGgufs = modelFiles.filter(f => /\.gguf$/i.test(f.name));
 
       return sendJson(res, req, 200, {
         ok: true,
-        bridgeVersion: '1.0.0',
+        bridgeVersion: '1.1.0',
         rootDir: ROOT_DIR,
         zones: ZONES,
         counts: {
@@ -273,7 +329,10 @@ const server = http.createServer(async (req, res) => {
         disk,
         ollamaBinary: ollamaBin,
         runtimes,
+        engines,
+        catalog: MODEL_CATALOG,
         hasSeaLion,
+        hasBgeM3,
         recommendedModel: REQUIRED_MODEL_DEFAULT,
         localGgufs
       });
@@ -332,10 +391,20 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, req, 200, { ok: true, ...started, runtimes });
     }
 
-    if (req.method === 'POST' && route === '/api/local/ai/setup-sealion') {
+    if (req.method === 'POST' && (route === '/api/local/ai/setup-sealion' || route === '/api/local/ai/pull')) {
       const disk = await getDiskInfo();
+      const body = await readJsonBody(req).catch(() => ({}));
+      const modelRef = String(body.model || REQUIRED_MODEL_DEFAULT).trim();
+      if (!/^[a-zA-Z0-9._:/-]+$/.test(modelRef)) {
+        return sendJson(res, req, 400, { error: 'Invalid model identifier' });
+      }
+      const catalogHit = MODEL_CATALOG.find(m => m.id === modelRef || modelRef.startsWith(m.id.split(':')[0]));
+      const neededGb = Math.max(2.0, ((catalogHit?.sizeGb || 5.3) + 1.0));
+
       const modelFiles = await listZoneFiles('models');
-      const localGguf = modelFiles.find(f => /sea-lion.*4b.*\.gguf$/i.test(f.name) || /\.gguf$/i.test(f.name));
+      const localGguf = route === '/api/local/ai/setup-sealion'
+        ? modelFiles.find(f => /sea-lion.*4b.*\.gguf$/i.test(f.name) || /\.gguf$/i.test(f.name))
+        : null;
 
       const started = await ensureOllamaRunning();
       if (!started.ok) return sendJson(res, req, 500, started);
@@ -344,7 +413,7 @@ const server = http.createServer(async (req, res) => {
       if (localGguf) {
         if (disk.availGb > 0 && disk.availGb < 5.5) {
           return sendJson(res, req, 507, {
-            error: `MacBook Disk နေရာ (${disk.availGb} GB) နည်းနေသဖြင့် GGUF import မလုပ်ခင် အနည်းဆုံး 6 GB လွတ်အောင်ရှင်းပေးပါ (သို့) llama-server ဖြင့် ~/HtetStudioLocal/ai/models/${localGguf.name} ကို တိုက်ရိုက် run ပါ။`
+            error: `MacBook Disk (${disk.availGb} GB) နည်းနေသဖြင့် GGUF import မလုပ်ခင် အနည်းဆုံး 6 GB လွတ်အောင်ရှင်းပေးပါ။`
           });
         }
         const ggufPath = path.join(ZONES.models, localGguf.name);
@@ -354,19 +423,12 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, req, 200, { ok: true, model: 'sea-lion-v5-4b', source: ggufPath });
       }
 
-      if (disk.availGb > 0 && disk.availGb < 6.0) {
+      if (disk.availGb > 0 && disk.availGb < neededGb) {
         return sendJson(res, req, 507, {
-          error: `SEA-LION v5 Nemotron 4B (Q4_K_M) သည် ~5.33 GB ရှိပြီး လက်ရှိ MacBook တွင် ${disk.availGb} GB သာ လွတ်နေပါသည်။ macOS ဘေးကင်းစေရန် အနည်းဆုံး 6.5 GB ရှင်းပြီးမှ Pull လုပ်ပါ။`
+          error: `${modelRef} သည် ~${catalogHit?.sizeGb || 5.3} GB ရှိပြီး MacBook တွင် ${disk.availGb} GB သာ လွတ်နေပါသည်။ အနည်းဆုံး ${neededGb.toFixed(1)} GB လွတ်အောင်ရှင်းပြီးမှ Pull လုပ်ပါ။`
         });
       }
 
-      const body = await readJsonBody(req).catch(() => ({}));
-      const modelRef = String(body.model || REQUIRED_MODEL_DEFAULT).trim();
-      if (!/^[a-zA-Z0-9._:/-]+$/.test(modelRef)) {
-        return sendJson(res, req, 400, { error: 'Invalid model identifier' });
-      }
-
-      // Trigger pull via Ollama HTTP API and stream progress cleanly
       res.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8', ...corsHeaders(req) });
       const pullRes = await fetch(`${OLLAMA_URL}/api/pull`, {
         method: 'POST',
@@ -382,6 +444,82 @@ const server = http.createServer(async (req, res) => {
       }
       res.end();
       return;
+    }
+
+    if (req.method === 'POST' && route === '/api/local/ai/embed') {
+      const body = await readJsonBody(req);
+      const inputs = Array.isArray(body.inputs) ? body.inputs.slice(0, 40) : [];
+      if (!inputs.length) return sendJson(res, req, 400, { error: 'inputs array required' });
+      const started = await ensureOllamaRunning();
+      if (!started.ok) return sendJson(res, req, 503, started);
+      const embedModel = String(body.model || 'bge-m3:567m').trim();
+      const embRes = await fetch(`${OLLAMA_URL}/api/embed`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: embedModel, input: inputs })
+      });
+      const embData = await embRes.json();
+      if (!embRes.ok) return sendJson(res, req, embRes.status, { error: embData?.error || 'Ollama embed failed (pull bge-m3:567m first)' });
+      return sendJson(res, req, 200, { ok: true, model: embedModel, embeddings: embData.embeddings || [] });
+    }
+
+    if (req.method === 'POST' && route === '/api/local/english-lint') {
+      const body = await readJsonBody(req);
+      const text = String(body.text || '').slice(0, 45000);
+      const lang = String(body.language || 'en-US');
+      if (!text.trim()) return sendJson(res, req, 200, { ok: true, engine: 'none', matches: [] });
+
+      const engines = await probeEnglishEngines();
+
+      // 1. Try LanguageTool HTTP server if active on MacBook
+      if (engines.languageTool.available) {
+        try {
+          const params = new URLSearchParams({ text, language: lang });
+          const r = await fetch(`${engines.languageTool.url}/v2/check`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: params.toString()
+          });
+          if (r.ok) {
+            const j = await r.json();
+            const matches = (j.matches || []).slice(0, 40).map(m => ({
+              engine: 'LanguageTool',
+              message: m.message,
+              shortMessage: m.shortMessage || '',
+              replacements: (m.replacements || []).slice(0, 4).map(x => x.value),
+              context: m.context?.text || '',
+              category: m.rule?.category?.name || 'Grammar'
+            }));
+            return sendJson(res, req, 200, { ok: true, engine: 'LanguageTool', matches });
+          }
+        } catch {}
+      }
+
+      // 2. Try Vale CLI prose linter if installed
+      if (engines.vale.available) {
+        const tmpFile = path.join(os.tmpdir(), `htet-vale-${Date.now()}.md`);
+        try {
+          await fsp.writeFile(tmpFile, text, 'utf8');
+          const { stdout } = await execFileAsync(engines.vale.bin, ['--output=JSON', tmpFile]).catch(e => ({ stdout: e.stdout || '{}' }));
+          const parsed = JSON.parse(stdout || '{}');
+          const rawAlerts = parsed[tmpFile] || [];
+          const matches = rawAlerts.slice(0, 40).map(a => ({
+            engine: 'Vale',
+            message: a.Message,
+            category: a.Check || a.Severity || 'Style',
+            line: a.Line
+          }));
+          return sendJson(res, req, 200, { ok: true, engine: 'Vale', matches });
+        } catch {}
+        finally { await fsp.unlink(tmpFile).catch(() => {}); }
+      }
+
+      return sendJson(res, req, 200, {
+        ok: true,
+        engine: engines.harper.available ? 'harper-installed' : 'browser-builtin',
+        engines,
+        matches: []
+      });
     }
 
     if (req.method === 'POST' && route === '/api/local/ai/chat') {

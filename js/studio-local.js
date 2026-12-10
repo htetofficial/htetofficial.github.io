@@ -1,9 +1,7 @@
 /**
- * Htet Studio — MacBook Local + Cloud + Web Sync & Local AI (SEA-LION v5 Nemotron 4B)
- * Connects live https://htet.uk/studio.html to:
- *   1. MacBook Local Folder Bridge (http://127.0.0.1:4891 -> ~/HtetStudioLocal/{local,cloud,web,ai})
- *   2. Direct Ollama (127.0.0.1:11434) / LM Studio / llama-server (127.0.0.1:1234 / 8080)
- *   3. Optional Browser File System Access API folder handle fallback
+ * Htet Studio — MacBook Local + Cloud + Web Sync, Compose AI Copilot & Supervisor,
+ * English Analysis Suite (8 Modes + UK/US + Harper/LT/Vale/BGE-M3),
+ * and Curated Local Model Library (SEA-LION v5, Qwen 3.5, Gemma 4, GPT-OSS, BGE-M3).
  */
 (function (global) {
   'use strict';
@@ -12,33 +10,100 @@
   const DEFAULT_BRIDGE_URL = 'http://127.0.0.1:4891';
   const DEFAULT_SEALION_MODEL = 'hf.co/aisingapore/Nemotron-SEA-LION-v5-E4B-GGUF:Q4_K_M';
 
+  const LOCAL_MODEL_CATALOG = [
+    { id: 'hf.co/aisingapore/Nemotron-SEA-LION-v5-E4B-GGUF:Q4_K_M', label: '🦁 SEA-LION v5 Nemotron 4B', size: '5.3 GB', role: 'Burmese + English + SEA Research', ramOk16: true },
+    { id: 'qwen3.5:0.8b', label: 'Qwen 3.5 0.8B', size: '1.2–1.3 GB', role: 'Category, Tag & Quick Summary', ramOk16: true },
+    { id: 'qwen3.5:2b', label: 'Qwen 3.5 2B', size: '2.7–3.1 GB', role: 'Basic Text & Meta Extraction', ramOk16: true },
+    { id: 'qwen3.5:4b', label: 'Qwen 3.5 4B', size: '3.3–4 GB', role: 'Lightweight Editorial Assistant', ramOk16: true },
+    { id: 'gemma4:e2b', label: 'Gemma 4 E2B (128K)', size: '4.6–7.5 GB', role: 'Bilingual Analysis & Translation', ramOk16: true },
+    { id: 'qwen3.5:9b', label: 'Qwen 3.5 9B', size: '6.6–7.6 GB', role: 'Article & Research Analysis', ramOk16: true },
+    { id: 'gemma4:12b', label: 'Gemma 4 12B', size: '7.7–8 GB', role: 'General Editorial Analysis', ramOk16: true },
+    { id: 'bge-m3:567m', label: 'BGE-M3 567M (Embeddings)', size: '1.2 GB', role: 'Semantic Search & Related Posts', ramOk16: true, embeddingOnly: true },
+    { id: 'gpt-oss:20b', label: 'OpenAI GPT-OSS 20B (128K)', size: '14 GB', role: 'Deep Reasoning & Structured JSON', ramOk16: false },
+    { id: 'gemma4:26b', label: 'Gemma 4 26B', size: '16–19 GB', role: 'Advanced Manuscript Review', ramOk16: false },
+    { id: 'qwen3.5:27b', label: 'Qwen 3.5 27B', size: '17–20 GB', role: 'Research & Argumentation', ramOk16: false },
+    { id: 'gemma4:31b', label: 'Gemma 4 31B', size: '19–20 GB', role: 'Advanced Language Analysis', ramOk16: false },
+    { id: 'gpt-oss:120b', label: 'OpenAI GPT-OSS 120B', size: '65 GB', role: 'High-Memory Research Workstation', ramOk16: false }
+  ];
+
   const TASK_PROMPTS = {
     translate: {
-      title: '🇲🇲↔🇬🇧 Academic Translation',
-      system: 'You are an expert bilingual Myanmar (Burmese Unicode) and English academic translator. Preserve scholarly terminology, nuance, and structure cleanly without extra chatter.',
+      system: 'You are an expert bilingual Myanmar (Burmese Unicode) and English academic translator. Preserve scholarly nuance cleanly without extra chatter.',
       buildUser: (txt, isMm) => isMm
         ? `Translate the following Burmese academic text into natural, publication-ready scholarly English:\n\n${txt}`
         : `Translate the following English text into fluent, formal Burmese (Myanmar Unicode) academic prose:\n\n${txt}`
     },
     proofread: {
-      title: '✍️ Proofread & Academic Polish',
-      system: 'You are an academic copyeditor fluent in Myanmar Unicode and English. Improve spelling, grammar, clarity, and academic flow while preserving the author’s authentic voice.',
-      buildUser: (txt) => `Proofread and refine the following passage, then briefly list key improvements:\n\n${txt}`
+      system: 'You are an academic copyeditor fluent in Myanmar Unicode and English. Improve spelling, grammar, clarity, and academic flow while preserving author voice.',
+      buildUser: (txt) => `Proofread and refine the following passage, then summarize key improvements:\n\n${txt}`
     },
     abstract: {
-      title: '📝 Bilingual Abstract & Keywords',
-      system: 'You are Htet Studio’s research assistant powered by SEA-LION v5. Produce concise, publication-grade abstracts and keywords.',
+      system: 'You are Htet Studio research assistant. Produce concise, publication-grade bilingual abstracts and academic keywords.',
       buildUser: (txt) => `From this manuscript excerpt, write:\n1. Burmese Abstract (အကျဉ်းချုပ်)\n2. English Abstract\n3. 6–8 Academic Keywords:\n\n${txt}`
     },
     methodology: {
-      title: '🔬 Methodology & Limitations Check',
       system: 'You specialize in feminist media studies, qualitative research design, and critical social inquiry.',
-      buildUser: (txt) => `Analyze or organize the Research Methodology, Theoretical Framework, Data Sources, and Research Limitations clearly in bilingual Burmese/English:\n\n${txt}`
+      buildUser: (txt) => `Analyze or organize the Research Methodology, Theoretical Framework, Data Sources, and Research Limitations cleanly:\n\n${txt}`
+    }
+  };
+
+  const ENGLISH_COPILOT_TASKS = {
+    academic_writing: {
+      label: 'Academic Writing Analysis',
+      system: 'You are an academic journal peer reviewer specializing in scholarly prose quality.',
+      buildPrompt: (enTxt) => `Perform an Academic Writing Analysis of this English manuscript (thesis clarity, academic register, scholarly objectivity, paragraph cohesion, and concrete recommendations):\n\n${enTxt}`
+    },
+    grammar_syntax: {
+      label: 'Grammar & Syntax',
+      system: 'You are an expert English copyeditor focused strictly on grammar, sentence syntax, tense consistency, subject-verb agreement, and punctuation.',
+      buildPrompt: (enTxt) => `List any Grammar & Syntax errors (quote original snippet -> corrected version + brief reason):\n\n${enTxt}`
+    },
+    argument_logic: {
+      label: 'Argument & Logical Analysis',
+      system: 'You are a critical theorist and logic reviewer evaluating claims, warrants, evidence sufficiency, and counter-arguments.',
+      buildPrompt: (enTxt) => `Conduct an Argument & Logical Analysis: identify core claims, evidence gaps, logical leaps, or unaddressed counterarguments:\n\n${enTxt}`
+    },
+    vocab_tone: {
+      label: 'Vocabulary & Tone Analysis',
+      system: 'You evaluate lexical precision, academic register, hedging balance, and unintended informality.',
+      buildPrompt: (enTxt) => `Analyze Vocabulary & Tone: highlight weak/informal phrasing and suggest precise academic alternatives:\n\n${enTxt}`
+    },
+    methodology_review: {
+      label: 'Research Methodology Review',
+      system: 'You review research methodologies, analytical frameworks, scope boundaries, and validity limitations.',
+      buildPrompt: (enTxt, payload) => `Review this Research Methodology for rigor, alignment with research questions, reproducibility, and limitations:\n\n[Methodology Fields]\n${payload.methodology_mm || ''}\n${payload.methodology_en || ''}\n\n[Body Excerpt]\n${enTxt.slice(0, 3500)}`
+    },
+    english_refine: {
+      label: 'Academic English Refinement',
+      system: 'Rewrite the provided English passage into polished, publication-grade academic English preserving all facts, citations, and meaning. Output ONLY the refined prose.',
+      buildPrompt: (enTxt) => `Refine the following text into publication-ready academic English:\n\n${enTxt}`
+    },
+    uk_us_check: {
+      label: 'British / American English Consistency',
+      system: 'You check dialect consistency between British English (en-GB) and American English (en-US).',
+      buildPrompt: (enTxt) => `Identify all British vs American spelling/lexical inconsistencies in this text and recommend unifying to one standard:\n\n${enTxt}`
+    },
+    mm_en_review: {
+      label: 'Myanmar–English Translation Review',
+      system: 'You are a bilingual Burmese–English scholarly reviewer comparing semantic fidelity, nuance, cultural idioms, and completeness between source Burmese and English translation.',
+      buildPrompt: (_enTxt, _payload, mmTxt, enFull) => `Compare the Burmese original and English version for translation fidelity, omissions, or nuance shifts:\n\n[Burmese MM]\n${mmTxt.slice(0, 3000)}\n\n[English EN]\n${enFull.slice(0, 3000)}`
     }
   };
 
   function escapeHtml(s) {
     return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function stripThinkingBlocks(txt) {
+    return String(txt || '').replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+  }
+
+  function extractJsonBlock(txt) {
+    const clean = stripThinkingBlocks(txt).replace(/```json\s*/gi, '').replace(/```/g, '').trim();
+    const start = clean.indexOf('{');
+    const end = clean.lastIndexOf('}');
+    if (start === -1 || end <= start) throw new Error('AI response did not contain valid JSON.');
+    return JSON.parse(clean.slice(start, end + 1));
   }
 
   function loadConfig() {
@@ -74,10 +139,16 @@
     let dirHandle = null;
     let lastStatus = null;
     let lastAiReply = '';
+    let lastCopilotReply = '';
     let aiBusy = false;
 
     const getBridgeBase = () => String($('#local-bridge-url-input')?.value || cfg.bridgeUrl || DEFAULT_BRIDGE_URL).replace(/\/+$/, '');
-    const getModelName = () => String($('#local-ai-model-select')?.value || $('#local-ai-custom-model')?.value || cfg.model || DEFAULT_SEALION_MODEL).trim();
+    const getModelName = () => {
+      const activeTabSel = $('#copilot-model-select') && document.activeElement === $('#copilot-model-select')
+        ? $('#copilot-model-select').value
+        : '';
+      return String(activeTabSel || $('#local-ai-model-select')?.value || $('#copilot-model-select')?.value || $('#local-ai-custom-model')?.value || cfg.model || DEFAULT_SEALION_MODEL).trim();
+    };
 
     async function fetchLocalBridge(path, opts = {}) {
       const url = `${getBridgeBase()}${path}`;
@@ -122,9 +193,7 @@
 
     function updateAiStatusBadge(connected, labelText) {
       const navDot = $('#local-tab-status-dot');
-      if (navDot) {
-        navDot.className = `w-2 h-2 rounded-full ${connected ? 'bg-emerald-500' : 'bg-amber-500'}`;
-      }
+      if (navDot) navDot.className = `w-2 h-2 rounded-full ${connected ? 'bg-emerald-500' : 'bg-amber-500'}`;
       const badge = $('#local-bridge-status-badge');
       if (badge) {
         badge.className = `inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border ${
@@ -136,34 +205,107 @@
       }
     }
 
+    function getInstalledModelIds(st) {
+      const set = new Set();
+      (st?.runtimes?.ollama?.models || []).forEach(m => set.add(m.name));
+      (st?.runtimes?.openaiLocal?.models || []).forEach(m => set.add(m.name));
+      (st?.direct?.models || []).forEach(id => set.add(id));
+      return set;
+    }
+
     function renderModelSelector(status) {
-      const sel = $('#local-ai-model-select');
-      if (!sel) return;
-      const detected = [];
-      if (status?.runtimes?.ollama?.models?.length) {
-        status.runtimes.ollama.models.forEach(m => detected.push({ id: m.name, label: `${m.name}${m.sizeGb ? ` (${m.sizeGb} GB)` : ''} · Ollama` }));
-      }
-      if (status?.runtimes?.openaiLocal?.models?.length) {
-        status.runtimes.openaiLocal.models.forEach(m => detected.push({ id: m.name, label: `${m.name} · Local GGUF Server` }));
-      }
-      if (status?.direct?.models?.length) {
-        status.direct.models.forEach(id => {
-          if (!detected.some(d => d.id === id)) detected.push({ id, label: `${id} · Direct` });
-        });
-      }
+      const installed = getInstalledModelIds(status);
+      const list = [];
+      installed.forEach(id => list.push({ id, label: `✓ ${id} (Installed · Ready)` }));
+      LOCAL_MODEL_CATALOG.forEach(m => {
+        if (!installed.has(m.id) && !m.embeddingOnly) {
+          list.push({ id: m.id, label: `${m.label} (${m.size})` });
+        }
+      });
 
-      const defaults = [
-        { id: 'hf.co/aisingapore/Nemotron-SEA-LION-v5-E4B-GGUF:Q4_K_M', label: '🦁 SEA-LION v5 Nemotron 4B (Q4_K_M · HuggingFace)' },
-        { id: 'sea-lion-v5-4b', label: '🦁 sea-lion-v5-4b (Local ~/HtetStudioLocal/ai/models)' }
-      ];
-
-      const all = [...detected];
-      defaults.forEach(d => { if (!all.some(x => x.id === d.id)) all.push(d); });
-
+      const optionsHtml = list.map(m => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.label)}</option>`).join('');
       const prev = cfg.model || DEFAULT_SEALION_MODEL;
-      sel.innerHTML = all.map(m => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.label)}</option>`).join('');
-      if (all.some(m => m.id === prev)) sel.value = prev;
-      else if (detected[0]) sel.value = detected[0].id;
+      ['#local-ai-model-select', '#copilot-model-select'].forEach(selId => {
+        const el = $(selId);
+        if (!el) return;
+        el.innerHTML = optionsHtml;
+        if (list.some(m => m.id === prev)) el.value = prev;
+        else if (list[0]) el.value = list[0].id;
+      });
+    }
+
+    function renderCatalogAndEngines(status) {
+      const installed = getInstalledModelIds(status);
+      const grid = $('#local-model-catalog-grid');
+      if (grid) {
+        grid.innerHTML = LOCAL_MODEL_CATALOG.map(m => {
+          const has = installed.has(m.id) || Array.from(installed).some(x => x.startsWith(m.id.split(':')[0] + ':') && x.includes(m.id.split(':')[1] || ''));
+          return `
+            <div class="p-3 rounded-2xl bg-cream border border-hairline flex flex-col justify-between gap-2">
+              <div class="space-y-1">
+                <div class="flex items-start justify-between gap-2">
+                  <span class="font-bold text-charcoal">${escapeHtml(m.label)}</span>
+                  <span class="px-1.5 py-0.5 rounded text-[10px] font-mono ${m.ramOk16 ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'bg-amber-500/15 text-amber-800 dark:text-amber-300'}">${escapeHtml(m.size)}</span>
+                </div>
+                <div class="text-[11px] text-muted">${escapeHtml(m.role)}</div>
+                ${!m.ramOk16 ? '<div class="text-[10px] text-amber-700 dark:text-amber-300 font-semibold">⚠️ Heavy model — needs >16GB RAM / workstation</div>' : ''}
+              </div>
+              <div class="flex items-center justify-between gap-2 pt-1 border-t border-hairline/60">
+                <code class="text-[10px] font-mono text-muted truncate">${escapeHtml(m.id)}</code>
+                <div class="flex items-center gap-1 shrink-0">
+                  ${has ? `<button type="button" data-use-model="${escapeHtml(m.id)}" class="px-2 py-1 rounded-lg bg-emerald-600 text-white text-[10px] font-bold cursor-pointer">Use</button>`
+                        : `<button type="button" data-pull-model="${escapeHtml(m.id)}" class="px-2 py-1 rounded-lg bg-charcoal text-ivory text-[10px] font-bold cursor-pointer">⬇ Pull</button>`}
+                </div>
+              </div>
+            </div>`;
+        }).join('');
+      }
+
+      const engBox = $('#local-english-engines-status');
+      if (engBox) {
+        const eng = status?.engines || {};
+        const items = [
+          {
+            name: 'Htet Studio Built-In Engine (Grammar + UK/US + SEO + Supervisor)',
+            ok: true,
+            statusLabel: 'Active ✓ (Browser 0ms)',
+            cmd: ''
+          },
+          {
+            name: 'Harper Offline Grammar (Rust/WASM · harper.js)',
+            ok: Boolean(eng.harper?.available),
+            statusLabel: eng.harper?.available ? 'Installed in engines/ ✓' : 'Optional on MacBook',
+            cmd: 'mkdir -p ~/HtetStudioLocal/engines && cd ~/HtetStudioLocal/engines && npm install harper.js'
+          },
+          {
+            name: 'LanguageTool Local HTTP Server',
+            ok: Boolean(eng.languageTool?.available),
+            statusLabel: eng.languageTool?.available ? `Running (${eng.languageTool.url}) ✓` : 'Optional (Homebrew)',
+            cmd: 'brew install languagetool && languagetool-server --port 8081 --allow-origin'
+          },
+          {
+            name: 'Vale Editorial Style Linter',
+            ok: Boolean(eng.vale?.available),
+            statusLabel: eng.vale?.available ? 'Installed (CLI) ✓' : 'Optional (Homebrew)',
+            cmd: 'brew install vale'
+          },
+          {
+            name: 'BGE-M3 Semantic Search Embeddings (Ollama)',
+            ok: Boolean(status?.hasBgeM3),
+            statusLabel: status?.hasBgeM3 ? 'Ready (bge-m3:567m) ✓' : '1.2 GB · Multi-language 100+',
+            cmd: 'ollama pull bge-m3:567m'
+          }
+        ];
+        engBox.innerHTML = items.map(x => `
+          <div class="p-3 rounded-2xl bg-cream border border-hairline space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <strong class="text-charcoal">${escapeHtml(x.name)}</strong>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${x.ok ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'bg-card border border-hairline text-muted'}">${escapeHtml(x.statusLabel)}</span>
+            </div>
+            ${x.cmd ? `<div class="flex items-center justify-between gap-2 bg-card px-2 py-1 rounded-lg border border-hairline"><code class="text-[10px] font-mono text-muted truncate">${escapeHtml(x.cmd)}</code><button type="button" data-copy-cmd="${escapeHtml(x.cmd)}" class="text-[10px] font-bold text-vermilion cursor-pointer shrink-0">Copy</button></div>` : ''}
+          </div>
+        `).join('');
+      }
     }
 
     async function refreshStatusAndFiles() {
@@ -192,38 +334,40 @@
         if (seaLionBadge) {
           if (st.hasSeaLion) {
             seaLionBadge.className = 'px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30';
-            seaLionBadge.textContent = '🦁 SEA-LION v5 4B Installed & Ready ✓';
+            seaLionBadge.textContent = '🦁 SEA-LION v5 4B Ready ✓';
           } else {
             seaLionBadge.className = 'px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30';
             seaLionBadge.textContent = st.localGgufs?.length
-              ? `GGUF Found (${st.localGgufs[0].name}) — Click Setup`
-              : 'SEA-LION v5 4B Not Pulled Yet';
+              ? `GGUF Found (${st.localGgufs[0].name})`
+              : 'SEA-LION v5 Not Pulled Yet';
           }
         }
         if (setupHintEl) setupHintEl.classList.add('hidden');
         renderModelSelector(st);
+        renderCatalogAndEngines(st);
 
-        // Render files
         const filesRes = await fetchLocalBridge(`/api/local/files?zone=${encodeURIComponent(cfg.activeZone || 'all')}`);
         renderFilesList(filesRes.files || []);
       } catch {
-        // Fallback probe direct Ollama/LM Studio or Browser Directory Handle
         const direct = await checkDirectOllama();
         if (direct.ok) {
           lastStatus = { direct };
           updateAiStatusBadge(true, `Direct Local AI (${direct.base.replace('http://', '')})`);
           renderModelSelector({ direct });
+          renderCatalogAndEngines({ direct });
           if (setupHintEl) setupHintEl.classList.remove('hidden');
         } else if (dirHandle) {
           updateAiStatusBadge(true, `Mac Folder Linked (${dirHandle.name})`);
           renderModelSelector({});
+          renderCatalogAndEngines({});
         } else {
           lastStatus = null;
           updateAiStatusBadge(false, 'Local Bridge Offline (Start on MacBook)');
           renderModelSelector({});
+          renderCatalogAndEngines({});
           if (setupHintEl) setupHintEl.classList.remove('hidden');
           if (fileListEl && !dirHandle) {
-            fileListEl.innerHTML = '<p class="text-[11px] text-muted py-4 text-center">MacBook တွင် <code>~/HtetStudioLocal/Start-Htet-Local.command</code> ကို ဖွင့်ပါ (သို့) Browser Folder Picker ဖြင့် <code>HtetStudioLocal</code> Folder ကို ချိတ်ဆက်ပါ။</p>';
+            fileListEl.innerHTML = '<p class="text-[11px] text-muted py-4 text-center">MacBook တွင် <code>~/HtetStudioLocal/Start-Htet-Local.command</code> ကို ဖွင့်ပါ (သို့) Browser Folder Picker ဖြင့် Folder ကို ချိတ်ဆက်ပါ။</p>';
           }
         }
       }
@@ -233,7 +377,7 @@
       const box = $('#local-files-list');
       if (!box) return;
       if (!files.length) {
-        box.innerHTML = '<p class="text-[11px] text-muted py-4 text-center">ဤ Folder Zone ထဲတွင် ဖိုင်မရှိသေးပါ — "Sync Active Draft" သို့မဟုတ် "Sync Cloud → Mac" ဖြင့် စတင်သိမ်းဆည်းနိုင်ပါသည်။</p>';
+        box.innerHTML = '<p class="text-[11px] text-muted py-4 text-center">ဤ Zone ထဲတွင် ဖိုင်မရှိသေးပါ — "Sync Active Draft" သို့မဟုတ် "Mirror Cloud D1" ဖြင့် စတင်သိမ်းဆည်းနိုင်ပါသည်။</p>';
         return;
       }
       box.innerHTML = files.map(f => {
@@ -253,6 +397,369 @@
       }).join('');
     }
 
+    async function callAiChat(messages, modelOverride = '') {
+      const model = modelOverride || getModelName();
+      if (lastStatus?.direct?.ok && !lastStatus?.bridgeVersion) {
+        const d = lastStatus.direct;
+        const t0 = Date.now();
+        if (d.provider === 'ollama-direct') {
+          const r = await fetch(`${d.base}/api/chat`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ model, messages, stream: false })
+          });
+          const j = await r.json();
+          if (!r.ok) throw new Error(j.error || 'Direct Ollama error');
+          return { reply: stripThinkingBlocks(j.message?.content || ''), model: j.model || model, durationMs: Date.now() - t0 };
+        }
+        const r = await fetch(`${d.base}/v1/chat/completions`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model, messages, stream: false })
+        });
+        const j = await r.json();
+        if (!r.ok) throw new Error(j.error?.message || 'Direct local AI error');
+        return { reply: stripThinkingBlocks(j.choices?.[0]?.message?.content || ''), model: j.model || model, durationMs: Date.now() - t0 };
+      }
+
+      const data = await fetchLocalBridge('/api/local/ai/chat', {
+        method: 'POST',
+        timeoutMs: 120000,
+        body: JSON.stringify({ model, messages })
+      });
+      return { ...data, reply: stripThinkingBlocks(data.reply || '') };
+    }
+
+    async function pullOllamaModel(modelRef, route = '/api/local/ai/pull') {
+      const logEl = $('#local-ai-setup-log');
+      if (logEl) {
+        logEl.classList.remove('hidden');
+        logEl.textContent = `Preparing ${modelRef}...`;
+      }
+      try {
+        const res = await fetch(`${getBridgeBase()}${route}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'HtetStudio' },
+          body: JSON.stringify({ model: modelRef })
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.error || `Pull failed (${res.status})`);
+        }
+        const ct = res.headers.get('content-type') || '';
+        if (ct.includes('ndjson') && res.body) {
+          const reader = res.body.getReader();
+          const dec = new TextDecoder();
+          let tail = '';
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            tail += dec.decode(value, { stream: true });
+            const lines = tail.split('\n');
+            tail = lines.pop() || '';
+            for (const line of lines) {
+              if (!line.trim()) continue;
+              try {
+                const j = JSON.parse(line);
+                if (j.error) throw new Error(j.error);
+                const pct = j.total ? ` (${Math.round(((j.completed || 0) / j.total) * 100)}%)` : '';
+                if (logEl) logEl.textContent = `⬇️ ${modelRef}: ${j.status || 'Downloading'}${pct}`;
+              } catch (e) {
+                if (e.message && !e.message.includes('JSON')) throw e;
+              }
+            }
+          }
+        }
+        cfg.model = modelRef;
+        saveConfig(cfg);
+        bridge.toast?.(`✓ ${modelRef} အသင့်ဖြစ်ပါပြီ ✓`, 'ok');
+        await refreshStatusAndFiles();
+      } catch (err) {
+        if (logEl) logEl.textContent = `⚠️ ${err.message}`;
+        bridge.toast?.(err.message, 'error');
+      }
+    }
+
+    /* ========================================================================
+     * COMPOSE AI COPILOT & SUPERVISOR LOGIC (Inside Compose Tab!)
+     * ====================================================================== */
+    function renderCopilotAudit(silent = false) {
+      if (!global.HtetEnglishEngine || !bridge.collectPayload) return null;
+      const payload = bridge.collectPayload();
+      const htmlMm = $('#editor-mm')?.innerHTML || '';
+      const htmlEn = $('#editor-en')?.innerHTML || '';
+      const audit = global.HtetEnglishEngine.auditWorkspace(payload, htmlMm, htmlEn);
+
+      const badge = $('#copilot-score-badge');
+      if (badge) {
+        badge.textContent = `${audit.score}%`;
+        badge.className = `px-2 py-0.5 rounded-full border text-[10px] font-mono font-bold ${
+          audit.score >= 85
+            ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+            : audit.score >= 60
+              ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/30'
+              : 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30'
+        }`;
+      }
+
+      const listEl = $('#copilot-audit-list');
+      if (listEl) {
+        const rows = audit.checks.map(c => `
+          <div class="flex items-start gap-1.5 p-1.5 rounded-lg ${c.ok ? 'bg-cream/60' : 'bg-amber-500/10 border border-amber-500/25'}">
+            <span class="shrink-0">${c.ok ? '✅' : '⚠️'}</span>
+            <div class="min-w-0">
+              <strong class="text-charcoal">${escapeHtml(c.area)}:</strong>
+              <span class="text-muted">${escapeHtml(c.msg)}</span>
+            </div>
+          </div>`).join('');
+
+        const lintRows = (audit.engLint?.issues || []).slice(0, 4).map(i => `
+          <div class="flex items-start gap-1.5 p-1.5 rounded-lg bg-cream border border-hairline">
+            <span class="shrink-0">${i.severity === 'high' ? '🔴' : '✏️'}</span>
+            <div><strong>${escapeHtml(i.category)}:</strong> <span class="text-muted">${escapeHtml(i.message)}</span></div>
+          </div>`).join('');
+
+        listEl.innerHTML = rows + lintRows;
+      }
+
+      if (!silent) {
+        bridge.toast?.(`Supervisor Audit: ${audit.score}% (${audit.missingFields.length} missing fields)`, audit.missingFields.length ? 'info' : 'ok');
+      }
+      return audit;
+    }
+
+    async function runAiAutoCompleteMissing() {
+      // 1. First run deterministic extractor so rule-based fields are captured first
+      bridge.runExtractMetadataFromManuscript?.(true, true);
+      const audit = renderCopilotAudit(true);
+      const payload = bridge.collectPayload?.() || {};
+      const bodyMm = ($('#editor-mm')?.innerText || '').trim();
+      const bodyEn = ($('#editor-en')?.innerText || '').trim();
+      const sample = (bodyMm || bodyEn).slice(0, 6000);
+      if (!sample) return bridge.toast?.('စာမူထဲတွင် စာသားအနည်းငယ် ထည့်သွင်းပြီးမှ AI Auto-Complete ကို နှိပ်ပါ', 'info');
+
+      const outBox = $('#copilot-output');
+      const actBox = $('#copilot-output-actions');
+      if (outBox) {
+        outBox.classList.remove('hidden');
+        outBox.textContent = `🤖 AI Supervisor analyzing missing fields (${audit?.missingFields?.join(', ') || 'SEO & Polish'})...`;
+      }
+
+      const system = 'You are Htet Studio Metadata, SEO & Research Supervisor AI. Reply ONLY with a valid raw JSON object (no markdown fences) containing the requested fields.';
+      const prompt = `Inspect this article and generate clean values ONLY for missing or weak CMS metadata fields.
+Existing values:
+- title_mm: ${payload.title_mm || ''}
+- title_en: ${payload.title_en || ''}
+- category_mm: ${payload.category_mm || ''}
+- category_en: ${payload.category_en || ''}
+- slug: ${payload.slug || ''}
+- tags: ${(payload.tags || []).join(', ')}
+
+Return JSON with keys:
+{
+  "title_mm": "keep existing or synthesize concise Burmese title",
+  "title_en": "concise scholarly English title",
+  "excerpt_mm": "2-3 sentence Burmese abstract",
+  "excerpt_en": "2-3 sentence scholarly English abstract",
+  "slug": "lowercase-english-seo-slug-max-6-words",
+  "category_mm": "Burmese primary category",
+  "category_en": "English primary category (e.g. Film & Media Studies, Politics & Rights, Gender Justice & Feminism)",
+  "secondary_categories": ["Cat1", "Cat2", "Cat3"],
+  "tags": ["tag1", "tag2", "tag3", "tag4", "tag5", "tag6"],
+  "methodology_mm": "brief Burmese methodology summary if research essay else empty string",
+  "methodology_en": "brief English methodology summary if research essay else empty string"
+}
+
+Manuscript excerpt:
+${sample}`;
+
+      try {
+        const res = await callAiChat([{ role: 'system', content: system }, { role: 'user', content: prompt }]);
+        const json = extractJsonBlock(res.reply);
+        const applied = [];
+        const fillEmpty = (sel, val, label) => {
+          const el = $(sel);
+          if (el && !el.value.trim() && val && String(val).trim()) {
+            el.value = String(val).trim();
+            applied.push(label);
+          }
+        };
+
+        fillEmpty('#field-title-mm', json.title_mm, 'Title MM');
+        fillEmpty('#field-title-en', json.title_en, 'Title EN');
+        fillEmpty('#field-excerpt-mm', json.excerpt_mm, 'Abstract MM');
+        fillEmpty('#field-excerpt-en', json.excerpt_en, 'Abstract EN');
+        if ($('#field-slug') && (!/^[a-z0-9\-]{4,}$/.test($('#field-slug').value.trim())) && json.slug) {
+          $('#field-slug').value = String(json.slug).toLowerCase().replace(/[^a-z0-9\-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64);
+          applied.push('SEO Slug');
+        }
+        fillEmpty('#field-cat-mm', json.category_mm, 'Category MM');
+        fillEmpty('#field-cat-en', json.category_en, 'Category EN');
+        if ($('#field-secondary-cats') && !$('#field-secondary-cats').value.trim() && Array.isArray(json.secondary_categories) && json.secondary_categories.length) {
+          $('#field-secondary-cats').value = json.secondary_categories.join(', ');
+          applied.push('Secondary Categories');
+        }
+        if ($('#field-tags')) {
+          const curTags = $('#field-tags').value.split(',').map(s => s.trim()).filter(Boolean);
+          if (curTags.length < 3 && Array.isArray(json.tags) && json.tags.length) {
+            $('#field-tags').value = Array.from(new Set([...curTags, ...json.tags.map(String)])).slice(0, 12).join(', ');
+            applied.push('SEO Tags');
+          }
+        }
+        fillEmpty('#field-methodology-mm', json.methodology_mm, 'Methodology MM');
+        fillEmpty('#field-methodology-en', json.methodology_en, 'Methodology EN');
+
+        bridge.syncHeadingIdsInEditor?.();
+        bridge.updateStickyHeaderTitle?.();
+        bridge.updateWordStats?.();
+        bridge.scheduleDraftSave?.();
+        renderCopilotAudit(true);
+
+        lastCopilotReply = `AI Supervisor Filled (${applied.length}): ${applied.join(', ') || 'All fields already complete ✓'}\n\nModel: ${res.model} (${((res.durationMs || 0) / 1000).toFixed(1)}s)`;
+        if (outBox) outBox.textContent = lastCopilotReply;
+        actBox?.classList.add('hidden');
+        bridge.toast?.(applied.length ? `🤖 AI Auto-Filled: ${applied.join(' · ')} ✓` : 'All Meta & SEO fields are already filled ✓', 'ok');
+      } catch (err) {
+        if (outBox) outBox.textContent = `⚠️ ${err.message}\n\n(Local AI Engine မဖွင့်ရသေးပါက ~/HtetStudioLocal/Start-Htet-Local.command ကို ဖွင့်ပါ — Offline Rule Audit ကိုမူ အပေါ်တွင် ချက်ချင်းကြည့်နိုင်ပါသည်)`;
+        bridge.toast?.(err.message, 'error');
+      }
+    }
+
+    async function runCopilotEnglishTask(taskKey) {
+      const spec = ENGLISH_COPILOT_TASKS[taskKey];
+      if (!spec) return;
+      const outBox = $('#copilot-output');
+      const actBox = $('#copilot-output-actions');
+      if (outBox) { outBox.classList.remove('hidden'); }
+
+      const selText = window.getSelection()?.toString()?.trim();
+      const mmFull = ($('#editor-mm')?.innerText || '').trim();
+      const enFull = ($('#editor-en')?.innerText || '').trim();
+      const activeTxt = selText && selText.length > 8 ? selText : (enFull || mmFull);
+      const payload = bridge.collectPayload?.() || {};
+
+      // Run instant deterministic engines FIRST (zero waiting)
+      const lines = [`=== ${spec.label} (Instant Offline Engine) ===`];
+      if (taskKey === 'uk_us_check') {
+        const ukUs = global.HtetEnglishEngine?.analyzeUkUsConsistency(activeTxt);
+        if (ukUs) {
+          lines.push(`British (UK): ${ukUs.ukTotal} matches · American (US): ${ukUs.usTotal} matches · Status: ${ukUs.dominant}`);
+          if (ukUs.ukHits.length) lines.push(`UK terms: ${ukUs.ukHits.map(x => `${x.word}(${x.count})`).join(', ')}`);
+          if (ukUs.usHits.length) lines.push(`US terms: ${ukUs.usHits.map(x => `${x.word}(${x.count})`).join(', ')}`);
+          if (ukUs.isMixed) lines.push('-> Tip: Click "🇬🇧 UK" or "🇺🇸 US" above to unify all spelling automatically!');
+        }
+      } else if (taskKey === 'mm_en_review') {
+        const parity = global.HtetEnglishEngine?.analyzeBilingualParity($('#editor-mm')?.innerHTML || '', $('#editor-en')?.innerHTML || '');
+        if (parity) {
+          lines.push(`Headings: MM ${parity.hMm} vs EN ${parity.hEn} · Citations: MM ${parity.citeMm} vs EN ${parity.citeEn}`);
+          if (parity.warnings.length) parity.warnings.forEach(w => lines.push(`⚠️ ${w}`));
+          else lines.push('✓ Heading, paragraph & numeric year parity look balanced.');
+        }
+      } else {
+        const lint = global.HtetEnglishEngine?.lintEnglishProse(activeTxt);
+        if (lint && !lint.empty) {
+          lines.push(`Words: ${lint.metrics.words} · Avg Sentence: ${lint.metrics.avgSentenceLen}w · FK Grade: ${lint.metrics.fleschKincaid} · TTR: ${lint.metrics.ttrPercent}% · Passive: ${lint.metrics.passiveCount}`);
+          lint.issues.slice(0, 8).forEach(i => lines.push(`• [${i.category}] ${i.message}`));
+        }
+      }
+
+      // Query Mac LanguageTool / Vale if bridge connected during grammar_syntax
+      if (taskKey === 'grammar_syntax' && activeTxt) {
+        try {
+          const lt = await fetchLocalBridge('/api/local/english-lint', {
+            method: 'POST',
+            timeoutMs: 4000,
+            body: JSON.stringify({ text: activeTxt.slice(0, 15000), language: 'en-US' })
+          });
+          if (lt.matches?.length) {
+            lines.push(`\n=== ${lt.engine} Diagnostics (${lt.matches.length}) ===`);
+            lt.matches.slice(0, 8).forEach(m => {
+              const rep = m.replacements?.length ? ` -> [${m.replacements.join(' / ')}]` : '';
+              lines.push(`• ${m.message}${rep}`);
+            });
+          }
+        } catch {}
+      }
+
+      if (outBox) outBox.textContent = `${lines.join('\n')}\n\n🤖 Running Deep AI ${spec.label}...`;
+
+      // Now invoke local AI for deep analysis / refinement
+      if (!activeTxt) {
+        if (outBox) outBox.textContent = lines.join('\n');
+        return;
+      }
+      try {
+        const res = await callAiChat([
+          { role: 'system', content: spec.system },
+          { role: 'user', content: spec.buildPrompt(activeTxt.slice(0, 6500), payload, mmFull, enFull) }
+        ]);
+        lastCopilotReply = res.reply || '';
+        const finalOut = taskKey === 'english_refine'
+          ? lastCopilotReply
+          : `${lines.join('\n')}\n\n=== Local AI (${res.model}) · ${((res.durationMs || 0) / 1000).toFixed(1)}s ===\n${lastCopilotReply}`;
+        if (outBox) outBox.textContent = finalOut;
+        actBox?.classList.remove('hidden');
+      } catch (err) {
+        if (outBox) outBox.textContent = `${lines.join('\n')}\n\n[Local AI Offline — Start ~/HtetStudioLocal/Start-Htet-Local.command for deep AI analysis]`;
+        actBox?.classList.add('hidden');
+      }
+    }
+
+    async function findRelatedArticles() {
+      const items = bridge.getAllCloudItems?.() || [];
+      const payload = bridge.collectPayload?.() || {};
+      const q = `${payload.title_mm || ''} ${payload.title_en || ''} ${payload.excerpt_mm || ''} ${payload.excerpt_en || ''} ${($('#editor-mm')?.innerText || '').slice(0, 1000)}`.trim();
+      const outBox = $('#copilot-output');
+      if (outBox) {
+        outBox.classList.remove('hidden');
+        outBox.textContent = '🔗 Searching related articles (BGE-M3 / Semantic)...';
+      }
+      if (!items.length || !q) {
+        if (outBox) outBox.textContent = 'Library ထဲတွင် စာမူများ မတင်ရသေးပါ (Library tab ကို တစ်ချက်ဖွင့်ပြီး ပြန်စမ်းပါ)။';
+        return;
+      }
+
+      // Try BGE-M3 embeddings via Local Bridge first, fall back to offline TF-IDF cleanly
+      let hits = [];
+      let methodLabel = 'Offline Semantic TF-IDF';
+      if (lastStatus?.hasBgeM3) {
+        try {
+          const candidates = items.filter(it => it && it.id !== payload.id).slice(0, 35);
+          const inputs = [
+            q.slice(0, 1500),
+            ...candidates.map(c => `${c.title_mm || ''} ${c.title_en || ''} ${c.excerpt_mm || ''} ${c.excerpt_en || ''}`.slice(0, 900))
+          ];
+          const embRes = await fetchLocalBridge('/api/local/ai/embed', {
+            method: 'POST',
+            timeoutMs: 15000,
+            body: JSON.stringify({ model: 'bge-m3:567m', inputs })
+          });
+          if (Array.isArray(embRes.embeddings) && embRes.embeddings.length === inputs.length) {
+            const qVec = embRes.embeddings[0];
+            hits = candidates.map((it, idx) => ({
+              item: it,
+              score: +global.HtetEnglishEngine.cosineSim(qVec, embRes.embeddings[idx + 1]).toFixed(3)
+            })).sort((a, b) => b.score - a.score).slice(0, 6);
+            methodLabel = 'BGE-M3 Local Neural Embeddings';
+          }
+        } catch {}
+      }
+      if (!hits.length) {
+        hits = global.HtetEnglishEngine.rankRelatedTfIdf(q, items, payload.id);
+      }
+
+      if (!hits.length) {
+        if (outBox) outBox.textContent = 'ဆက်စပ်နေသည့် စာမူအခြား မတွေ့ရှိသေးပါ။';
+        return;
+      }
+      lastCopilotReply = hits.map((h, i) => `${i + 1}. ${h.item.title_mm || h.item.title_en} (${(h.score * 100).toFixed(0)}%) — article.html?id=${h.item.id}`).join('\n');
+      if (outBox) outBox.textContent = `=== Related Articles (${methodLabel}) ===\n${lastCopilotReply}`;
+      $('#copilot-output-actions')?.classList.remove('hidden');
+    }
+
+    /* ========================================================================
+     * Mac Folder Sync + Direct Tab AI
+     * ====================================================================== */
     async function writeBrowserFolderFile(zone, filename, content) {
       if (!dirHandle) return false;
       const sub = await dirHandle.getDirectoryHandle(zone, { create: true });
@@ -286,10 +793,7 @@
       }
 
       try {
-        await fetchLocalBridge('/api/local/sync', {
-          method: 'POST',
-          body: JSON.stringify({ files })
-        });
+        await fetchLocalBridge('/api/local/sync', { method: 'POST', body: JSON.stringify({ files }) });
         bridge.toast?.(`💾 Mac ~/HtetStudioLocal (${zonesToWrite.join(' + ')}) သို့ သိမ်းဆည်းပြီး ✓`, 'ok');
         refreshStatusAndFiles();
       } catch (err) {
@@ -305,20 +809,13 @@
     async function syncAllCloudToMac() {
       const items = bridge.getAllCloudItems?.() || [];
       if (!items.length) return bridge.toast?.('Cloud D1 Library ထဲတွင် စာမူများ မတင်ရသေးပါ — Library tab ကို အရင်ဖွင့်ပါ', 'info');
-      const snapshot = JSON.stringify({
-        exportedAt: new Date().toISOString(),
-        source: 'htet.uk Cloudflare D1',
-        total: items.length,
-        items
-      }, null, 2);
+      const snapshot = JSON.stringify({ exportedAt: new Date().toISOString(), source: 'htet.uk Cloudflare D1', total: items.length, items }, null, 2);
       const stamp = new Date().toISOString().slice(0, 10);
       try {
         await fetchLocalBridge('/api/local/sync', {
           method: 'POST',
           timeoutMs: 12000,
-          body: JSON.stringify({
-            files: [{ zone: 'cloud', filename: `d1-cloud-mirror-${stamp}.json`, content: snapshot }]
-          })
+          body: JSON.stringify({ files: [{ zone: 'cloud', filename: `d1-cloud-mirror-${stamp}.json`, content: snapshot }] })
         });
         bridge.toast?.(`☁️→💻 Cloud D1 စာမူ ${items.length} ခုလုံးကို ~/HtetStudioLocal/cloud/ သို့ Mirror သိမ်းပြီး ✓`, 'ok');
         refreshStatusAndFiles();
@@ -357,74 +854,20 @@
       }
     }
 
-    async function setupSeaLionModel() {
-      const logEl = $('#local-ai-setup-log');
-      if (logEl) {
-        logEl.classList.remove('hidden');
-        logEl.textContent = 'Checking MacBook disk & preparing SEA-LION v5 Nemotron 4B...';
-      }
-      try {
-        const url = `${getBridgeBase()}/api/local/ai/setup-sealion`;
-        const res = await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'HtetStudio' },
-          body: JSON.stringify({ model: getModelName() })
-        });
-        if (!res.ok) {
-          const err = await res.json().catch(() => ({}));
-          throw new Error(err.error || `Setup failed (${res.status})`);
-        }
-        const ct = res.headers.get('content-type') || '';
-        if (ct.includes('ndjson') && res.body) {
-          const reader = res.body.getReader();
-          const dec = new TextDecoder();
-          let tail = '';
-          while (true) {
-            const { value, done } = await reader.read();
-            if (done) break;
-            tail += dec.decode(value, { stream: true });
-            const lines = tail.split('\n');
-            tail = lines.pop() || '';
-            for (const line of lines) {
-              if (!line.trim()) continue;
-              try {
-                const j = JSON.parse(line);
-                if (j.error) throw new Error(j.error);
-                const pct = j.total ? ` (${Math.round(((j.completed || 0) / j.total) * 100)}%)` : '';
-                if (logEl) logEl.textContent = `🦁 ${j.status || 'Downloading SEA-LION v5 Nemotron 4B'}${pct}`;
-              } catch (e) {
-                if (e.message && !e.message.includes('JSON')) throw e;
-              }
-            }
-          }
-        } else {
-          const data = await res.json().catch(() => ({}));
-          if (logEl) logEl.textContent = `✓ Model ready: ${data.model || 'sea-lion-v5-4b'}`;
-        }
-        bridge.toast?.('🦁 SEA-LION v5 Nemotron 4B အသင့်ဖြစ်ပါပြီ ✓', 'ok');
-        await refreshStatusAndFiles();
-      } catch (err) {
-        if (logEl) logEl.textContent = `⚠️ ${err.message}`;
-        bridge.toast?.(err.message, 'error');
-      }
-    }
-
     function getSelectedOrArticleText() {
       const sel = window.getSelection()?.toString()?.trim();
       if (sel && sel.length > 8) return { text: sel, isSelection: true };
       const ed = bridge.activeEditor?.();
-      const raw = (ed?.innerText || '').trim();
-      return { text: raw.slice(0, 7500), isSelection: false };
+      return { text: (ed?.innerText || '').trim().slice(0, 7500), isSelection: false };
     }
 
-    async function runLocalAiChat(customUserPrompt, systemOverride = '') {
+    async function runLocalTabChat(customUserPrompt, systemOverride = '') {
       if (aiBusy) return;
       const outBox = $('#local-ai-output');
       const metaBox = $('#local-ai-meta');
-      const promptInput = $('#local-ai-prompt-input');
       const useCtx = $('#local-ai-use-context')?.checked !== false;
 
-      let userText = (customUserPrompt ?? promptInput?.value ?? '').trim();
+      let userText = (customUserPrompt ?? $('#local-ai-prompt-input')?.value ?? '').trim();
       if (!userText && !useCtx) return bridge.toast?.('AI ကို မေးမြန်းလိုသော စာသားရိုက်ထည့်ပါ', 'info');
 
       const { text: docText, isSelection } = getSelectedOrArticleText();
@@ -438,50 +881,15 @@
       cfg.bridgeUrl = getBridgeBase();
       saveConfig(cfg);
 
-      const messages = [
-        {
-          role: 'system',
-          content: systemOverride || 'You are Htet Studio Local AI running SEA-LION v5 Nemotron 4B on the author’s MacBook. Support formal Myanmar Unicode and English research writing accurately.'
-        },
-        { role: 'user', content: userText }
-      ];
-
       aiBusy = true;
       if (outBox) outBox.textContent = `🦁 ${model} စဉ်းစားနေပါသည် (Running on MacBook)...`;
       if (metaBox) metaBox.textContent = '';
 
       try {
-        let data;
-        if (lastStatus?.direct?.ok && !lastStatus?.bridgeVersion) {
-          // Direct loopback Ollama / OpenAI fallback without Node bridge
-          const d = lastStatus.direct;
-          const t0 = Date.now();
-          if (d.provider === 'ollama-direct') {
-            const r = await fetch(`${d.base}/api/chat`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ model, messages, stream: false })
-            });
-            const j = await r.json();
-            if (!r.ok) throw new Error(j.error || 'Direct Ollama error');
-            data = { reply: j.message?.content || '', model: j.model || model, durationMs: Date.now() - t0 };
-          } else {
-            const r = await fetch(`${d.base}/v1/chat/completions`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ model, messages, stream: false })
-            });
-            const j = await r.json();
-            if (!r.ok) throw new Error(j.error?.message || 'Direct local AI error');
-            data = { reply: j.choices?.[0]?.message?.content || '', model: j.model || model, durationMs: Date.now() - t0 };
-          }
-        } else {
-          data = await fetchLocalBridge('/api/local/ai/chat', {
-            method: 'POST',
-            timeoutMs: 120000,
-            body: JSON.stringify({ model, messages })
-          });
-        }
+        const data = await callAiChat([
+          { role: 'system', content: systemOverride || 'You are Htet Studio Local AI running privately on the author’s MacBook. Support formal Myanmar Unicode and English research writing accurately.' },
+          { role: 'user', content: userText }
+        ], model);
         lastAiReply = data.reply || '(Empty response)';
         if (outBox) outBox.textContent = lastAiReply;
         if (metaBox) metaBox.textContent = `Model: ${data.model || model} · ${((data.durationMs || 0) / 1000).toFixed(1)}s · 100% Local Private`;
@@ -497,30 +905,36 @@
       if ($('#local-bridge-url-input')) $('#local-bridge-url-input').value = cfg.bridgeUrl;
       if ($('#local-ai-use-context')) $('#local-ai-use-context').checked = cfg.useArticleContext;
 
-      $('#local-bridge-url-input')?.addEventListener('change', () => {
-        cfg.bridgeUrl = getBridgeBase();
+      const syncModelPick = (val) => {
+        if (!val) return;
+        cfg.model = val;
         saveConfig(cfg);
-        refreshStatusAndFiles();
-      });
-      $('#local-ai-model-select')?.addEventListener('change', () => {
-        cfg.model = getModelName();
-        saveConfig(cfg);
-      });
+        if ($('#local-ai-model-select')) $('#local-ai-model-select').value = val;
+        if ($('#copilot-model-select')) $('#copilot-model-select').value = val;
+      };
+
+      $('#local-ai-model-select')?.addEventListener('change', (e) => syncModelPick(e.target.value));
+      $('#copilot-model-select')?.addEventListener('change', (e) => syncModelPick(e.target.value));
       $('#local-ai-custom-model')?.addEventListener('change', (e) => {
         const v = e.target.value.trim();
         if (v) { cfg.model = v; saveConfig(cfg); }
       });
 
+      $('#local-bridge-url-input')?.addEventListener('change', () => {
+        cfg.bridgeUrl = getBridgeBase();
+        saveConfig(cfg);
+        refreshStatusAndFiles();
+      });
+
+      // Local Tab controls
       $('#btn-local-refresh')?.addEventListener('click', refreshStatusAndFiles);
       $('#btn-local-pick-folder')?.addEventListener('click', async () => {
-        if (!window.showDirectoryPicker) return bridge.toast?.('Browser Directory Picker ကို Desktop Chrome/Safari/Edge တွင်သာ ပံ့ပိုးပါသည် — Node Bridge ကို အသုံးပြုပါ', 'info');
+        if (!window.showDirectoryPicker) return bridge.toast?.('Browser Directory Picker ကို Desktop Browser တွင်သာ ပံ့ပိုးပါသည် — Node Bridge ကို အသုံးပြုပါ', 'info');
         try {
           dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
           bridge.toast?.(`📁 Folder "${dirHandle.name}" ချိတ်ဆက်ပြီး ✓`, 'ok');
           refreshStatusAndFiles();
-        } catch (err) {
-          if (err?.name !== 'AbortError') bridge.toast?.(err.message, 'error');
-        }
+        } catch (err) { if (err?.name !== 'AbortError') bridge.toast?.(err.message, 'error'); }
       });
 
       $('#btn-local-save-draft')?.addEventListener('click', () => syncActiveDraftToMac(['local']));
@@ -533,16 +947,14 @@
           refreshStatusAndFiles();
         } catch (err) { bridge.toast?.(err.message, 'error'); }
       });
-      $('#btn-local-setup-sealion')?.addEventListener('click', setupSeaLionModel);
+      $('#btn-local-setup-sealion')?.addEventListener('click', () => pullOllamaModel(getModelName(), '/api/local/ai/setup-sealion'));
 
       $('#btn-copy-local-setup-cmd')?.addEventListener('click', () => {
-        const cmd = 'node ~/HtetStudioLocal/bridge/server.mjs';
-        navigator.clipboard?.writeText(cmd);
+        navigator.clipboard?.writeText('node ~/HtetStudioLocal/bridge/server.mjs');
         bridge.toast?.('Copied start command ✓', 'ok');
       });
       $('#btn-copy-sealion-pull-cmd')?.addEventListener('click', () => {
-        const cmd = 'ollama pull hf.co/aisingapore/Nemotron-SEA-LION-v5-E4B-GGUF:Q4_K_M';
-        navigator.clipboard?.writeText(cmd);
+        navigator.clipboard?.writeText('ollama pull hf.co/aisingapore/Nemotron-SEA-LION-v5-E4B-GGUF:Q4_K_M');
         bridge.toast?.('Copied SEA-LION v5 pull command ✓', 'ok');
       });
 
@@ -554,9 +966,7 @@
 
       $('#local-files-list')?.addEventListener('click', async (e) => {
         const ld = e.target.closest('[data-local-load-name]');
-        if (ld) {
-          return openLocalFileIntoEditor(ld.getAttribute('data-local-load-zone'), ld.getAttribute('data-local-load-name'));
-        }
+        if (ld) return openLocalFileIntoEditor(ld.getAttribute('data-local-load-zone'), ld.getAttribute('data-local-load-name'));
         const dl = e.target.closest('[data-local-del-name]');
         if (dl && window.confirm(`Delete ${dl.getAttribute('data-local-del-name')} from MacBook folder?`)) {
           try {
@@ -566,20 +976,35 @@
         }
       });
 
-      // Quick AI editorial buttons
+      $('#local-model-catalog-grid')?.addEventListener('click', (e) => {
+        const pullBtn = e.target.closest('[data-pull-model]');
+        if (pullBtn) return pullOllamaModel(pullBtn.getAttribute('data-pull-model'), '/api/local/ai/pull');
+        const useBtn = e.target.closest('[data-use-model]');
+        if (useBtn) {
+          syncModelPick(useBtn.getAttribute('data-use-model'));
+          bridge.toast?.(`Active AI Model: ${useBtn.getAttribute('data-use-model')} ✓`, 'ok');
+        }
+      });
+
+      $('#local-english-engines-status')?.addEventListener('click', (e) => {
+        const cp = e.target.closest('[data-copy-cmd]');
+        if (cp) {
+          navigator.clipboard?.writeText(cp.getAttribute('data-copy-cmd'));
+          bridge.toast?.('Setup command copied ✓', 'ok');
+        }
+      });
+
       document.querySelectorAll('[data-local-ai-task]').forEach(btn => {
         btn.addEventListener('click', () => {
-          const taskId = btn.getAttribute('data-local-ai-task');
-          const spec = TASK_PROMPTS[taskId];
+          const spec = TASK_PROMPTS[btn.getAttribute('data-local-ai-task')];
           if (!spec) return;
           const { text } = getSelectedOrArticleText();
           if (!text) return bridge.toast?.('Compose Editor ထဲတွင် စာသားအနည်းငယ် ထည့်သွင်းပြီးမှ Run ပါ', 'info');
-          const isMm = /[\u1000-\u109F]/.test(text);
-          runLocalAiChat(spec.buildUser(text, isMm), spec.system);
+          runLocalTabChat(spec.buildUser(text, /[\u1000-\u109F]/.test(text)), spec.system);
         });
       });
 
-      $('#btn-local-ai-run')?.addEventListener('click', () => runLocalAiChat(null));
+      $('#btn-local-ai-run')?.addEventListener('click', () => runLocalTabChat(null));
       $('#btn-local-ai-copy')?.addEventListener('click', () => {
         if (!lastAiReply) return;
         navigator.clipboard?.writeText(lastAiReply);
@@ -587,25 +1012,104 @@
       });
       $('#btn-local-ai-insert')?.addEventListener('click', () => {
         if (!lastAiReply) return;
-        const html = `<p>${escapeHtml(lastAiReply).replace(/\n\n+/g, '</p><p>').replace(/\n/g, '<br>')}</p>`;
         bridge.switchStudioTab?.('compose');
-        bridge.insertHtmlAtCursor?.(html);
+        bridge.insertHtmlAtCursor?.(`<p>${escapeHtml(lastAiReply).replace(/\n\n+/g, '</p><p>').replace(/\n/g, '<br>')}</p>`);
         bridge.toast?.('Inserted AI text into Editor ✓', 'ok');
       });
 
-      // Composer quick shortcut button opens Local + AI tab
       $('#tb-local-ai-btn')?.addEventListener('click', () => {
         bridge.switchStudioTab?.('local');
         setTimeout(() => $('#local-ai-workspace')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
       });
 
-      // Non-blocking initial status check
-      setTimeout(() => refreshStatusAndFiles().catch(() => {}), 800);
+      // Compose Copilot & Supervisor Events
+      $('#btn-compose-ai-audit')?.addEventListener('click', () => {
+        const p = $('#details-ai-copilot-panel');
+        if (p) { p.open = true; p.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+        renderCopilotAudit(false);
+      });
+      $('#btn-copilot-audit')?.addEventListener('click', () => renderCopilotAudit(false));
+      $('#btn-copilot-autofix')?.addEventListener('click', runAiAutoCompleteMissing);
+
+      const unifyDialect = (dialect) => {
+        const ed = $('#editor-en');
+        if (!ed || !ed.innerText.trim()) return bridge.toast?.('English Editor (#editor-en) ထဲတွင် စာသားမရှိသေးပါ', 'info');
+        const res = global.HtetEnglishEngine.convertHtmlUkUs(ed.innerHTML, dialect);
+        if (res.changes > 0) {
+          ed.innerHTML = res.html;
+          bridge.scheduleDraftSave?.();
+          renderCopilotAudit(true);
+        }
+        bridge.toast?.(res.changes > 0
+          ? `✓ ${res.changes} word(s) standardized to ${dialect === 'en-GB' ? 'British (UK)' : 'American (US)'} English ✓`
+          : `Already consistent with ${dialect === 'en-GB' ? 'British' : 'American'} English ✓`, 'ok');
+      };
+      $('#btn-english-unify-uk')?.addEventListener('click', () => unifyDialect('en-GB'));
+      $('#btn-english-unify-us')?.addEventListener('click', () => unifyDialect('en-US'));
+      $('#btn-copilot-related')?.addEventListener('click', findRelatedArticles);
+
+      document.querySelectorAll('[data-copilot-en-task]').forEach(btn => {
+        btn.addEventListener('click', () => runCopilotEnglishTask(btn.getAttribute('data-copilot-en-task')));
+      });
+
+      $('#btn-copilot-ask')?.addEventListener('click', async () => {
+        const q = ($('#copilot-prompt-input')?.value || '').trim();
+        if (!q) return bridge.toast?.('AI Copilot ကို မေးမြန်းလိုသည်များ ရိုက်ထည့်ပါ', 'info');
+        const outBox = $('#copilot-output');
+        const actBox = $('#copilot-output-actions');
+        if (outBox) { outBox.classList.remove('hidden'); outBox.textContent = '🤖 Thinking on MacBook...'; }
+        const { text: docText } = getSelectedOrArticleText();
+        const userMsg = docText ? `${q}\n\n[Article Context]\n${docText.slice(0, 5500)}` : q;
+        try {
+          const res = await callAiChat([
+            { role: 'system', content: 'You are Htet Studio integrated Compose Copilot. Give clear, concise academic & editorial help.' },
+            { role: 'user', content: userMsg }
+          ]);
+          lastCopilotReply = res.reply || '';
+          if (outBox) outBox.textContent = lastCopilotReply;
+          actBox?.classList.remove('hidden');
+        } catch (err) {
+          if (outBox) outBox.textContent = `⚠️ ${err.message}`;
+        }
+      });
+
+      $('#btn-copilot-copy')?.addEventListener('click', () => {
+        if (!lastCopilotReply) return;
+        navigator.clipboard?.writeText(lastCopilotReply);
+        bridge.toast?.('Copilot output copied ✓', 'ok');
+      });
+      $('#btn-copilot-insert')?.addEventListener('click', () => {
+        if (!lastCopilotReply) return;
+        bridge.insertHtmlAtCursor?.(`<p>${escapeHtml(lastCopilotReply).replace(/\n\n+/g, '</p><p>').replace(/\n/g, '<br>')}</p>`);
+        bridge.scheduleDraftSave?.();
+        bridge.toast?.('Inserted into Editor ✓', 'ok');
+      });
+      $('#btn-copilot-replace-en')?.addEventListener('click', () => {
+        if (!lastCopilotReply) return;
+        const cleanReply = lastCopilotReply.replace(/^(?:===[\s\S]*?===\s*)/gm, '').trim();
+        const html = `<p>${escapeHtml(cleanReply).replace(/\n\n+/g, '</p><p>').replace(/\n/g, '<br>')}</p>`;
+        const sel = window.getSelection();
+        if (sel && !sel.isCollapsed && $('#editor-en')?.contains(sel.anchorNode)) {
+          bridge.insertHtmlAtCursor?.(html);
+        } else if ($('#editor-en')) {
+          $('#editor-en').innerHTML = html;
+        }
+        bridge.scheduleDraftSave?.();
+        renderCopilotAudit(true);
+        bridge.toast?.('Applied refined English ✓', 'ok');
+      });
+
+      renderModelSelector({});
+      renderCatalogAndEngines({});
+      setTimeout(() => {
+        refreshStatusAndFiles().catch(() => {});
+        renderCopilotAudit(true);
+      }, 750);
     }
 
     init();
-    return { refreshStatusAndFiles, syncActiveDraftToMac, syncAllCloudToMac };
+    return { refreshStatusAndFiles, syncActiveDraftToMac, syncAllCloudToMac, renderCopilotAudit };
   }
 
-  global.HtetStudioLocal = { buildStudioLocalController, DEFAULT_SEALION_MODEL };
+  global.HtetStudioLocal = { buildStudioLocalController, DEFAULT_SEALION_MODEL, LOCAL_MODEL_CATALOG };
 })(window);

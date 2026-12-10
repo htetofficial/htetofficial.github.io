@@ -1843,6 +1843,7 @@
     renderStudioReferencesList();
     updateStickyHeaderTitle();
     updateWordStats();
+    localController?.renderCopilotAudit?.(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
@@ -4280,7 +4281,12 @@
       toast,
       getAllCloudItems: () => state.allItems || [],
       getKind: () => state.kind,
-      switchStudioTab
+      switchStudioTab,
+      runExtractMetadataFromManuscript,
+      syncHeadingIdsInEditor,
+      updateStickyHeaderTitle,
+      updateWordStats,
+      scheduleDraftSave
     });
 
     checkSession();

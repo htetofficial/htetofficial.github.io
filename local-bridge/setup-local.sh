@@ -15,6 +15,7 @@ mkdir -p \
   "$TARGET_ROOT/web" \
   "$TARGET_ROOT/ai/models" \
   "$TARGET_ROOT/ai/prompts" \
+  "$TARGET_ROOT/engines" \
   "$TARGET_ROOT/bridge"
 
 cp "$SCRIPT_DIR/server.mjs" "$TARGET_ROOT/bridge/server.mjs"
