@@ -212,21 +212,40 @@
       }
     }
 
+    function normalizeOllamaTag(id) {
+      const s = String(id || '').trim().toLowerCase();
+      return s && !s.includes(':') ? `${s}:latest` : s;
+    }
+
     function getInstalledModelIds(st) {
       const set = new Set();
-      (st?.runtimes?.ollama?.models || []).forEach(m => set.add(m.name));
-      (st?.runtimes?.openaiLocal?.models || []).forEach(m => set.add(m.name));
-      (st?.direct?.models || []).forEach(id => set.add(id));
+      (st?.runtimes?.ollama?.models || []).forEach(m => {
+        if (m && m.name && (m.sizeGb === null || m.sizeGb === undefined || Number(m.sizeGb) > 0)) {
+          set.add(normalizeOllamaTag(m.name));
+        }
+      });
+      (st?.runtimes?.openaiLocal?.models || []).forEach(m => m?.name && set.add(normalizeOllamaTag(m.name)));
+      (st?.direct?.models || []).forEach(id => id && set.add(normalizeOllamaTag(id)));
       return set;
+    }
+
+    function hasExactModel(installedSet, modelId) {
+      return installedSet.has(normalizeOllamaTag(modelId));
     }
 
     function renderModelSelector(status) {
       const installed = getInstalledModelIds(status);
+      const rawNames = [
+        ...(status?.runtimes?.ollama?.models || []).map(m => m.name),
+        ...(status?.runtimes?.openaiLocal?.models || []).map(m => m.name),
+        ...(status?.direct?.models || [])
+      ].filter(Boolean);
+      const uniqueInstalled = Array.from(new Set(rawNames));
       const list = [];
-      installed.forEach(id => list.push({ id, label: `✓ ${id} (Installed · Ready)` }));
+      uniqueInstalled.forEach(id => list.push({ id, label: `✓ ${id} (Installed · Ready)` }));
       LOCAL_MODEL_CATALOG.forEach(m => {
-        if (!installed.has(m.id) && !m.embeddingOnly) {
-          list.push({ id: m.id, label: `${m.label} (${m.size})` });
+        if (!hasExactModel(installed, m.id) && !m.embeddingOnly) {
+          list.push({ id: m.id, label: `${m.label} (${m.size} · Not Downloaded)` });
         }
       });
 
@@ -246,13 +265,16 @@
       const grid = $('#local-model-catalog-grid');
       if (grid) {
         grid.innerHTML = LOCAL_MODEL_CATALOG.map(m => {
-          const has = installed.has(m.id) || Array.from(installed).some(x => x.startsWith(m.id.split(':')[0] + ':') && x.includes(m.id.split(':')[1] || ''));
+          const has = hasExactModel(installed, m.id);
           return `
             <div class="p-3 rounded-2xl bg-cream border border-hairline flex flex-col justify-between gap-2">
               <div class="space-y-1">
                 <div class="flex items-start justify-between gap-2">
                   <span class="font-bold text-charcoal">${escapeHtml(m.label)}</span>
-                  <span class="px-1.5 py-0.5 rounded text-[10px] font-mono ${m.ramOk16 ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'bg-amber-500/15 text-amber-800 dark:text-amber-300'}">${escapeHtml(m.size)}</span>
+                  <div class="flex items-center gap-1 shrink-0">
+                    <span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${has ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'bg-card border border-hairline text-muted'}">${has ? '✓ Downloaded' : 'Not Downloaded'}</span>
+                    <span class="px-1.5 py-0.5 rounded text-[10px] font-mono ${m.ramOk16 ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'bg-amber-500/15 text-amber-800 dark:text-amber-300'}">${escapeHtml(m.size)}</span>
+                  </div>
                 </div>
                 <div class="text-[11px] text-muted">${escapeHtml(m.role)}</div>
                 ${!m.ramOk16 ? '<div class="text-[10px] text-amber-700 dark:text-amber-300 font-semibold">⚠️ Heavy model — needs >16GB RAM / workstation</div>' : ''}

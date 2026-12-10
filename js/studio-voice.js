@@ -47,14 +47,14 @@
   // Unified AI Ecosystem Hub (ALL models from user's specs + remove/favorite support!)
   const FULL_AI_CATALOG = [
     // Female TTS & Voice
-    { id: 'YeeNyunn/nara-mini-v1', name: 'Nara Mini v1', cat: 'tts', size: '181 MB / voice', license: 'Apache 2.0', desc: 'Myanmar Female Voices (Htet Myat, Shoon, Thazin)', url: 'https://huggingface.co/YeeNyunn/nara-mini-v1', removeType: 'dir', removeId: 'tts/nara-mini-v1' },
+    { id: 'YeeNyunn/nara-mini-v1', name: 'Nara Mini v1', cat: 'tts', size: '181 MB / voice', license: 'Apache 2.0', desc: 'Myanmar Female Voices (Htet Myat, Shoon, Thazin) — Web Reader ONNX + Optional Mac Local Copy', url: 'https://huggingface.co/YeeNyunn/nara-mini-v1', pip: ['huggingface_hub'], hfRepo: 'YeeNyunn/nara-mini-v1', dirName: 'nara-mini-v1', zone: 'tts', removeType: 'dir', removeId: 'tts/nara-mini-v1' },
     { id: 'freococo/MyanmarTTS', name: 'MyanmarTTS (31.6M)', cat: 'tts', size: '~125 MB', license: 'Open Source', desc: 'Lightweight 31.6M Burmese TTS model', url: 'https://huggingface.co/freococo/MyanmarTTS', pip: ['huggingface_hub'], hfRepo: 'freococo/MyanmarTTS', dirName: 'myanmar-tts', removeType: 'dir', removeId: 'tts/myanmar-tts' },
     { id: 'freococo/F5-Myanmar-TTS', name: 'F5 Myanmar TTS', cat: 'tts', size: '~1.2 GB', license: 'Open Source', desc: 'Burmese TTS & Female Voice Cloning', url: 'https://huggingface.co/freococo/F5-Myanmar-TTS', pip: ['huggingface_hub'], hfRepo: 'freococo/F5-Myanmar-TTS', dirName: 'f5-myanmar-tts', removeType: 'dir', removeId: 'tts/f5-myanmar-tts' },
     { id: 'aungzaythant/Howard-0.6B', name: 'Howard 0.6B (MM+EN · Q8/Q4)', cat: 'tts', size: '920 MB – 1.28 GB', license: 'Apache 2.0', desc: 'Qwen3-TTS fine-tuned for Burmese + English words + Cloning (24kHz)', url: 'https://huggingface.co/aungzaythant/Howard-0.6B', pip: ['huggingface_hub'], hfRepo: 'aungzaythant/Howard-0.6B', dirName: 'howard-0.6b', removeType: 'dir', removeId: 'tts/howard-0.6b' },
     { id: 'k2-fsa/OmniVoice', name: 'OmniVoice', cat: 'tts', size: '~1.5 GB', license: 'Apache 2.0', desc: 'Multilingual TTS & Female Voice Design', url: 'https://huggingface.co/k2-fsa/OmniVoice', pip: ['huggingface_hub'], hfRepo: 'k2-fsa/OmniVoice', dirName: 'omnivoice', removeType: 'dir', removeId: 'tts/omnivoice' },
     { id: 'openbmb/VoxCPM2', name: 'VoxCPM2', cat: 'tts', size: '~2.0 GB', license: 'Apache 2.0', desc: 'OpenBMB Advanced Expressive Voice Design', url: 'https://huggingface.co/openbmb/VoxCPM2', pip: ['huggingface_hub'], hfRepo: 'openbmb/VoxCPM2', dirName: 'voxcpm2', removeType: 'dir', removeId: 'tts/voxcpm2' },
-    { id: 'onnx-community/Kokoro-82M-v1.0-ONNX', name: 'Kokoro 82M (8-bit ONNX)', cat: 'tts', size: '92.4 MB', license: 'Apache 2.0', desc: 'Multi-voice English TTS (af_bella, af_sarah, bf_emma)', url: 'https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX', pip: ['kokoro', 'soundfile', 'numpy'], removeType: 'pip', removeId: 'kokoro' },
-    { id: 'KittenML/kitten-tts-nano-0.8-int8', name: 'KittenTTS Nano / Micro / Mini', cat: 'tts', size: '25 / 41 / 80 MB', license: 'Apache 2.0', desc: 'CPU-only ultra-light Female Voices: Bella, Luna, Rosie, Kiki', url: 'https://huggingface.co/KittenML/kitten-tts-nano-0.8-int8', pip: ['kittentts', 'soundfile'], removeType: 'pip', removeId: 'kittentts' },
+    { id: 'onnx-community/Kokoro-82M-v1.0-ONNX', name: 'Kokoro 82M (8-bit ONNX)', cat: 'tts', size: '92.4 MB', license: 'Apache 2.0', desc: 'Multi-voice English TTS (af_bella, af_sarah, bf_emma)', url: 'https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX', pip: ['kokoro', 'soundfile', 'numpy', 'huggingface_hub'], hfRepo: 'onnx-community/Kokoro-82M-v1.0-ONNX', dirName: 'Kokoro-82M-v1.0-ONNX', zone: 'tts', removeType: 'dir', removeId: 'tts/Kokoro-82M-v1.0-ONNX' },
+    { id: 'KittenML/kitten-tts-nano-0.8-int8', name: 'KittenTTS Nano / Micro / Mini', cat: 'tts', size: '25 / 41 / 80 MB', license: 'Apache 2.0', desc: 'CPU-only ultra-light Female Voices: Bella, Luna, Rosie, Kiki', url: 'https://huggingface.co/KittenML/kitten-tts-nano-0.8-int8', pip: ['kittentts', 'soundfile', 'huggingface_hub'], hfRepo: 'KittenML/kitten-tts-nano-0.8-int8', dirName: 'kitten-tts-nano-0.8-int8', zone: 'tts', removeType: 'dir', removeId: 'tts/kitten-tts-nano-0.8-int8' },
     { id: 'edge-tts', name: 'Edge Neural Voices (Nilar/Jenny/Sonia)', cat: 'tts', size: '~2 MB pkg', license: 'Free Cloud API', desc: 'Immediate crisp Burmese Female (my-MM-NilarNeural) & EN Female MP3', url: 'https://github.com/rany2/edge-tts', pip: ['edge-tts'], removeType: 'pip', removeId: 'edge-tts' },
 
     // ASR (Speech-to-Text)
@@ -108,12 +108,13 @@
         favorites: Array.isArray(p.favorites) ? p.favorites : ['macos-Samantha', 'kitten-luna', 'edge-nilar', 'hf.co/aisingapore/Nemotron-SEA-LION-v5-E4B-GGUF:Q4_K_M', 'aungzaythant/Howard-0.6B'],
         liked: Array.isArray(p.liked) ? p.liked : [],
         hidden: Array.isArray(p.hidden) ? p.hidden : [],
+        removedCustom: Array.isArray(p.removedCustom) ? p.removedCustom : [],
         notes: p.notes && typeof p.notes === 'object' ? p.notes : {},
         defaultVoice: p.defaultVoice || 'macos-Samantha',
         defaultSpeed: Number(p.defaultSpeed || 1.0)
       };
     } catch {
-      return { favorites: [], liked: [], hidden: [], notes: {}, defaultVoice: 'macos-Samantha', defaultSpeed: 1.0 };
+      return { favorites: [], liked: [], hidden: [], removedCustom: [], notes: {}, defaultVoice: 'macos-Samantha', defaultSpeed: 1.0 };
     }
   }
 
@@ -171,11 +172,15 @@
         const res = await bridgeReq('/api/local/status', { timeoutMs: 2500 });
         lastBridgeStatus = res;
         if (res.preferences && Array.isArray(res.preferences.favorites)) {
+          const macHidden = Array.isArray(res.preferences.hidden) ? res.preferences.hidden : null;
+          const macRemovedCustom = Array.isArray(res.preferences.removedCustom) ? res.preferences.removedCustom : null;
           prefs = {
             ...prefs,
             ...res.preferences,
             favorites: Array.from(new Set([...(res.preferences.favorites || []), ...prefs.favorites])),
-            liked: Array.from(new Set([...(res.preferences.liked || []), ...prefs.liked]))
+            liked: Array.from(new Set([...(res.preferences.liked || []), ...prefs.liked])),
+            hidden: macHidden !== null ? macHidden : prefs.hidden,
+            removedCustom: macRemovedCustom !== null ? macRemovedCustom : (prefs.removedCustom || [])
           };
           localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
         }
@@ -188,7 +193,37 @@
     function isFavorite(id) { return prefs.favorites.includes(id); }
     function isHidden(id) { return prefs.hidden.includes(id); }
 
+    function getRemovedItemsList() {
+      const removedCustom = Array.isArray(prefs.removedCustom) ? prefs.removedCustom : [];
+      const hiddenBuiltIn = FULL_AI_CATALOG.filter(m => isHidden(m.id));
+      const hiddenPresets = FEMALE_VOICE_PRESETS
+        .filter(v => isHidden(v.id))
+        .map(v => ({
+          id: v.id,
+          name: `${v.voice} (Female Voice Preset)`,
+          cat: 'tts',
+          size: v.size || 'Voice',
+          license: v.engine,
+          desc: v.note || v.label,
+          hfRepo: v.hfRepo,
+          pip: v.pip,
+          isVoicePreset: true
+        }));
+      const byId = new Map();
+      [...hiddenBuiltIn, ...removedCustom, ...hiddenPresets].forEach(item => {
+        if (item?.id && !byId.has(item.id)) byId.set(item.id, item);
+      });
+      return Array.from(byId.values());
+    }
+
+    function updateRemovedCounterBadge() {
+      const count = getRemovedItemsList().length;
+      const span = $('#hub-removed-count');
+      if (span) span.textContent = String(count);
+    }
+
     function renderPreferencesMemorySummary() {
+      updateRemovedCounterBadge();
       const box = $('#voice-prefs-summary');
       if (!box) return;
       const favLabels = prefs.favorites.map(id => {
@@ -198,11 +233,15 @@
         return m ? m.name : id;
       });
       const defV = FEMALE_VOICE_PRESETS.find(x => x.id === prefs.defaultVoice);
+      const removedCount = getRemovedItemsList().length;
       box.innerHTML = `
         <div class="flex flex-wrap items-center gap-2 text-[11px]">
           <span class="px-2.5 py-1 rounded-full bg-cream border border-hairline"><strong>🎙️ Preferred Female Voice:</strong> ${escapeHtml(defV?.label || prefs.defaultVoice)} (${prefs.defaultSpeed}x)</span>
           <span class="px-2.5 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-900 dark:text-amber-200"><strong>⭐ Saved Favorites (${prefs.favorites.length}):</strong> ${escapeHtml(favLabels.slice(0, 6).join(' · ') || 'None yet')}</span>
-          ${prefs.hidden.length ? `<button type="button" id="btn-restore-hidden-models" class="px-2 py-0.5 rounded-full bg-card border border-hairline text-[10px] font-semibold cursor-pointer hover:border-vermilion">↩ Restore ${prefs.hidden.length} Removed/Hidden</button>` : ''}
+          ${removedCount ? `
+            <button type="button" id="btn-open-removed-tab" class="px-2.5 py-0.5 rounded-full bg-rose-500/10 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-[10px] font-bold cursor-pointer hover:bg-rose-500/20">🗑 View ${removedCount} Removed</button>
+            <button type="button" id="btn-restore-hidden-models" class="px-2.5 py-0.5 rounded-full bg-card border border-hairline text-[10px] font-semibold cursor-pointer hover:border-vermilion">↩ Restore All (${removedCount})</button>
+          ` : ''}
         </div>`;
     }
 
@@ -211,7 +250,7 @@
       if (!sel) return;
       // Sort favorites to the top so preferred voices are always first!
       const sorted = [...FEMALE_VOICE_PRESETS]
-        .filter(v => !isHidden(v.id))
+        .filter(v => !isHidden(v.id) && !(v.modelId && isHidden(v.modelId)))
         .sort((a, b) => (isFavorite(b.id) ? 1 : 0) - (isFavorite(a.id) ? 1 : 0));
 
       sel.innerHTML = sorted.map(v => {
@@ -223,26 +262,99 @@
       if (spd) spd.value = String(prefs.defaultSpeed || 1.0);
     }
 
-    function getModelInstallState(item) {
-      if (!lastBridgeStatus) return false;
+    function normalizeOllamaTag(id) {
+      const s = String(id || '').trim().toLowerCase();
+      return s && !s.includes(':') ? `${s}:latest` : s;
+    }
+
+    function getModelInstallMeta(item) {
+      if (!lastBridgeStatus) return { installed: false, detail: 'Mac Bridge Offline' };
       if (item.ollamaTag) {
+        const normTarget = normalizeOllamaTag(item.ollamaTag);
         const list = lastBridgeStatus.runtimes?.ollama?.models || [];
-        return list.some(m => m.name === item.ollamaTag || m.name.startsWith(item.ollamaTag.split(':')[0] + ':'));
+        const match = list.find(m => normalizeOllamaTag(m?.name) === normTarget && (m.sizeGb === null || m.sizeGb === undefined || Number(m.sizeGb) > 0));
+        return match
+          ? { installed: true, detail: match.sizeGb ? `${match.sizeGb} GB` : 'Ollama' }
+          : { installed: false, detail: 'Not Downloaded' };
+      }
+      const ttsInfo = lastBridgeStatus.ttsInfo || {};
+      const installedDirs = Array.isArray(ttsInfo.installedDirs) ? ttsInfo.installedDirs : [];
+      const hfCached = Array.isArray(ttsInfo.hfCachedRepos) ? ttsInfo.hfCachedRepos : [];
+      const details = ttsInfo.installedDetails || {};
+
+      // Models that carry weights on disk must prove actual weight files exist (never pip wrapper alone!)
+      if (item.hfRepo || (item.removeType === 'dir' && item.removeId)) {
+        const dirHit = item.removeId && installedDirs.includes(item.removeId);
+        const hfHit = item.hfRepo && hfCached.includes(item.hfRepo);
+        if (dirHit || hfHit) {
+          const meta = (item.removeId && details[item.removeId]) || (item.hfRepo && details[`hf:${item.hfRepo}`]);
+          return { installed: true, detail: meta?.sizeMb ? `${meta.sizeMb} MB` : 'On Mac' };
+        }
+        return { installed: false, detail: 'Not Downloaded' };
       }
       if (item.removeType === 'pip' && item.removeId) {
         const key = item.removeId.replace(/-/g, '_');
-        return Boolean(lastBridgeStatus.ttsInfo?.pythonPackages?.[key]);
+        const hasPkg = Boolean(ttsInfo.pythonPackages?.[key]);
+        return { installed: hasPkg, detail: hasPkg ? 'Runtime Pkg ✓' : 'Not Installed' };
       }
-      if (item.removeId) {
-        return (lastBridgeStatus.ttsInfo?.installedDirs || []).includes(item.removeId);
-      }
-      return false;
+      return { installed: false, detail: 'Not Downloaded' };
+    }
+
+    function getModelInstallState(item) {
+      return getModelInstallMeta(item).installed;
     }
 
     function renderHubGrid() {
+      updateRemovedCounterBadge();
       const box = $('#ai-hub-models-grid');
       if (!box) return;
       const q = ($('#ai-hub-search-input')?.value || '').trim().toLowerCase();
+
+      if (activeFilter === 'removed') {
+        const removedAll = getRemovedItemsList().filter(m => !q || `${m.name} ${m.desc} ${m.id} ${m.cat}`.toLowerCase().includes(q));
+        if (!removedAll.length) {
+          box.innerHTML = `<div class="col-span-full text-center py-8 space-y-2">
+            <p class="text-xs text-muted">${q ? 'Search filter ထဲတွင် ဖြုတ်ထားသော Model မတွေ့ရှိပါ' : 'ဖြုတ်ထားသော Model မရှိသေးပါ (Trash ဗလာဖြစ်နေပါသည် ✨)'}</p>
+          </div>`;
+          return;
+        }
+        const headerBanner = `
+          <div class="col-span-full flex flex-wrap items-center justify-between gap-2 p-3 rounded-2xl bg-rose-500/10 border border-rose-500/25 text-xs">
+            <span class="font-semibold text-charcoal">🗑 ဖြုတ်ထားသော Models &amp; Voices (${removedAll.length}) — ကြိုက်နှစ်သက်ရာကို Hub ထဲသို့ ပြန်ထည့်နိုင်ပါသည်</span>
+            <button type="button" id="btn-restore-hidden-models" class="px-3 py-1 rounded-xl bg-vermilion text-white text-[11px] font-bold cursor-pointer hover:opacity-95">↩ Restore All (${removedAll.length})</button>
+          </div>`;
+        box.innerHTML = headerBanner + removedAll.map(m => {
+          const meta = getModelInstallMeta(m);
+          const isCustomRemoved = (prefs.removedCustom || []).some(c => c.id === m.id);
+          return `
+            <div class="p-3.5 rounded-2xl bg-cream/70 border border-rose-500/25 flex flex-col justify-between gap-2.5 text-xs">
+              <div class="space-y-1.5">
+                <div class="flex items-start justify-between gap-2">
+                  <div class="min-w-0">
+                    <div class="font-bold text-charcoal flex items-center gap-1.5 flex-wrap">
+                      <span>${escapeHtml(m.name)}</span>
+                      <span class="px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-700 dark:text-rose-300 text-[10px] font-semibold">Removed</span>
+                      ${meta.installed ? `<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-mono">On Mac (${escapeHtml(meta.detail)})</span>` : ''}
+                    </div>
+                    <div class="text-[10px] text-muted mt-0.5">${escapeHtml(m.cat || 'model')} · ${escapeHtml(m.size || '')} · ${escapeHtml(m.license || '')}</div>
+                  </div>
+                </div>
+                <p class="text-[11px] text-muted leading-snug">${escapeHtml(m.desc || m.id)}</p>
+              </div>
+              <div class="flex flex-wrap items-center justify-between gap-1.5 pt-2 border-t border-hairline/70">
+                <div class="flex items-center gap-1">
+                  ${isCustomRemoved ? `<button type="button" data-hub-purge-custom="${escapeHtml(m.id)}" title="Delete permanently from list" class="px-2 py-1 rounded-lg bg-card border border-hairline text-[10px] text-muted hover:text-rose-600 cursor-pointer">✕ Forget</button>` : ''}
+                </div>
+                <div class="flex items-center gap-1">
+                  <button type="button" data-hub-restore="${escapeHtml(m.id)}" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[10px] font-bold cursor-pointer hover:opacity-95">↩ Restore</button>
+                  ${!meta.installed && (m.ollamaTag || m.pip || m.hfRepo) ? `<button type="button" data-hub-restore-install="${escapeHtml(m.id)}" class="px-2.5 py-1 rounded-lg bg-charcoal text-ivory text-[10px] font-bold cursor-pointer hover:opacity-95">↩ + ⬇ Install</button>` : ''}
+                </div>
+              </div>
+            </div>`;
+        }).join('');
+        return;
+      }
+
       const all = [...FULL_AI_CATALOG, ...customModels].filter(m => !isHidden(m.id));
       const filtered = all.filter(m => {
         if (activeFilter === 'favorites' && !isFavorite(m.id)) return false;
@@ -253,14 +365,15 @@
       }).sort((a, b) => (isFavorite(b.id) ? 1 : 0) - (isFavorite(a.id) ? 1 : 0));
 
       if (!filtered.length) {
-        box.innerHTML = '<p class="text-xs text-muted col-span-full text-center py-6">ရွေးချယ်ထားသော Filter ထဲတွင် Model မတွေ့ရှိပါ</p>';
+        box.innerHTML = `<p class="text-xs text-muted col-span-full text-center py-6">${activeFilter === 'installed' && !lastBridgeStatus ? 'Mac Local Bridge ချိတ်ဆက်မှုမရှိသေး၍ Downloaded Models စာရင်း မစစ်ဆေးနိုင်သေးပါ' : 'ရွေးချယ်ထားသော Filter ထဲတွင် Model မတွေ့ရှိပါ'}</p>`;
         return;
       }
 
       box.innerHTML = filtered.map(m => {
         const fav = isFavorite(m.id);
         const liked = prefs.liked.includes(m.id);
-        const installed = getModelInstallState(m);
+        const installMeta = getModelInstallMeta(m);
+        const installed = installMeta.installed;
         const note = prefs.notes[m.id] || '';
         const catBadge = {
           tts: '🎙️ TTS Voice',
@@ -271,6 +384,10 @@
           embedding: '🔗 Semantic'
         }[m.cat] || m.cat;
 
+        const statusBadgeHtml = installed
+          ? `<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-mono">✓ Installed${installMeta.detail ? ` · ${escapeHtml(installMeta.detail)}` : ''}</span>`
+          : `<span class="px-1.5 py-0.5 rounded bg-card border border-hairline text-muted text-[10px] font-medium">${lastBridgeStatus ? 'Not Downloaded' : 'Bridge Offline'}</span>`;
+
         return `
           <div class="p-3.5 rounded-2xl bg-cream border ${fav ? 'border-amber-500/60 shadow-2xs' : 'border-hairline'} flex flex-col justify-between gap-2.5 text-xs">
             <div class="space-y-1.5">
@@ -278,7 +395,7 @@
                 <div class="min-w-0">
                   <div class="font-bold text-charcoal flex items-center gap-1.5 flex-wrap">
                     <span>${escapeHtml(m.name)}</span>
-                    ${installed ? '<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-mono">Installed ✓</span>' : ''}
+                    ${statusBadgeHtml}
                   </div>
                   <div class="text-[10px] text-muted mt-0.5">${escapeHtml(catBadge)} · ${escapeHtml(m.size || '')} · ${escapeHtml(m.license || '')}</div>
                 </div>
@@ -297,10 +414,10 @@
                 <button type="button" data-hub-note="${escapeHtml(m.id)}" class="px-2 py-1 rounded-lg bg-card border border-hairline text-[10px] font-semibold cursor-pointer">📝 Note</button>
               </div>
               <div class="flex items-center gap-1">
-                ${m.ollamaTag ? `<button type="button" data-hub-install-ollama="${escapeHtml(m.ollamaTag)}" class="px-2.5 py-1 rounded-lg bg-charcoal text-ivory text-[10px] font-bold cursor-pointer">${installed ? '✓ Re-Pull' : '⬇ Pull'}</button>`
-                  : (m.pip || m.hfRepo) ? `<button type="button" data-hub-install-pack="${escapeHtml(m.id)}" class="px-2.5 py-1 rounded-lg bg-charcoal text-ivory text-[10px] font-bold cursor-pointer">${installed ? '✓ Ready' : '⬇ Install'}</button>`
+                ${m.ollamaTag ? `<button type="button" data-hub-install-ollama="${escapeHtml(m.ollamaTag)}" class="px-2.5 py-1 rounded-lg ${installed ? 'bg-emerald-600 text-white' : 'bg-charcoal text-ivory'} text-[10px] font-bold cursor-pointer">${installed ? '↻ Re-Pull' : '⬇ Pull'}</button>`
+                  : (m.pip || m.hfRepo) ? `<button type="button" data-hub-install-pack="${escapeHtml(m.id)}" class="px-2.5 py-1 rounded-lg ${installed ? 'bg-emerald-600 text-white' : 'bg-charcoal text-ivory'} text-[10px] font-bold cursor-pointer">${installed ? '✓ Re-Verify' : '⬇ Install'}</button>`
                   : ''}
-                <button type="button" data-hub-remove="${escapeHtml(m.id)}" title="Uninstall from MacBook &amp; Hide from List" class="px-2 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-500/25 text-[10px] font-bold cursor-pointer">🗑 Remove</button>
+                <button type="button" data-hub-remove="${escapeHtml(m.id)}" title="Uninstall from MacBook &amp; Move to Removed" class="px-2 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-500/25 text-[10px] font-bold cursor-pointer">🗑 Remove</button>
               </div>
             </div>
           </div>`;
@@ -536,18 +653,114 @@
         }
       });
 
+      async function triggerOllamaPull(tag) {
+        const pullTask = global.HtetStudioProgress?.startTask({
+          title: `Pulling ${tag.split('/').pop()}`,
+          icon: '🧠',
+          detail: 'Connecting to Ollama / Mac Bridge...'
+        });
+        bridge.toast?.(`Pulling Ollama model ${tag}...`, 'info');
+        try {
+          const res = await fetch(`${getBridgeUrl()}/api/local/ai/pull`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'HtetStudio' },
+            body: JSON.stringify({ model: tag })
+          });
+          if (!res.ok) throw new Error(`Ollama pull failed (HTTP ${res.status})`);
+          if (res.body && typeof res.body.getReader === 'function') {
+            const reader = res.body.getReader();
+            const decoder = new TextDecoder();
+            let buf = '';
+            while (true) {
+              const { value, done } = await reader.read();
+              if (done) break;
+              buf += decoder.decode(value, { stream: true });
+              const lines = buf.split('\n');
+              buf = lines.pop() || '';
+              for (const line of lines) {
+                if (!line.trim()) continue;
+                let j = null;
+                try { j = JSON.parse(line); } catch {}
+                if (j?.error) throw new Error(j.error);
+                if (j?.total && j.completed >= 0) {
+                  pullTask?.updateBytes(j.completed, j.total, j.status || 'Downloading weights');
+                } else if (j?.status) {
+                  pullTask?.setIndeterminate(j.status);
+                }
+              }
+            }
+          }
+          pullTask?.complete(`Pulled ${tag.split('/').pop()} ✓`);
+          bridge.toast?.(`✓ Pulled ${tag} ✓`, 'ok');
+          syncPreferencesFromMac();
+        } catch (err) {
+          pullTask?.fail(err.message);
+          bridge.toast?.(err.message, 'error');
+        }
+      }
+
+      async function triggerPackInstall(m) {
+        if (!m) return;
+        const packTask = global.HtetStudioProgress?.startTask({
+          title: `Installing ${m.name}`,
+          icon: '📦',
+          detail: 'Downloading model into ~/HtetStudioLocal...',
+          indeterminate: true
+        });
+        bridge.toast?.(`Installing ${m.name} into ~/HtetStudioLocal...`, 'info');
+        try {
+          await bridgeReq('/api/local/ai/install-pack', {
+            method: 'POST',
+            timeoutMs: 300000,
+            body: JSON.stringify({ pipPackages: m.pip || [], hfRepo: m.hfRepo || '', zone: m.zone || (m.cat === 'tts' ? 'tts' : 'models'), subDir: m.dirName || m.id.split('/').pop() })
+          });
+          packTask?.complete(`${m.name} Installed ✓`);
+          bridge.toast?.(`✓ Installed ${m.name} ✓`, 'ok');
+          syncPreferencesFromMac();
+        } catch (err) {
+          packTask?.fail(err.message);
+          bridge.toast?.(err.message, 'error');
+        }
+      }
+
+      function restoreRemovedModel(id, alsoInstall = false) {
+        prefs.hidden = prefs.hidden.filter(x => x !== id);
+        const removedCustomIdx = (prefs.removedCustom || []).findIndex(c => c.id === id);
+        if (removedCustomIdx !== -1) {
+          const [restoredCustom] = prefs.removedCustom.splice(removedCustomIdx, 1);
+          if (!customModels.some(x => x.id === id) && !FULL_AI_CATALOG.some(x => x.id === id)) {
+            customModels.push(restoredCustom);
+            try { localStorage.setItem(HIDDEN_CUSTOM_KEY, JSON.stringify(customModels)); } catch {}
+          }
+        }
+        persistPreferences();
+        renderVoiceSelector();
+        renderHubGrid();
+        const item = [...FULL_AI_CATALOG, ...customModels].find(x => x.id === id);
+        bridge.toast?.(`↩ Restored "${item?.name || id}" back into AI Hub ✓`, 'ok');
+        if (alsoInstall && item) {
+          if (item.ollamaTag) triggerOllamaPull(item.ollamaTag);
+          else if (item.pip || item.hfRepo) triggerPackInstall(item);
+        }
+      }
+
+      function setActiveHubFilter(filterKey) {
+        activeFilter = filterKey;
+        document.querySelectorAll('[data-hub-filter]').forEach(b => {
+          const on = b.getAttribute('data-hub-filter') === filterKey;
+          const isRem = b.getAttribute('data-hub-filter') === 'removed';
+          b.className = on
+            ? 'px-3 py-1.5 rounded-xl text-xs font-bold bg-vermilion text-white cursor-pointer'
+            : (isRem
+              ? 'px-3 py-1.5 rounded-xl text-xs font-semibold bg-rose-500/10 border border-rose-500/30 text-rose-700 dark:text-rose-300 hover:bg-rose-500/15 cursor-pointer'
+              : 'px-3 py-1.5 rounded-xl text-xs font-semibold bg-cream border border-hairline text-muted hover:text-charcoal cursor-pointer');
+        });
+        renderHubGrid();
+      }
+
       // AI Hub Filter Tabs & Search
       document.querySelectorAll('[data-hub-filter]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          activeFilter = btn.getAttribute('data-hub-filter');
-          document.querySelectorAll('[data-hub-filter]').forEach(b => {
-            const on = b === btn;
-            b.className = on
-              ? 'px-3 py-1.5 rounded-xl text-xs font-bold bg-vermilion text-white cursor-pointer'
-              : 'px-3 py-1.5 rounded-xl text-xs font-semibold bg-cream border border-hairline text-muted hover:text-charcoal cursor-pointer';
-          });
-          renderHubGrid();
-        });
+        btn.addEventListener('click', () => setActiveHubFilter(btn.getAttribute('data-hub-filter')));
       });
       $('#ai-hub-search-input')?.addEventListener('input', renderHubGrid);
 
@@ -584,76 +797,109 @@
         }
         const olBtn = e.target.closest('[data-hub-install-ollama]');
         if (olBtn) {
-          const tag = olBtn.getAttribute('data-hub-install-ollama');
-          bridge.toast?.(`Pulling Ollama model ${tag}... (check Local + AI log)`, 'info');
-          try {
-            await fetch(`${getBridgeUrl()}/api/local/ai/pull`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'HtetStudio' },
-              body: JSON.stringify({ model: tag })
-            });
-            bridge.toast?.(`✓ Pulled ${tag} ✓`, 'ok');
-            syncPreferencesFromMac();
-          } catch (err) { bridge.toast?.(err.message, 'error'); }
+          await triggerOllamaPull(olBtn.getAttribute('data-hub-install-ollama'));
           return;
         }
         const pkBtn = e.target.closest('[data-hub-install-pack]');
         if (pkBtn) {
           const id = pkBtn.getAttribute('data-hub-install-pack');
           const m = [...FULL_AI_CATALOG, ...customModels].find(x => x.id === id);
-          if (!m) return;
-          bridge.toast?.(`Installing ${m.name} into ~/HtetStudioLocal...`, 'info');
-          try {
-            await bridgeReq('/api/local/ai/install-pack', {
-              method: 'POST',
-              timeoutMs: 300000,
-              body: JSON.stringify({ pipPackages: m.pip || [], hfRepo: m.hfRepo || '', zone: m.zone || (m.cat === 'tts' ? 'tts' : 'models'), subDir: m.dirName || m.id.split('/').pop() })
-            });
-            bridge.toast?.(`✓ Installed ${m.name} ✓`, 'ok');
-            syncPreferencesFromMac();
-          } catch (err) { bridge.toast?.(err.message, 'error'); }
+          await triggerPackInstall(m);
+          return;
+        }
+        const restoreBtn = e.target.closest('[data-hub-restore]');
+        if (restoreBtn) {
+          restoreRemovedModel(restoreBtn.getAttribute('data-hub-restore'), false);
+          return;
+        }
+        const restoreInstallBtn = e.target.closest('[data-hub-restore-install]');
+        if (restoreInstallBtn) {
+          restoreRemovedModel(restoreInstallBtn.getAttribute('data-hub-restore-install'), true);
+          return;
+        }
+        const purgeBtn = e.target.closest('[data-hub-purge-custom]');
+        if (purgeBtn) {
+          const id = purgeBtn.getAttribute('data-hub-purge-custom');
+          prefs.removedCustom = (prefs.removedCustom || []).filter(c => c.id !== id);
+          prefs.hidden = prefs.hidden.filter(x => x !== id);
+          persistPreferences();
+          renderHubGrid();
+          bridge.toast?.('✓ Custom entry removed from Trash permanently', 'ok');
           return;
         }
         const rmBtn = e.target.closest('[data-hub-remove]');
         if (rmBtn) {
           const id = rmBtn.getAttribute('data-hub-remove');
           const m = [...FULL_AI_CATALOG, ...customModels].find(x => x.id === id);
-          if (!window.confirm(`"${m?.name || id}" ကို MacBook မှ ဖျက်ထုတ် (Uninstall) / စာရင်းမှ ဖယ်ရှားရန် သေချာပါသလား?`)) return;
+          if (!window.confirm(`"${m?.name || id}" ကို MacBook မှ Uninstall လုပ်ပြီး 🗑 Removed စာရင်းသို့ ရွှေ့ရန် သေချာပါသလား?\n\n(နောက်မှ 🗑 Removed Tab ထဲမှ အချိန်မရွေး ပြန်ထည့်နိုင်ပါသည်)`)) return;
           try {
+            const hfParam = m?.hfRepo ? `&hfRepo=${encodeURIComponent(m.hfRepo)}` : '';
             if (m?.ollamaTag && getModelInstallState(m)) {
               await bridgeReq(`/api/local/ai/model?type=ollama&id=${encodeURIComponent(m.ollamaTag)}`, { method: 'DELETE' });
             } else if (m?.removeType && m?.removeId) {
-              await bridgeReq(`/api/local/ai/model?type=${encodeURIComponent(m.removeType)}&id=${encodeURIComponent(m.removeId)}`, { method: 'DELETE' });
+              await bridgeReq(`/api/local/ai/model?type=${encodeURIComponent(m.removeType)}&id=${encodeURIComponent(m.removeId)}${hfParam}`, { method: 'DELETE' });
             }
           } catch {}
           if (customModels.some(x => x.id === id)) {
+            const customEntry = customModels.find(x => x.id === id);
             customModels = customModels.filter(x => x.id !== id);
-            localStorage.setItem(HIDDEN_CUSTOM_KEY, JSON.stringify(customModels));
-          } else if (!prefs.hidden.includes(id)) {
+            try { localStorage.setItem(HIDDEN_CUSTOM_KEY, JSON.stringify(customModels)); } catch {}
+            prefs.removedCustom = prefs.removedCustom || [];
+            if (customEntry && !prefs.removedCustom.some(c => c.id === id)) {
+              prefs.removedCustom.push(customEntry);
+            }
+          }
+          if (!prefs.hidden.includes(id)) {
             prefs.hidden.push(id);
           }
           prefs.favorites = prefs.favorites.filter(x => x !== id);
           persistPreferences();
           syncPreferencesFromMac();
-          bridge.toast?.(`🗑 Removed "${m?.name || id}" cleanly ✓`, 'ok');
+          bridge.toast?.(`🗑 Removed "${m?.name || id}" — 🗑 Removed Tab မှ ပြန်ထည့်နိုင်ပါသည်`, 'ok');
         }
       });
 
       document.addEventListener('click', (e) => {
+        if (e.target.closest('#btn-open-removed-tab')) {
+          setActiveHubFilter('removed');
+          return;
+        }
         if (e.target.closest('#btn-restore-hidden-models')) {
+          const restoredCustomList = Array.isArray(prefs.removedCustom) ? prefs.removedCustom : [];
+          restoredCustomList.forEach(entry => {
+            if (entry?.id && !customModels.some(x => x.id === entry.id) && !FULL_AI_CATALOG.some(x => x.id === entry.id)) {
+              customModels.push(entry);
+            }
+          });
+          if (restoredCustomList.length) {
+            try { localStorage.setItem(HIDDEN_CUSTOM_KEY, JSON.stringify(customModels)); } catch {}
+          }
           prefs.hidden = [];
+          prefs.removedCustom = [];
           persistPreferences();
           renderVoiceSelector();
-          renderHubGrid();
-          bridge.toast?.('↩ Restored all hidden models ✓', 'ok');
+          if (activeFilter === 'removed') setActiveHubFilter('all');
+          else renderHubGrid();
+          bridge.toast?.('↩ Restored all removed models & voices ✓', 'ok');
         }
       });
 
-      // Add Custom HF / Ollama model form
+      // Add Custom HF / Ollama model form (also auto-restores if already removed!)
       $('#btn-add-custom-ai-model')?.addEventListener('click', () => {
         const id = ($('#custom-hub-model-id')?.value || '').trim();
         const cat = $('#custom-hub-model-cat')?.value || 'llm';
         if (!id) return bridge.toast?.('Model ID / HuggingFace Repo ထည့်ပါ', 'info');
+        const wasHidden = isHidden(id) || (prefs.removedCustom || []).some(c => c.id === id);
+        if (wasHidden || FULL_AI_CATALOG.some(x => x.id === id)) {
+          restoreRemovedModel(id, false);
+          if (!isFavorite(id)) prefs.favorites = [id, ...prefs.favorites];
+          persistPreferences();
+          if ($('#custom-hub-model-id')) $('#custom-hub-model-id').value = '';
+          if (activeFilter === 'removed') setActiveHubFilter('all');
+          else renderHubGrid();
+          bridge.toast?.(`↩ Restored & ★ Favorited "${id.split('/').pop()}" ✓`, 'ok');
+          return;
+        }
         const entry = {
           id,
           name: id.split('/').pop(),
@@ -664,7 +910,9 @@
           url: id.includes('/') && !id.includes(':') ? `https://huggingface.co/${id}` : '',
           ollamaTag: id.includes(':') ? id : undefined,
           hfRepo: id.includes('/') && !id.includes(':') ? id : undefined,
-          pip: id.includes('/') && !id.includes(':') ? ['huggingface_hub'] : undefined
+          pip: id.includes('/') && !id.includes(':') ? ['huggingface_hub'] : undefined,
+          removeType: id.includes(':') ? 'ollama' : (id.includes('/') ? 'dir' : undefined),
+          removeId: !id.includes(':') && id.includes('/') ? `${cat === 'tts' ? 'tts' : 'models'}/${id.split('/').pop()}` : undefined
         };
         customModels.push(entry);
         localStorage.setItem(HIDDEN_CUSTOM_KEY, JSON.stringify(customModels));

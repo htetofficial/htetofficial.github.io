@@ -113,13 +113,50 @@ async function writePreferences(prefs) {
   await fsp.writeFile(PREFS_FILE, JSON.stringify({ ...prefs, updatedAt: new Date().toISOString() }, null, 2), 'utf8');
 }
 
+const WEIGHT_EXT_RE = /\.(gguf|onnx|safetensors|bin|pt|pth|npz|ckpt|h5|tflite|mlmodel|msgpack|model|tiktoken)$/i;
+
+async function inspectModelWeightsDir(dirPath, depth = 0) {
+  let bytes = 0;
+  let weightFiles = 0;
+  let totalFiles = 0;
+  if (depth > 4 || !fs.existsSync(dirPath)) return { hasWeights: false, bytes: 0, weightFiles: 0, totalFiles: 0 };
+  try {
+    const entries = await fsp.readdir(dirPath, { withFileTypes: true });
+    for (const ent of entries) {
+      if (ent.name === '.DS_Store' || ent.name === '.cache' || ent.name === '.huggingface' || ent.name === '.locks' || ent.name.endsWith('.incomplete') || ent.name.endsWith('.lock')) continue;
+      const full = path.join(dirPath, ent.name);
+      if (ent.isDirectory()) {
+        const sub = await inspectModelWeightsDir(full, depth + 1);
+        bytes += sub.bytes;
+        weightFiles += sub.weightFiles;
+        totalFiles += sub.totalFiles;
+      } else if (ent.isFile() || ent.isSymbolicLink()) {
+        try {
+          const st = await fsp.stat(full);
+          if (st.size > 0) {
+            totalFiles += 1;
+            bytes += st.size;
+            if (WEIGHT_EXT_RE.test(ent.name) && st.size >= 64 * 1024) {
+              weightFiles += 1;
+            }
+          }
+        } catch {}
+      }
+    }
+  } catch {}
+  const hasWeights = weightFiles > 0 || (totalFiles >= 2 && bytes >= 512 * 1024);
+  return { hasWeights, bytes, weightFiles, totalFiles };
+}
+
 async function probeTtsAndVenv() {
   const out = {
     sayAvailable: fs.existsSync('/usr/bin/say'),
     ffmpegAvailable: fs.existsSync('/opt/homebrew/bin/ffmpeg') || fs.existsSync('/usr/local/bin/ffmpeg'),
     venvReady: fs.existsSync(VENV_PY),
     pythonPackages: {},
-    installedDirs: []
+    installedDirs: [],
+    installedDetails: {},
+    hfCachedRepos: []
   };
   if (out.venvReady) {
     try {
@@ -133,7 +170,34 @@ async function probeTtsAndVenv() {
   try {
     for (const parent of [ZONES.tts, ZONES.models]) {
       const ents = await fsp.readdir(parent, { withFileTypes: true });
-      ents.filter(e => e.isDirectory()).forEach(e => out.installedDirs.push(`${path.basename(parent)}/${e.name}`));
+      for (const ent of ents) {
+        if (!ent.isDirectory() || ent.name.startsWith('.')) continue;
+        const key = `${path.basename(parent)}/${ent.name}`;
+        const info = await inspectModelWeightsDir(path.join(parent, ent.name));
+        if (info.hasWeights) {
+          out.installedDirs.push(key);
+          out.installedDetails[key] = { sizeMb: +(info.bytes / 1024 / 1024).toFixed(1), files: info.totalFiles };
+        }
+      }
+    }
+  } catch {}
+  try {
+    const hubRoots = [path.join(HF_CACHE_DIR, 'hub'), path.join(os.homedir(), '.cache', 'huggingface', 'hub')];
+    const seen = new Set();
+    for (const hubDir of hubRoots) {
+      if (!fs.existsSync(hubDir)) continue;
+      const ents = await fsp.readdir(hubDir, { withFileTypes: true });
+      for (const ent of ents) {
+        if (!ent.isDirectory() || !ent.name.startsWith('models--')) continue;
+        const repo = ent.name.slice('models--'.length).replace(/--/g, '/');
+        if (seen.has(repo)) continue;
+        const info = await inspectModelWeightsDir(path.join(hubDir, ent.name));
+        if (info.hasWeights) {
+          seen.add(repo);
+          out.hfCachedRepos.push(repo);
+          out.installedDetails[`hf:${repo}`] = { sizeMb: +(info.bytes / 1024 / 1024).toFixed(1), files: info.totalFiles };
+        }
+      }
     }
   } catch {}
   return out;
@@ -375,7 +439,7 @@ const server = http.createServer(async (req, res) => {
 
       return sendJson(res, req, 200, {
         ok: true,
-        bridgeVersion: '1.2.0',
+        bridgeVersion: '1.2.1',
         rootDir: ROOT_DIR,
         zones: ZONES,
         counts: {
@@ -526,12 +590,18 @@ const server = http.createServer(async (req, res) => {
       }
       if (hfRepo) {
         const dest = path.join(body.zone === 'tts' ? ZONES.tts : ZONES.models, subDir);
-        await execFileAsync(py, [
-          '-c',
-          'import os,sys; from huggingface_hub import snapshot_download; os.makedirs(sys.argv[2], exist_ok=True); snapshot_download(repo_id=sys.argv[1], local_dir=sys.argv[2])',
-          hfRepo,
-          dest
-        ], { env: { ...process.env, HF_HOME: HF_CACHE_DIR }, maxBuffer: 10 * 1024 * 1024 });
+        try {
+          await execFileAsync(py, [
+            '-c',
+            'import os,sys; from huggingface_hub import snapshot_download; os.makedirs(sys.argv[2], exist_ok=True); snapshot_download(repo_id=sys.argv[1], local_dir=sys.argv[2])',
+            hfRepo,
+            dest
+          ], { env: { ...process.env, HF_HOME: HF_CACHE_DIR }, maxBuffer: 10 * 1024 * 1024 });
+        } catch (dlErr) {
+          const check = await inspectModelWeightsDir(dest);
+          if (!check.hasWeights) await fsp.rm(dest, { recursive: true, force: true }).catch(() => {});
+          throw dlErr;
+        }
       }
       return sendJson(res, req, 200, { ok: true, installed: { pkgList, hfRepo }, ttsInfo: await probeTtsAndVenv() });
     }
@@ -539,7 +609,16 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'DELETE' && route === '/api/local/ai/model') {
       const targetType = url.searchParams.get('type') || 'ollama';
       const id = String(url.searchParams.get('id') || '').trim();
+      const hfRepo = String(url.searchParams.get('hfRepo') || '').trim();
       if (!id) return sendJson(res, req, 400, { error: 'id required' });
+
+      if (hfRepo && /^[a-zA-Z0-9._\-]+\/[a-zA-Z0-9._\-]+$/.test(hfRepo)) {
+        const hfFolder = `models--${hfRepo.replace(/\//g, '--')}`;
+        for (const hubRoot of [path.join(HF_CACHE_DIR, 'hub'), path.join(os.homedir(), '.cache', 'huggingface', 'hub')]) {
+          const target = path.join(hubRoot, hfFolder);
+          if (fs.existsSync(target)) await fsp.rm(target, { recursive: true, force: true }).catch(() => {});
+        }
+      }
 
       if (targetType === 'ollama') {
         if (!/^[a-zA-Z0-9._:/-]+$/.test(id)) return sendJson(res, req, 400, { error: 'Invalid ollama id' });
