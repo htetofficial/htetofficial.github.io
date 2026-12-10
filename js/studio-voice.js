@@ -47,7 +47,7 @@
   // Unified AI Ecosystem Hub (ALL models from user's specs + remove/favorite support!)
   const FULL_AI_CATALOG = [
     // Female TTS & Voice
-    { id: 'YeeNyunn/nara-mini-v1', name: 'Nara Mini v1', cat: 'tts', size: '181 MB / voice', license: 'Apache 2.0', desc: 'Myanmar Female Voices (Htet Myat, Shoon, Thazin) — Web Reader ONNX + Optional Mac Local Copy', url: 'https://huggingface.co/YeeNyunn/nara-mini-v1', pip: ['huggingface_hub'], hfRepo: 'YeeNyunn/nara-mini-v1', dirName: 'nara-mini-v1', zone: 'tts', removeType: 'dir', removeId: 'tts/nara-mini-v1' },
+    { id: 'YeeNyunn/nara-mini-v1', name: 'Nara Mini v1', cat: 'tts', size: '181 MB / voice', license: 'Apache 2.0', desc: 'Myanmar Female Voices (Htet Myat, Shoon, Thazin) — Direct Studio MP3 + Reader ONNX', url: 'https://huggingface.co/YeeNyunn/nara-mini-v1', pip: ['huggingface_hub'], hfRepo: 'YeeNyunn/nara-mini-v1', hfAllowPatterns: ['frontend/**', 'config.json', 'inference_config.json', 'onnx/shoon/**', 'onnx/htet-myat/**', 'onnx/thazin/**'], dirName: 'nara-mini-v1', zone: 'tts', removeType: 'dir', removeId: 'tts/nara-mini-v1' },
     { id: 'freococo/MyanmarTTS', name: 'MyanmarTTS (31.6M)', cat: 'tts', size: '~125 MB', license: 'Open Source', desc: 'Lightweight 31.6M Burmese TTS model', url: 'https://huggingface.co/freococo/MyanmarTTS', pip: ['huggingface_hub'], hfRepo: 'freococo/MyanmarTTS', dirName: 'myanmar-tts', removeType: 'dir', removeId: 'tts/myanmar-tts' },
     { id: 'freococo/F5-Myanmar-TTS', name: 'F5 Myanmar TTS', cat: 'tts', size: '~1.2 GB', license: 'Open Source', desc: 'Burmese TTS & Female Voice Cloning', url: 'https://huggingface.co/freococo/F5-Myanmar-TTS', pip: ['huggingface_hub'], hfRepo: 'freococo/F5-Myanmar-TTS', dirName: 'f5-myanmar-tts', removeType: 'dir', removeId: 'tts/f5-myanmar-tts' },
     { id: 'aungzaythant/Howard-0.6B', name: 'Howard 0.6B (MM+EN · Q8/Q4)', cat: 'tts', size: '920 MB – 1.28 GB', license: 'Apache 2.0', desc: 'Qwen3-TTS fine-tuned for Burmese + English words + Cloning (24kHz)', url: 'https://huggingface.co/aungzaythant/Howard-0.6B', pip: ['huggingface_hub'], hfRepo: 'aungzaythant/Howard-0.6B', dirName: 'howard-0.6b', removeType: 'dir', removeId: 'tts/howard-0.6b' },
@@ -460,8 +460,20 @@
         statusEl.textContent = `🎙️ Generating ${preset.voice} Female Voice (${fmt.toUpperCase()})...`;
       }
 
-      // Direct In-Studio Nara Mini v1 Audio File Synthesis (181 MB ONNX Cache + Live Byte % + MP3/WAV Output!)
+      // Nara Mini v1: Prefer native MacBook Python ONNX MP3 synthesizer when Bridge is online, fallback to In-Browser ONNX!
+      let bridgeAvailableForNara = false;
       if (preset.engine === 'nara-browser') {
+        try {
+          if (lastBridgeStatus) {
+            bridgeAvailableForNara = true;
+          } else {
+            await bridgeReq('/api/local/status', { timeoutMs: 1200 });
+            bridgeAvailableForNara = true;
+          }
+        } catch { bridgeAvailableForNara = false; }
+      }
+
+      if (preset.engine === 'nara-browser' && !bridgeAvailableForNara) {
         if (!global.NaraHybridTTS?.synthesizeTextToBlob) {
           if (statusEl) statusEl.textContent = '⚠️ Nara ONNX Engine script not loaded yet — reload page to try again.';
           return;
@@ -562,16 +574,17 @@
 
       const genBtn = $('#btn-voice-generate');
       if (genBtn) genBtn.disabled = true;
+      const targetEngine = preset.engine === 'nara-browser' ? 'nara-mini-v1' : preset.engine;
       try {
         const res = await global.HtetStudioProgress.consumeNdjsonStream(
           `${getBridgeUrl()}/api/local/tts/synthesize`,
           {
             method: 'POST',
-            timeoutMs: 300000,
+            timeoutMs: 600000,
             body: JSON.stringify({
               text,
               slug,
-              engine: preset.engine,
+              engine: targetEngine,
               voice: preset.voice,
               modelId: preset.modelId || '',
               rate,
@@ -692,6 +705,34 @@
         if (!preset) return;
 
         if (preset.engine === 'nara-browser') {
+          let macBridgeUp = false;
+          try {
+            if (lastBridgeStatus) macBridgeUp = true;
+            else { await bridgeReq('/api/local/status', { timeoutMs: 1200 }); macBridgeUp = true; }
+          } catch {}
+          if (macBridgeUp) {
+            try {
+              await global.HtetStudioProgress.consumeNdjsonStream(
+                `${getBridgeUrl()}/api/local/ai/install-pack`,
+                {
+                  method: 'POST',
+                  timeoutMs: 600000,
+                  body: JSON.stringify({
+                    pipPackages: ['huggingface_hub', 'onnxruntime', 'numpy'],
+                    hfRepo: 'YeeNyunn/nara-mini-v1',
+                    allowPatterns: ['frontend/**', 'config.json', 'inference_config.json', `onnx/${preset.voice}/**`],
+                    zone: 'tts',
+                    subDir: 'nara-mini-v1',
+                    stream: true
+                  })
+                },
+                { title: `Install Nara · ${preset.voice}`, icon: '🎙️', inlineEl: statusEl }
+              );
+              bridge.toast?.(`✓ Nara Mini v1 (${preset.voice}) installed cleanly on MacBook ✓`, 'ok');
+              syncPreferencesFromMac();
+            } catch (err) { bridge.toast?.(err.message, 'error'); }
+            return;
+          }
           if (!global.NaraHybridTTS?.downloadVoice) return bridge.toast?.('Nara engine unavailable', 'error');
           const dlTask = global.HtetStudioProgress?.startTask({
             title: `Downloading Nara · ${preset.voice}`,
@@ -873,7 +914,7 @@
             {
               method: 'POST',
               timeoutMs: 600000,
-              body: JSON.stringify({ pipPackages: m.pip || [], hfRepo: m.hfRepo || '', zone: m.zone || (m.cat === 'tts' ? 'tts' : 'models'), subDir: m.dirName || m.id.split('/').pop(), stream: true })
+              body: JSON.stringify({ pipPackages: m.pip || [], hfRepo: m.hfRepo || '', allowPatterns: m.hfAllowPatterns || undefined, zone: m.zone || (m.cat === 'tts' ? 'tts' : 'models'), subDir: m.dirName || m.id.split('/').pop(), stream: true })
             },
             { title: `Installing ${m.name}`, icon: '📦' }
           );

@@ -439,14 +439,17 @@ async function installPipPackagesStreaming(py, pkgList, emit, basePct = 5, spanP
   emit({ type: 'progress', pct: basePct + spanPct, phase: `Installed Python runtime (${pkgList.join(', ')}) ✓` });
 }
 
-async function downloadHfRepoStreaming(py, hfRepo, dest, emit, basePct = 25, spanPct = 72) {
+async function downloadHfRepoStreaming(py, hfRepo, dest, emit, basePct = 25, spanPct = 72, allowPatterns = null) {
   emit({ type: 'progress', pct: basePct, phase: `Fetching file sizes from HuggingFace (${hfRepo})...`, detail: hfRepo });
+  const patternsJson = Array.isArray(allowPatterns) && allowPatterns.length ? JSON.stringify(allowPatterns) : '';
   const pyScript = `
-import os, sys, json, threading, time
+import os, sys, json, threading, time, fnmatch
 from huggingface_hub import HfApi, snapshot_download
 
 repo_id = sys.argv[1]
 dest = sys.argv[2]
+patterns_raw = sys.argv[3] if len(sys.argv) > 3 else ""
+allow_patterns = json.loads(patterns_raw) if patterns_raw else None
 os.makedirs(dest, exist_ok=True)
 
 total_bytes = 0
@@ -454,6 +457,8 @@ try:
     info = HfApi().repo_info(repo_id=repo_id, files_metadata=True)
     for sib in (info.siblings or []):
         if sib.size:
+            if allow_patterns and not any(fnmatch.fnmatch(sib.rfilename, p.replace("**", "*")) or sib.rfilename.startswith(p.replace("/**", "/").replace("**", "")) for p in allow_patterns):
+                continue
             total_bytes += int(sib.size)
 except Exception:
     pass
@@ -486,14 +491,19 @@ def monitor():
 t = threading.Thread(target=monitor, daemon=True)
 t.start()
 try:
-    snapshot_download(repo_id=repo_id, local_dir=dest)
+    kwargs = {"repo_id": repo_id, "local_dir": dest}
+    if allow_patterns:
+        kwargs["allow_patterns"] = allow_patterns
+    snapshot_download(**kwargs)
 finally:
     stop_ev.set()
     t.join(timeout=2)
     b, name = calc_dir_bytes(dest)
     print("PROGRESS:" + json.dumps({"loadedBytes": max(b, total_bytes), "totalBytes": max(b, total_bytes), "file": "Complete"}, ensure_ascii=False), flush=True)
 `;
-  await runSpawnStreaming(py, ['-c', pyScript, hfRepo, dest], { env: { ...process.env, HF_HOME: HF_CACHE_DIR } }, (line) => {
+  const args = ['-c', pyScript, hfRepo, dest];
+  if (patternsJson) args.push(patternsJson);
+  await runSpawnStreaming(py, args, { env: { ...process.env, HF_HOME: HF_CACHE_DIR } }, (line) => {
     if (line.startsWith('PROGRESS:')) {
       try {
         const p = JSON.parse(line.slice(9));
@@ -617,7 +627,7 @@ const server = http.createServer(async (req, res) => {
 
       return sendJson(res, req, 200, {
         ok: true,
-        bridgeVersion: '1.2.2',
+        bridgeVersion: '1.2.3',
         rootDir: ROOT_DIR,
         zones: ZONES,
         counts: {
@@ -723,18 +733,40 @@ const server = http.createServer(async (req, res) => {
             await fsp.unlink(txtTmp).catch(() => {});
           }
         } else {
-          emit({ type: 'progress', pct: 5, phase: `Step 1/3: Checking MacBook runtime for ${engine}...` });
+          emit({ type: 'progress', pct: 4, phase: `Step 1/3: Checking MacBook runtime for ${engine}...` });
           const py = await ensureVenvReady();
           const currentTts = await probeTtsAndVenv();
           const needPkgs = [];
           if (engine === 'edge-tts' && !currentTts.pythonPackages?.edge_tts) needPkgs.push('edge-tts');
           if (engine === 'kitten-tts' && !currentTts.pythonPackages?.kittentts) needPkgs.push('kittentts', 'soundfile', 'huggingface_hub');
           if (engine === 'kokoro' && !currentTts.pythonPackages?.kokoro) needPkgs.push('kokoro', 'soundfile', 'numpy', 'huggingface_hub');
+          if (engine === 'nara-mini-v1' || engine === 'nara-browser') {
+            if (!currentTts.pythonPackages?.huggingface_hub) needPkgs.push('huggingface_hub');
+          }
           if (needPkgs.length) {
-            await installPipPackagesStreaming(py, needPkgs, emit, 6, 14);
+            await installPipPackagesStreaming(py, needPkgs, emit, 6, 12);
           }
 
-          emit({ type: 'progress', pct: 22, phase: `Step 2/3: Running ${engine} (${voice})...` });
+          if (engine === 'nara-mini-v1' || engine === 'nara-browser') {
+            const voiceId = (voice || 'shoon').toLowerCase();
+            const naraDest = path.join(ZONES.tts, 'nara-mini-v1');
+            const needModel = !fs.existsSync(path.join(naraDest, 'onnx', voiceId, 'encoder.onnx')) || !fs.existsSync(path.join(naraDest, 'frontend', 'nara_frontend.py'));
+            if (needModel) {
+              await downloadHfRepoStreaming(
+                py,
+                'YeeNyunn/nara-mini-v1',
+                naraDest,
+                emit,
+                8,
+                42,
+                ['frontend/**', 'config.json', 'inference_config.json', `onnx/${voiceId}/**`]
+              );
+            }
+            emit({ type: 'progress', pct: 52, phase: `Step 2/3: Running Nara Mini v1 (${voiceId}) ONNX on Mac...` });
+          } else {
+            emit({ type: 'progress', pct: 22, phase: `Step 2/3: Running ${engine} (${voice})...` });
+          }
+
           const runner = path.join(ROOT_DIR, 'bridge', 'ai_runner.py');
           const txtTmp = path.join(os.tmpdir(), `htet-tts-${Date.now()}.txt`);
           await fsp.writeFile(txtTmp, text, 'utf8');
@@ -947,6 +979,7 @@ const server = http.createServer(async (req, res) => {
         }
         const pkgList = Array.isArray(body.pipPackages) ? body.pipPackages.filter(p => /^[a-zA-Z0-9._\-\[\]]+$/.test(p)) : [];
         const hfRepo = body.hfRepo && /^[a-zA-Z0-9._\-]+\/[a-zA-Z0-9._\-]+$/.test(body.hfRepo) ? body.hfRepo : '';
+        const allowPatterns = Array.isArray(body.allowPatterns) ? body.allowPatterns.map(s => String(s)).filter(Boolean) : null;
         const subDir = sanitizeFileName(body.subDir || (hfRepo ? hfRepo.split('/')[1] : 'pack'));
         emit({ type: 'progress', pct: 3, phase: 'Preparing Python environment on MacBook...' });
         const py = await ensureVenvReady();
@@ -956,7 +989,7 @@ const server = http.createServer(async (req, res) => {
         if (hfRepo) {
           const dest = path.join(body.zone === 'tts' ? ZONES.tts : ZONES.models, subDir);
           try {
-            await downloadHfRepoStreaming(py, hfRepo, dest, emit, pkgList.length ? 26 : 6, pkgList.length ? 70 : 90);
+            await downloadHfRepoStreaming(py, hfRepo, dest, emit, pkgList.length ? 26 : 6, pkgList.length ? 70 : 90, allowPatterns);
           } catch (dlErr) {
             const check = await inspectModelWeightsDir(dest);
             if (!check.hasWeights) await fsp.rm(dest, { recursive: true, force: true }).catch(() => {});

@@ -4,7 +4,7 @@
  * Supports Android, iOS, iPadOS, macOS, and Windows
  */
 
-const CACHE_NAME = 'htet-pwa-v11.2';
+const CACHE_NAME = 'htet-pwa-v11.3';
 const CORE_SHELL_ASSETS = [
   './',
   './index.html',
@@ -162,6 +162,7 @@ self.addEventListener('fetch', (event) => {
     url.origin !== self.location.origin ||
     url.pathname.startsWith('/api/') ||
     url.pathname.startsWith('/studio') ||
+    url.pathname.includes('/studio-') ||
     url.pathname.startsWith('/media/') ||
     url.pathname === '/rss.xml' ||
     url.pathname === '/feed.xml' ||

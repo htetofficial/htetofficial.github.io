@@ -85,6 +85,165 @@ def cmd_tts(args):
     segments = split_tts_segments(text, 420)
     total_segs = len(segments)
 
+    if engine in ("nara-mini-v1", "nara-browser"):
+        import math
+        import re
+        import wave
+        import numpy as np
+        import onnxruntime as ort
+        from pathlib import Path
+
+        voice_id = (voice or "shoon").strip().lower()
+        if voice_id not in ("shoon", "htet-myat", "thazin", "ko-banyar"):
+            voice_id = "shoon"
+        model_dir = Path(ROOT) / "ai" / "tts" / "nara-mini-v1"
+        voice_folder = model_dir / "onnx" / voice_id
+        if not (voice_folder / "encoder.onnx").exists() or not (model_dir / "frontend" / "nara_frontend.py").exists():
+            from huggingface_hub import snapshot_download
+            emit_progress(12, f"Downloading Nara Mini v1 ({voice_id}) into ~/HtetStudioLocal...", "YeeNyunn/nara-mini-v1")
+            snapshot_download(
+                repo_id="YeeNyunn/nara-mini-v1",
+                local_dir=str(model_dir),
+                allow_patterns=["frontend/**", "config.json", "inference_config.json", f"onnx/{voice_id}/**"]
+            )
+
+        if str(model_dir) not in sys.path:
+            sys.path.insert(0, str(model_dir))
+        import frontend.g2p_my as g2p_module
+        from frontend.my_numbers import verbalize
+        from frontend.nara_frontend import phonemize, prepare_names
+
+        g2p_module._LATIN_RUN = re.compile(r"[A-Za-zæðθŋʒɐ-ʯᵻˈˌː]+(?:'[A-Za-zæðθŋʒɐ-ʯᵻˈˌː]+)?")
+        en_ipa_map = {
+            'the': 'ðə', 'and': 'ænd', 'of': 'ʌv', 'to': 'tuː', 'in': 'ɪn', 'is': 'ɪz', 'it': 'ɪt',
+            'for': 'fɔːɹ', 'that': 'ðæt', 'with': 'wɪð', 'as': 'æz', 'on': 'ɑn', 'are': 'ɑːɹ', 'be': 'biː',
+            'feminism': 'ˈfɛmɪnɪzəm', 'feminist': 'ˈfɛmɪnɪst', 'femininity': 'ˌfɛmɪˈnɪnəti',
+            'gender': 'ˈdʒɛndəɹ', 'democracy': 'dɪˈmɑkɹəsi', 'federal': 'ˈfɛdəɹəl',
+            'myanmar': 'ˈmjɑːnmɑːɹ', 'htet': 'tɛt', 'nara': 'ˈnɑɹə', 'ai': 'ˌeɪ ˈaɪ',
+            'media': 'ˈmiːdiə', 'article': 'ˈɑːɹtɪkəl', 'research': 'ɹɪˈsɜːɹtʃ',
+        }
+        latin_re = re.compile(r'[A-Za-z]')
+        latin_run_re = re.compile(r"[A-Za-z][A-Za-z'\-. ]*[A-Za-z]|[A-Za-z]")
+        letter_ipa = {c: p for c, p in zip("abcdefghijklmnopqrstuvwxyz", [
+            'eɪ','biː','siː','diː','iː','ɛf','dʒiː','eɪtʃ','aɪ','dʒeɪ','keɪ','ɛl','ɛm',
+            'ɛn','oʊ','piː','kjuː','ɑːɹ','ɛs','tiː','juː','viː','ˈdʌbəljuː','ɛks','waɪ','ziː'
+        ])}
+        en_rules = [
+            ('tion', 'ʃən'), ('sion', 'ʒən'), ('igh', 'aɪ'), ('tch', 'tʃ'), ('dge', 'dʒ'),
+            ('ch', 'tʃ'), ('sh', 'ʃ'), ('th', 'θ'), ('ph', 'f'), ('ng', 'ŋ'), ('ck', 'k'),
+            ('ee', 'iː'), ('ea', 'iː'), ('oo', 'uː'), ('ou', 'aʊ'), ('ow', 'oʊ'), ('ai', 'eɪ'),
+            ('ay', 'eɪ'), ('er', 'əɹ'), ('ar', 'ɑːɹ'), ('or', 'ɔːɹ'),
+        ]
+        en_map = {'a':'æ','b':'b','c':'k','d':'d','e':'ɛ','f':'f','g':'ɡ','h':'h','i':'ɪ','j':'dʒ','k':'k','l':'l','m':'m','n':'n','o':'ɑ','p':'p','q':'k','r':'ɹ','s':'s','t':'t','u':'ʌ','v':'v','w':'w','x':'ks','y':'j','z':'z'}
+
+        def en_word_ipa(w):
+            cl = re.sub(r"[^a-z]", "", w.lower())
+            if not cl:
+                return ""
+            if cl in en_ipa_map:
+                return en_ipa_map[cl]
+            if w.isupper() and 2 <= len(cl) <= 5:
+                return " ".join(letter_ipa.get(c, c) for c in cl)
+            out_p, idx_w = [], 0
+            while idx_w < len(cl):
+                hit = False
+                for g, p in en_rules:
+                    if cl.startswith(g, idx_w):
+                        out_p.append(p)
+                        idx_w += len(g)
+                        hit = True
+                        break
+                if hit:
+                    continue
+                if cl[idx_w] == 'e' and idx_w == len(cl) - 1 and len(cl) > 2:
+                    idx_w += 1
+                    continue
+                out_p.append(en_map.get(cl[idx_w], ''))
+                idx_w += 1
+            return "".join(out_p)
+
+        def en_to_tokens(txt):
+            if not latin_re.search(txt):
+                return txt
+            out_t, last_i = [], 0
+            for m in latin_run_re.finditer(txt):
+                out_t.append(txt[last_i:m.start()])
+                ws = re.findall(r"[A-Za-z]+(?:'[A-Za-z]+)?", m.group(0))
+                out_t.append(" ".join(p for p in (en_word_ipa(w) for w in ws) if p))
+                last_i = m.end()
+            out_t.append(txt[last_i:])
+            return re.sub("  +", " ", "".join(out_t)).strip()
+
+        emit_progress(52, f"Loading Nara Mini v1 ({voice_id}) ONNX engine on MacBook...", "CPU Multi-Thread")
+        meta = json.loads((voice_folder / "voice.json").read_text(encoding="utf-8"))
+        vocab = meta["vocab"]
+        centers = np.asarray(meta["centers"])
+        styles = meta["styles"]
+        so = ort.SessionOptions()
+        so.intra_op_num_threads = max(2, min(6, os.cpu_count() or 4))
+        so.inter_op_num_threads = 1
+        encoder = ort.InferenceSession(str(voice_folder / "encoder.onnx"), so, providers=["CPUExecutionProvider"])
+        decoder = ort.InferenceSession(str(voice_folder / "decoder.onnx"), so, providers=["CPUExecutionProvider"])
+
+        phrases = split_tts_segments(verbalize(text), max_chars=140)
+        total_p = len(phrases)
+        sample_rate = 24000
+        audio_parts = []
+        for idx, phrase in enumerate(phrases):
+            pct = 55 + ((idx / max(1, total_p)) * 37)
+            emit_progress(pct, f"Nara Mini v1 ({voice_id}): Synthesizing phrase {idx + 1}/{total_p}...", phrase[:52])
+            chars = phonemize(en_to_tokens(prepare_names(phrase)))
+            tokens = [vocab[c] for c in chars if c in vocab][:506]
+            if not tokens:
+                continue
+            s_idx = int(np.argmin(np.abs(centers - len(tokens))))
+            style = np.asarray([styles[s_idx]], dtype=np.float32)
+            durations, prosody, encoded_text = encoder.run(
+                ["durations", "prosody", "text"],
+                {"tokens": np.asarray([[0, *tokens, 0]], dtype=np.int64), "style": style}
+            )
+            durs = np.maximum(1, np.rint(durations[0] / rate).astype(np.int64))
+            if durs.sum() < 1 or durs.sum() > 20000:
+                continue
+            raw_s = decoder.run(None, {
+                "prosody": np.repeat(prosody, durs, axis=2),
+                "text": np.repeat(encoded_text, durs, axis=2),
+                "style": style,
+            })[0].reshape(-1)
+            if raw_s.size < 1200 or not np.isfinite(raw_s).all():
+                continue
+            clipped = np.clip(raw_s, -1.0, 1.0).astype(np.float32)
+            mask = np.abs(clipped) >= 0.008
+            if mask.any():
+                ix = np.flatnonzero(mask)
+                clipped = clipped[max(0, int(ix[0]) - 360):min(clipped.size, int(ix[-1]) + 600)]
+            fl = min(240, clipped.size // 4)
+            if fl > 1:
+                ramp = 0.5 - 0.5 * np.cos(np.linspace(0.0, math.pi, fl, dtype=np.float32))
+                clipped[:fl] *= ramp
+                clipped[-fl:] *= ramp[::-1]
+            audio_parts.append(clipped)
+            pause_sec = 0.38 if phrase.endswith(("။", ".", "!", "?")) else 0.20
+            audio_parts.append(np.zeros(int(sample_rate * pause_sec), dtype=np.float32))
+
+        if not audio_parts:
+            raise RuntimeError("Nara Mini v1 produced empty audio — check text input.")
+
+        merged = np.clip(np.concatenate(audio_parts), -1.0, 1.0)
+        emit_progress(94, f"Encoding compact {fmt.upper()} (48k mono) via ffmpeg...", f"{round(merged.size / sample_rate, 1)}s audio")
+        wav_tmp = out_path if out_path.endswith(".wav") else out_path + ".wav"
+        with wave.open(wav_tmp, "wb") as wf:
+            wf.setparams((1, 2, sample_rate, 0, "NONE", "not compressed"))
+            wf.writeframes((merged * 32767).astype("<i2").tobytes())
+        if wav_tmp != out_path:
+            ffmpeg_bin = shutil.which("ffmpeg") or "/opt/homebrew/bin/ffmpeg"
+            if not os.path.exists(ffmpeg_bin):
+                raise RuntimeError("ffmpeg not found on MacBook — click 1-Click Setup in Local+AI tab.")
+            subprocess.run([ffmpeg_bin, "-y", "-i", wav_tmp, "-ac", "1", "-ar", str(sample_rate), "-codec:a", "libmp3lame", "-b:a", "48k", out_path], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            os.remove(wav_tmp)
+        emit_progress(100, f"Nara Mini v1 ({voice_id}) Audio Ready ✓", out_path)
+        return {"ok": True, "engine": "nara-mini-v1", "voice": voice_id, "out": out_path}
+
     if engine == "edge-tts":
         import asyncio
         import tempfile
