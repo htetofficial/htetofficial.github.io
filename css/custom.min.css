@@ -479,16 +479,16 @@ body:has(#back-to-top-progress-btn) #back-to-top{display: none !important;}
 @keyframes popoverFadeIn{from{opacity: 0;transform: translate(-50%, -90%) scale(0.95);}
 to{opacity: 1;transform: translate(-50%, -100%) scale(1);}
 }
-.inline-citation-badge{display: inline-flex;align-items: baseline;padding: 0.12rem 0.48rem;margin: 0 0.2rem;border-radius: 6px;background-color: var(--accent-vermilion-soft);color: var(--accent-vermilion);font-family: inherit;font-size: 0.88em;font-weight: 500;text-decoration: none;cursor: pointer;border: 1px solid rgba(184, 58, 45, 0.28);transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);user-select: none;vertical-align: baseline;white-space: normal;word-break: break-word;max-width: 100%;line-height: normal;}
+.inline-citation-badge,.studio-inline-cite{display: inline-flex;align-items: baseline;padding: 0.12rem 0.48rem;margin: 0 0.2rem;border-radius: 6px;background-color: var(--accent-vermilion-soft);color: var(--accent-vermilion);font-family: inherit;font-size: 0.88em;font-weight: 500;text-decoration: none !important;cursor: pointer;border: 1px solid rgba(184, 58, 45, 0.28);transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);user-select: none;vertical-align: baseline;white-space: normal;word-break: break-word;max-width: 100%;line-height: normal;}
 .table-responsive-wrapper{max-width: 100%;overflow-x: auto;-webkit-overflow-scrolling: touch;}
 .article-prose table,
 .geopolitical-matrix-table,
 .table-responsive-wrapper table{max-width: 100%;display: block;overflow-x: auto;-webkit-overflow-scrolling: touch;}
 #citations-list li{overflow-wrap: anywhere;word-break: break-word;max-width: 100%;}
-.inline-citation-badge:hover,
+.inline-citation-badge:hover,.studio-inline-cite:hover,
 .inline-citation-badge:focus-visible,
 .inline-citation-badge.is-active{background-color: var(--accent-vermilion);color: #FFFFFF !important;border-color: var(--accent-vermilion);box-shadow: 0 2px 10px var(--accent-vermilion-glow);transform: translateY(-1px);outline: none;}
-.inline-citation-badge .cite-num-sup{font-size: 0.74em;font-weight: 700;margin-left: 0.25rem;opacity: 0.95;letter-spacing: -0.02em;}
+.inline-citation-badge .cite-num-sup,.studio-inline-cite .cite-num-sup{font-size: 0.74em;font-weight: 700;margin-left: 0.25rem;opacity: 0.95;letter-spacing: -0.02em;}
 @keyframes citationPulse{0%{box-shadow: 0 0 0 0 var(--accent-vermilion-glow);background-color: var(--accent-vermilion-soft);}
 35%{box-shadow: 0 0 0 10px rgba(184, 58, 45, 0.4);background-color: rgba(184, 58, 45, 0.22);}
 100%{box-shadow: 0 0 0 0 transparent;}

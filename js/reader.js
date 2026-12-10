@@ -364,15 +364,22 @@
 
       const categoryEl = document.getElementById('article-category');
       if (categoryEl) {
-        const cats = (lang === 'mm')
+        const primaryCats = (lang === 'mm')
           ? (article.categories_mm || (article.category_mm ? [article.category_mm] : []))
           : (article.categories_en || (article.category_en ? [article.category_en] : []));
-        categoryEl.innerHTML = cats.map(c => `
+        const secondaryCats = Array.isArray(article.secondary_categories) ? article.secondary_categories : [];
+        const primaryHtml = primaryCats.map(c => `
           <a href="articles.html?category=${encodeURIComponent(c)}" class="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-cream dark:bg-stone-900 hover:bg-taupe-light text-charcoal border border-hairline text-xs font-sans-ui transition-colors shadow-2xs">
             <i class="ri-folder-2-line text-vermilion"></i>
             <span>${c}</span>
           </a>
         `).join('');
+        const secHtml = secondaryCats.filter(c => !primaryCats.includes(c)).map(c => `
+          <span class="inline-flex items-center px-2.5 py-1 rounded-full bg-ivory dark:bg-stone-800/70 text-muted border border-hairline/80 text-[11px] font-sans-ui">
+            ${c}
+          </span>
+        `).join('');
+        categoryEl.innerHTML = primaryHtml + secHtml;
       }
 
       const dateEl = document.getElementById('article-date');
@@ -462,13 +469,18 @@
       const contentContainer = document.getElementById('article-content-body');
       if (contentContainer) {
         let bodyHtml = (lang === 'mm') ? (article.content_mm || article.content_en || '') : (article.content_en || article.content_mm || '');
-        const methHtml = (lang === 'mm') ? (article.methodology_mm || article.methodology_en || '') : (article.methodology_en || article.methodology_mm || '');
+        const rawMeth = (lang === 'mm') ? (article.methodology_mm || article.methodology_en || '') : (article.methodology_en || article.methodology_mm || '');
+        const methHtml = this.formatMethodologyHtml(rawMeth);
         if (methHtml) {
           bodyHtml = `<div class="callout-card callout-editorial mb-6"><p><strong>${lang === 'mm' ? '🔬 သုတေသန နည်းစနစ် (Research Methodology)' : '🔬 Research Methodology'}</strong></p>${methHtml}</div>` + bodyHtml;
         }
         if (article._isPreview) {
           bodyHtml = `<div class="callout-card callout-amber mb-6"><p><strong>🔒 Private Draft Preview</strong> — Unlisted reviewer link (noindex).</p></div>` + bodyHtml;
         }
+
+        // Append Publication & Academic Record Card cleanly if structured metadata exists
+        const pubCardHtml = this.buildPublicationRecordCardHtml(article, lang);
+        if (pubCardHtml) bodyHtml += pubCardHtml;
         
         // Auto-format plain-text content if no HTML markup tags are present
         if (bodyHtml && !/<[a-z][\s\S]*>/i.test(bodyHtml)) {
@@ -761,6 +773,63 @@
       return String(n).split('').map(d => myanmarDigits[parseInt(d, 10)] || d).join('');
     },
 
+    formatMethodologyHtml(raw) {
+      const s = String(raw || '').trim();
+      if (!s) return '';
+      if (/<(?:p|ul|ol|div|h[1-6]|li)\b/i.test(s)) return s;
+      const lines = s.split(/\n+/).map(l => l.trim()).filter(Boolean);
+      const out = [];
+      let inList = false;
+      for (const line of lines) {
+        const listM = line.match(/^(?:[-•*]|\d+\.)\s+(.+)$/);
+        if (listM) {
+          if (!inList) { out.push('<ul class="list-disc pl-5 space-y-1 text-sm">'); inList = true; }
+          out.push(`<li>${this.escapeBasic(listM[1])}</li>`);
+        } else {
+          if (inList) { out.push('</ul>'); inList = false; }
+          const kv = line.match(/^([^:]{2,40}):\s+(.+)$/);
+          if (kv) out.push(`<p class="text-sm leading-relaxed mt-1.5"><strong>${this.escapeBasic(kv[1])}:</strong> ${this.escapeBasic(kv[2])}</p>`);
+          else out.push(`<p class="text-sm leading-relaxed mt-1.5">${this.escapeBasic(line)}</p>`);
+        }
+      }
+      if (inList) out.push('</ul>');
+      return out.join('\n');
+    },
+
+    buildPublicationRecordCardHtml(article, lang) {
+      if (!article) return '';
+      const pm = article.publication_meta || {};
+      const rows = [
+        [lang === 'mm' ? 'စာရေးသူ (Author)' : 'Author', article.author || pm.author],
+        [lang === 'mm' ? 'စာမူအမျိုးအစား' : 'Article Type', article.article_type || pm.articleType],
+        [lang === 'mm' ? 'ဘာသာရပ်နယ်ပယ်' : 'Discipline', article.discipline || pm.discipline],
+        [lang === 'mm' ? 'ဘာသာစကား' : 'Language', article.language_label || pm.languageLabel],
+        [lang === 'mm' ? 'မူရင်းရက်စွဲ' : 'Manuscript Date', article.date],
+        [lang === 'mm' ? 'အခြေအနေ' : 'Publication Status', pm.publicationStatus],
+        [lang === 'mm' ? 'ထုတ်ဝေသည့်နေရာ' : 'Publication Venue', article.publication_venue || pm.publicationVenue],
+        ['Version', article.pub_version || pm.pubVersion],
+        ['Peer Review', article.peer_review_status || pm.peerReviewStatus],
+        ['DOI / ISSN', article.doi_issn || pm.doiIssn],
+        ['Funding', article.funding || pm.funding],
+        [lang === 'mm' ? 'မှတ်တမ်း' : 'History', article.publication_history || pm.history]
+      ].filter(([, val]) => String(val || '').trim().length > 0);
+      if (!rows.length) return '';
+      return `
+        <section class="callout-card callout-amber mt-8 mb-4 not-prose" aria-label="Publication Metadata">
+          <p class="font-bold text-sm text-charcoal mb-2.5 flex items-center gap-1.5">
+            <i class="ri-book-open-line text-vermilion"></i>
+            <span>${lang === 'mm' ? 'ထုတ်ဝေမှုနှင့် ပညာရပ်ဆိုင်ရာ မှတ်တမ်း (Publication History / Journal)' : 'Publication History &amp; Academic Record'}</span>
+          </p>
+          <dl class="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-2 text-xs">
+            ${rows.map(([k, v]) => `<div><dt class="text-[10px] uppercase tracking-wider text-muted font-semibold">${this.escapeBasic(k)}</dt><dd class="text-charcoal font-medium break-words">${this.escapeBasic(v)}</dd></div>`).join('')}
+          </dl>
+        </section>`;
+    },
+
+    escapeBasic(s) {
+      return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    },
+
     // --------------------------------------------------------------------------
     // 5. Interactive Inline Citations Engine
     // --------------------------------------------------------------------------
@@ -771,6 +840,22 @@
       }
 
       this.parsedCitations = this.parseAllCitations(rawCitations);
+
+      // Hydrate Studio-inserted <a class="studio-inline-cite" data-cite-idx="N"> anchors cleanly
+      container.querySelectorAll('a.studio-inline-cite[data-cite-idx]').forEach(anchor => {
+        const num = parseInt(anchor.dataset.citeIdx || '0', 10);
+        const citeData = this.parsedCitations[num - 1];
+        if (!citeData) return;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'inline-citation-badge';
+        btn.dataset.citeIdx = String(num);
+        btn.dataset.citeTarget = `cite-${num}`;
+        btn.setAttribute('aria-label', `Citation [${num}]: ${citeData.author} ${citeData.year}`.trim());
+        btn.innerHTML = `${this.escapeBasic(citeData.shortBadge)}<sup class="cite-num-sup">[${num}]</sup>`;
+        anchor.replaceWith(btn);
+      });
+
       const citeRegex = /\(([A-Za-z\s.,&'\-–]+?(?:\(\d{4}\))?),\s*(\d{4}(?:,\s*[A-Za-z]+)?)\)|\[(\d{1,3})\]/g;
 
       // Find eligible text nodes using TreeWalker
@@ -845,7 +930,9 @@
           btn.dataset.citeIdx = citeNum;
           btn.dataset.citeTarget = `cite-${citeNum}`;
           btn.setAttribute('aria-label', `Citation [${citeNum}]: ${citeData.author || ''} ${citeData.year || ''}`.trim());
-          btn.innerHTML = match[3] ? `<sup class="cite-num-sup">[${citeNum}]</sup>` : `${match[0]}<sup class="cite-num-sup">[${citeNum}]</sup>`;
+          btn.innerHTML = match[3]
+            ? `${this.escapeBasic(citeData.shortBadge)}<sup class="cite-num-sup">[${citeNum}]</sup>`
+            : `${this.escapeBasic(match[0])}<sup class="cite-num-sup">[${citeNum}]</sup>`;
           fragment.appendChild(btn);
         } else {
           fragment.appendChild(document.createTextNode(match[0]));
@@ -897,32 +984,58 @@
 
     parseAllCitations(citations) {
       return citations.map((c, idx) => {
-        const urlMatch = c.match(/https?:\/\/[^\s]+/);
+        const cleanRaw = String(c || '').replace(/^\[\d+\]\s*|^\d+\.\s*/, '').replace(/\s+/g, ' ').trim();
+        const urlMatch = cleanRaw.match(/https?:\/\/[^\s"'<>]+/i);
         const url = urlMatch ? urlMatch[0].replace(/[.,)>]+$/, '') : '';
-        const cleanC = c.replace(/Retrieved from.*$/i, '').trim();
-        const yearRegex = /\((\d{4}[^)]*)\)/g;
-        const yearMatches = [...cleanC.matchAll(yearRegex)];
-        const year = yearMatches.length > 0 ? yearMatches[yearMatches.length - 1][1] : '';
+        const doiMatch = cleanRaw.match(/\b10\.\d{4,9}\/[-._;()/:A-Z0-9]+\b/i);
+        const doi = doiMatch ? doiMatch[0].replace(/[.,)]+$/, '') : '';
 
-        const firstParenIdx = cleanC.search(/\(\d{4}/);
-        let author = firstParenIdx !== -1 ? cleanC.substring(0, firstParenIdx).replace(/\.\s*$/, '').trim() : 'Reference';
+        const withoutUrl = cleanRaw.replace(/Retrieved from\s*/i, '').replace(/https?:\/\/[^\s"'<>]+/gi, '').trim();
+        const yearMatch = withoutUrl.match(/\((\d{4}[a-z]?|n\.d\.)\)/i);
+        const year = yearMatch ? yearMatch[1] : ((withoutUrl.match(/\b(19\d{2}|20\d{2})\b/) || [])[1] || '');
 
-        let title = '';
-        if (yearMatches.length > 0) {
-          const lastYearMatch = yearMatches[yearMatches.length - 1];
-          const afterYear = cleanC.substring(lastYearMatch.index + lastYearMatch[0].length).replace(/^[\s.:]+/, '');
-          const periodIdx = afterYear.indexOf('. ');
-          title = periodIdx !== -1 ? afterYear.substring(0, periodIdx) : afterYear;
+        let author = 'Reference';
+        let afterAuthor = withoutUrl;
+        if (yearMatch && yearMatch.index > 0) {
+          author = withoutUrl.slice(0, yearMatch.index).replace(/[.,\s]+$/, '').trim() || 'Reference';
+          afterAuthor = withoutUrl.slice(yearMatch.index + yearMatch[0].length).replace(/^[\s.:,]+/, '');
+        } else {
+          const dotSplit = withoutUrl.split(/\.\s+/);
+          if (dotSplit.length >= 2 && dotSplit[0].length <= 60) {
+            author = dotSplit[0].trim();
+            afterAuthor = dotSplit.slice(1).join('. ').trim();
+          }
         }
-        if (!title) title = cleanC;
+
+        let shortAuthor = author;
+        if (/^[A-Za-z\u00C0-\u024F\s.,&'’-]+$/.test(author)) {
+          const parts = author.split(/\s*,\s*&?\s*|\s+&\s+/).map(s => s.trim()).filter(Boolean);
+          const surnames = parts.filter(p => !/^[A-Z]\.?(?:\s*[A-Z]\.?)*$/.test(p.trim())).map(p => p.replace(/[.,]+$/, ''));
+          if (surnames.length === 1) shortAuthor = surnames[0];
+          else if (surnames.length === 2) shortAuthor = `${surnames[0]} & ${surnames[1]}`;
+          else if (surnames.length > 2) shortAuthor = `${surnames[0]} et al.`;
+        } else if (author.length > 24) {
+          shortAuthor = author.slice(0, 22).trim() + '…';
+        }
+
+        const cleanTail = afterAuthor.replace(/^["“]|["”]$/g, '').trim();
+        const periodIdx = cleanTail.search(/\.\s+(?=[A-Z0-9\u1000-\u109F])/);
+        const title = (periodIdx > 4 ? cleanTail.slice(0, periodIdx) : cleanTail).replace(/[.\s]+$/, '').trim() || cleanRaw;
+        const venue = periodIdx > 4 ? cleanTail.slice(periodIdx + 1).replace(/[.\s]+$/, '').trim() : '';
+        const shortBadge = (shortAuthor && shortAuthor !== 'Reference')
+          ? (year ? `${shortAuthor}, ${year}` : shortAuthor)
+          : `Ref ${idx + 1}`;
 
         return {
           idx: idx + 1,
           author,
+          shortAuthor,
+          shortBadge,
           year,
           title,
-          url,
-          raw: c
+          venue,
+          url: url || (doi ? `https://doi.org/${doi}` : ''),
+          raw: cleanRaw
         };
       });
     },
@@ -1002,9 +1115,9 @@
             <i class="ri-close-line text-sm"></i>
           </button>
         </div>
-        <div class="citation-popover-title">${citeData.title}</div>
+        <div class="citation-popover-title">${this.escapeBasic(citeData.title)}</div>
         <div class="citation-popover-author">
-          <span class="font-medium text-charcoal">${citeData.author}</span> • <span class="text-vermilion font-medium">(${citeData.year})</span>
+          <span class="font-medium text-charcoal">${this.escapeBasic(citeData.author)}</span>${citeData.year ? ` • <span class="text-vermilion font-medium">(${this.escapeBasic(citeData.year)})</span>` : ''}${citeData.venue ? ` · <span class="text-muted">${this.escapeBasic(citeData.venue)}</span>` : ''}
         </div>
         <div class="citation-popover-actions">
           ${citeData.url ? `

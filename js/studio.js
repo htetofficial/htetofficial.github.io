@@ -1394,6 +1394,21 @@
     const readMins = Math.max(1, Number($('#field-read-mins').value || $('#stat-read-time').textContent || 3));
     const image = $('#field-cover-url').value.trim();
     const pdf = $('#field-pdf-url').value.trim();
+    const customAuthor = $('#field-author-custom')?.value.trim() || 'ထက် (Htet)';
+    const secondaryCats = ($('#field-secondary-cats')?.value || '').split(/[,၊]+/).map(s => s.trim()).filter(Boolean);
+    const pubMeta = {
+      author: customAuthor,
+      articleType: $('#field-article-type')?.value.trim() || '',
+      discipline: $('#field-discipline')?.value.trim() || '',
+      languageLabel: $('#field-language-label')?.value.trim() || '',
+      publicationVenue: $('#field-pub-venue')?.value.trim() || '',
+      publicationStatus: $('#field-pub-status-note')?.value.trim() || '',
+      pubVersion: $('#field-pub-version')?.value.trim() || '',
+      peerReviewStatus: $('#field-peer-review')?.value.trim() || '',
+      doiIssn: $('#field-doi-issn')?.value.trim() || '',
+      funding: $('#field-funding')?.value.trim() || '',
+      history: $('#field-pub-history')?.value.trim() || ''
+    };
 
     const payload = {
       id: state.editingId || slug || undefined,
@@ -1407,18 +1422,28 @@
       content_mm: contentMm,
       content_en: contentEn || '',
       date,
-      author: 'ထက် (Htet)',
-      author_mm: 'ထက်',
-      author_en: 'Htet',
+      author: customAuthor,
+      author_mm: customAuthor,
+      author_en: customAuthor,
       category_mm: $('#field-cat-mm').value.trim() || 'ဆောင်းပါးနှင့် မှတ်စု',
       category_en: $('#field-cat-en').value.trim() || 'Essay & Notes',
+      secondary_categories: secondaryCats.length ? secondaryCats : undefined,
       tags: $('#field-tags').value.split(',').map(s => s.trim()).filter(Boolean),
       image: image || undefined,
       cover_image: image || undefined,
       source_url: $('#field-source-url').value.trim() || undefined,
       methodology_mm: $('#field-methodology-mm')?.value.trim() || undefined,
       methodology_en: $('#field-methodology-en')?.value.trim() || undefined,
-      publication_history: $('#field-pub-history')?.value.trim() || undefined,
+      article_type: pubMeta.articleType || undefined,
+      discipline: pubMeta.discipline || undefined,
+      language_label: pubMeta.languageLabel || undefined,
+      publication_venue: pubMeta.publicationVenue || undefined,
+      pub_version: pubMeta.pubVersion || undefined,
+      peer_review_status: pubMeta.peerReviewStatus || undefined,
+      doi_issn: pubMeta.doiIssn || undefined,
+      funding: pubMeta.funding || undefined,
+      publication_history: pubMeta.history || undefined,
+      publication_meta: Object.values(pubMeta).some(Boolean) ? pubMeta : undefined,
       references: refs,
       citations: refs,
       seo_title: $('#field-seo-title')?.value.trim() || undefined,
@@ -1512,7 +1537,7 @@
     state.editingId = null;
     $('#editing-banner').classList.add('hidden');
     $('#editing-item-id').textContent = '';
-    ['#field-title-mm', '#field-title-en', '#field-excerpt-mm', '#field-excerpt-en', '#field-slug', '#field-cat-mm', '#field-cat-en', '#field-tags', '#field-cover-url', '#field-pdf-url', '#field-source-url', '#field-references', '#field-methodology-mm', '#field-methodology-en', '#field-pub-history', '#field-seo-title', '#field-seo-desc', '#field-canonical-url', '#field-scheduled-at', '#private-preview-url-out'].forEach(sel => {
+    ['#field-title-mm', '#field-title-en', '#field-excerpt-mm', '#field-excerpt-en', '#field-slug', '#field-cat-mm', '#field-cat-en', '#field-secondary-cats', '#field-tags', '#field-cover-url', '#field-pdf-url', '#field-source-url', '#field-references', '#field-methodology-mm', '#field-methodology-en', '#field-author-custom', '#field-article-type', '#field-discipline', '#field-language-label', '#field-pub-venue', '#field-pub-status-note', '#field-pub-version', '#field-peer-review', '#field-doi-issn', '#field-funding', '#field-pub-history', '#field-seo-title', '#field-seo-desc', '#field-canonical-url', '#field-scheduled-at', '#private-preview-url-out'].forEach(sel => {
       if ($(sel)) $(sel).value = '';
     });
     $('#private-preview-url-out')?.classList.add('hidden');
@@ -1551,6 +1576,9 @@
     $('#field-date').value = (item.date || '').slice(0, 10) || new Date().toISOString().slice(0, 10);
     $('#field-cat-mm').value = item.category_mm || item.tag_mm || '';
     $('#field-cat-en').value = item.category_en || item.tag_en || '';
+    if ($('#field-secondary-cats')) {
+      $('#field-secondary-cats').value = Array.isArray(item.secondary_categories) ? item.secondary_categories.join(', ') : '';
+    }
     $('#field-tags').value = Array.isArray(item.tags) ? item.tags.join(', ') : '';
     $('#field-cover-url').value = item.image || item.cover_image || '';
     $('#field-pdf-url').value = item.pdf_file || item.pdf_download || item.pdf_url || '';
@@ -1558,7 +1586,18 @@
     $('#field-references').value = Array.isArray(item.references || item.citations) ? (item.references || item.citations).join('\n') : '';
     $('#field-methodology-mm').value = item.methodology_mm || '';
     if ($('#field-methodology-en')) $('#field-methodology-en').value = item.methodology_en || '';
-    $('#field-pub-history').value = item.publication_history || '';
+    const pm = item.publication_meta || {};
+    if ($('#field-author-custom')) $('#field-author-custom').value = item.author || pm.author || '';
+    if ($('#field-article-type')) $('#field-article-type').value = item.article_type || pm.articleType || '';
+    if ($('#field-discipline')) $('#field-discipline').value = item.discipline || pm.discipline || '';
+    if ($('#field-language-label')) $('#field-language-label').value = item.language_label || pm.languageLabel || '';
+    if ($('#field-pub-venue')) $('#field-pub-venue').value = item.publication_venue || pm.publicationVenue || '';
+    if ($('#field-pub-status-note')) $('#field-pub-status-note').value = pm.publicationStatus || '';
+    if ($('#field-pub-version')) $('#field-pub-version').value = item.pub_version || pm.pubVersion || '';
+    if ($('#field-peer-review')) $('#field-peer-review').value = item.peer_review_status || pm.peerReviewStatus || '';
+    if ($('#field-doi-issn')) $('#field-doi-issn').value = item.doi_issn || pm.doiIssn || '';
+    if ($('#field-funding')) $('#field-funding').value = item.funding || pm.funding || '';
+    $('#field-pub-history').value = item.publication_history || pm.history || '';
     $('#field-seo-title').value = item.seo_title || '';
     $('#field-seo-desc').value = item.seo_description || '';
     $('#field-canonical-url').value = item.canonical_url || '';
@@ -1610,6 +1649,8 @@
       $('#field-excerpt-en').value = p.excerpt_en || p.abstract_en || '';
       if ($('#field-methodology-mm')) $('#field-methodology-mm').value = p.methodology_mm || '';
       if ($('#field-methodology-en')) $('#field-methodology-en').value = p.methodology_en || '';
+      if ($('#field-secondary-cats') && Array.isArray(p.secondary_categories)) $('#field-secondary-cats').value = p.secondary_categories.join(', ');
+      if ($('#field-pub-history') && p.publication_history) $('#field-pub-history').value = p.publication_history;
       if (Array.isArray(p.references) && $('#field-references')) $('#field-references').value = p.references.join('\n');
       $('#editor-mm').innerHTML = p.content_mm || '';
       $('#editor-en').innerHTML = p.content_en || '';
@@ -1631,14 +1672,21 @@
       }
       return items.map((ref, idx) => {
         const n = idx + 1;
+        const p = window.HtetStudioResearch?.parseReferenceItem
+          ? window.HtetStudioResearch.parseReferenceItem(ref, idx)
+          : { shortBadge: `[${n}]`, raw: ref.replace(/^\[\d+\]\s*|^\d+\.\s*/, ''), url: '' };
         return `
           <div class="group flex items-start justify-between gap-2 p-2 rounded-xl bg-card border border-hairline text-[11px] leading-snug">
             <div class="min-w-0 flex-1">
-              <span class="font-mono font-bold text-vermilion mr-1">[${n}]</span>
-              <span class="text-charcoal break-words">${escapeHtml(ref.replace(/^\[\d+\]\s*|^\d+\.\s*/, ''))}</span>
+              <div class="flex flex-wrap items-center gap-1.5 mb-0.5">
+                <span class="font-mono font-bold text-vermilion">[${n}]</span>
+                <span class="px-1.5 py-0.5 rounded bg-vermilion/10 text-vermilion font-semibold text-[10px]">${escapeHtml(p.shortBadge)}</span>
+              </div>
+              <span class="text-charcoal break-words">${escapeHtml(p.raw)}</span>
+              ${p.url ? `<div class="mt-0.5 truncate"><a href="${escapeHtml(p.url)}" target="_blank" rel="noopener noreferrer" class="text-[10px] font-mono text-vermilion hover:underline">${escapeHtml(p.url)} ↗</a></div>` : ''}
             </div>
             <div class="flex items-center gap-1 shrink-0">
-              <button type="button" data-ref-insert="${n}" class="px-1.5 py-0.5 rounded bg-vermilion/10 text-vermilion font-mono font-bold hover:bg-vermilion hover:text-white transition-colors cursor-pointer" title="Insert [${n}] at cursor">+[${n}]</button>
+              <button type="button" data-ref-insert="${n}" class="px-1.5 py-0.5 rounded bg-vermilion/10 text-vermilion font-mono font-bold hover:bg-vermilion hover:text-white transition-colors cursor-pointer" title="Insert interactive (${p.shortBadge}) [${n}] citation at cursor">+Cite</button>
               <button type="button" data-ref-copy="${idx}" class="px-1.5 py-0.5 rounded bg-cream border border-hairline text-muted hover:text-charcoal cursor-pointer" title="Copy">Copy</button>
               <button type="button" data-ref-remove="${idx}" class="px-1.5 py-0.5 rounded text-muted hover:text-rose-600 cursor-pointer" aria-label="Remove reference ${n}" title="Remove">×</button>
             </div>
@@ -2415,9 +2463,11 @@
    * Event Wiring & Bootstrap
    * ====================================================================== */
   const CATEGORY_PRESETS = [
+    { mm: 'ရုပ်ရှင်နှင့် မီဒီယာလေ့လာရေး', en: 'Film & Media Studies', key: 'gender' },
+    { mm: 'ကျား၊မ တန်းတူရေးနှင့် ဖီမင်နစ်အမြင်', en: 'Gender Justice & Feminism', key: 'gender' },
+    { mm: 'LGBTQ+ နှင့် Queer လေ့လာရေး', en: 'LGBTQ+ & Queer Studies', key: 'gender' },
     { mm: 'နိုင်ငံရေးနှင့် လူ့အခွင့်အရေး', en: 'Politics & Rights', key: 'human-rights' },
     { mm: 'နိုင်ငံရေးဒဿနိကဗေဒ', en: 'Political Philosophy', key: 'philosophy' },
-    { mm: 'ကျား၊မ တန်းတူရေးနှင့် ဖီမင်နစ်အမြင်', en: 'Gender Justice & Feminism', key: 'gender' },
     { mm: 'ကျန်းမာရေး၊ အာရုံကြောနှင့် သိပ္ပံ', en: 'Health, Neuroscience & Science', key: 'research' },
     { mm: 'ပညာရေးနှင့် သုတေသန', en: 'Education & Research', key: 'research' },
     { mm: 'သဘာဝဘေးနှင့် ပြည်သူ့လုံခြုံရေး', en: 'Disaster Risk & Public Safety', key: 'research' },
@@ -2567,13 +2617,118 @@
     $('#field-methodology-mm')?.addEventListener('input', scheduleDraftSave);
     $('#field-methodology-en')?.addEventListener('input', scheduleDraftSave);
 
+    const runAutoLinkCitations = (quiet = false) => {
+      const refs = ($('#field-references')?.value || '').split('\n').map(s => s.trim()).filter(Boolean);
+      if (!refs.length) {
+        if (!quiet) toast('References List ထဲတွင် ကိုးကားချက်များ အရင်ထည့်ပါ', 'info');
+        return 0;
+      }
+      if (!window.HtetStudioResearch?.autoLinkCitationsInHtml) return 0;
+      let total = 0;
+      [$('#editor-mm'), $('#editor-en')].forEach(ed => {
+        if (!ed || !ed.innerHTML.trim()) return;
+        const r = window.HtetStudioResearch.autoLinkCitationsInHtml(ed.innerHTML, refs);
+        if (r.linkedCount > 0) {
+          ed.innerHTML = r.html;
+          total += r.linkedCount;
+        }
+      });
+      if (state.htmlMode) {
+        if ($('#html-source-mm')) $('#html-source-mm').value = $('#editor-mm').innerHTML;
+        if ($('#html-source-en')) $('#html-source-en').value = $('#editor-en').innerHTML;
+      }
+      if (total > 0) scheduleDraftSave();
+      if (!quiet) {
+        toast(total > 0 ? `✨ Inline Citations ${total} ခုကို References နှင့် အလိုအလျောက်ချိတ်ဆက်ပြီးပါပြီ ✓` : 'စာသားထဲတွင် [1]..[N] (သို့) (Author, Year) မတွေ့ရှိပါ', total > 0 ? 'ok' : 'info');
+      }
+      return total;
+    };
+
+    const runExtractMetadataFromManuscript = (cleanBody = true, quiet = false) => {
+      if (!window.HtetStudioResearch?.extractManuscriptFromBody) return;
+      const ext = window.HtetStudioResearch.extractManuscriptFromBody($('#editor-mm').innerHTML, $('#editor-en').innerHTML);
+      const updated = [];
+      const setIf = (sel, val, label) => {
+        if (val && $(sel)) { $(sel).value = val; updated.push(label); }
+      };
+      setIf('#field-title-mm', ext.titleMm, 'Title (MM)');
+      setIf('#field-title-en', ext.titleEn, 'Title (EN)');
+      if (!$('#field-slug').value.trim() && (ext.titleEn || ext.titleMm)) {
+        const base = (ext.titleEn || ext.titleMm).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64);
+        if (base) $('#field-slug').value = base;
+      }
+      setIf('#field-date', ext.manuscriptDateIso, 'Date');
+      setIf('#field-author-custom', ext.author, 'Author');
+      setIf('#field-article-type', ext.articleType, 'Article Type');
+      setIf('#field-discipline', ext.discipline, 'Discipline');
+      setIf('#field-language-label', ext.languageLabel, 'Language');
+      setIf('#field-pub-venue', ext.publicationVenue, 'Venue');
+      setIf('#field-pub-status-note', ext.publicationStatus, 'Status');
+      setIf('#field-pub-version', ext.pubVersion, 'Version');
+      setIf('#field-peer-review', ext.peerReviewStatus, 'Peer Review');
+      setIf('#field-doi-issn', ext.doiIssn, 'DOI/ISSN');
+      setIf('#field-funding', ext.funding, 'Funding');
+      setIf('#field-pub-history', ext.publicationHistory, 'Publication History');
+      setIf('#field-cat-mm', ext.categoryMm, 'Category MM');
+      setIf('#field-cat-en', ext.categoryEn, 'Category EN');
+      if (ext.categoryKey && $('#field-category-key')) $('#field-category-key').value = ext.categoryKey;
+      if (ext.secondaryCategories?.length && $('#field-secondary-cats')) {
+        $('#field-secondary-cats').value = ext.secondaryCategories.join(', ');
+        updated.push('Secondary Categories');
+      }
+      if (ext.tags?.length && $('#field-tags')) {
+        $('#field-tags').value = Array.from(new Set(ext.tags)).join(', ');
+        updated.push(`${ext.tags.length} Tags`);
+      }
+      if (ext.methodologyMm && $('#field-methodology-mm')) {
+        $('#field-methodology-mm').value = ext.methodologyMm;
+        updated.push('Methodology (MM)');
+      }
+      if (ext.methodologyEn && $('#field-methodology-en')) {
+        $('#field-methodology-en').value = ext.methodologyEn;
+        updated.push('Methodology (EN)');
+      }
+      if (ext.references?.length && $('#field-references')) {
+        $('#field-references').value = ext.references.join('\n');
+        renderStudioReferencesList();
+        updated.push(`${ext.references.length} References`);
+      }
+      if (cleanBody && ext.extractedBlockCount > 0 && ext.cleanedHtml) {
+        const targetEd = $('#editor-mm').innerHTML.trim() ? $('#editor-mm') : $('#editor-en');
+        targetEd.innerHTML = ext.cleanedHtml;
+        if (state.htmlMode) {
+          if ($('#html-source-mm')) $('#html-source-mm').value = $('#editor-mm').innerHTML;
+          if ($('#html-source-en')) $('#html-source-en').value = $('#editor-en').innerHTML;
+        }
+      }
+      if (updated.length && $('#details-research-panel')) $('#details-research-panel').open = true;
+      const cited = runAutoLinkCitations(true);
+      if (cited > 0) updated.push(`${cited} Citations Linked`);
+      updateStickyHeaderTitle();
+      renderLiveOutline();
+      updateWordStats();
+      scheduleDraftSave();
+      if (!quiet) {
+        toast(updated.length ? `🪄 Extracted: ${updated.slice(0, 6).join(' · ')} ✓` : 'စာမူထဲတွင် Category / Methodology / Publication History / References ခေါင်းစဉ်များ မတွေ့ရှိပါ', updated.length ? 'ok' : 'info');
+      }
+    };
+
+    $('#btn-extract-manuscript-meta')?.addEventListener('click', () => runExtractMetadataFromManuscript(true, false));
+    $('#btn-sidebar-extract-meta')?.addEventListener('click', () => runExtractMetadataFromManuscript(true, false));
+    $('#btn-auto-link-citations')?.addEventListener('click', () => runAutoLinkCitations(false));
+    $('#btn-sidebar-autolink-refs')?.addEventListener('click', () => runAutoLinkCitations(false));
+
     document.addEventListener('click', (e) => {
       const ins = e.target.closest('[data-ref-insert]');
       if (ins) {
-        const n = ins.getAttribute('data-ref-insert');
+        const n = Number(ins.getAttribute('data-ref-insert'));
+        const items = ($('#field-references')?.value || '').split('\n').map(s => s.trim()).filter(Boolean);
+        const parsed = (items[n - 1] && window.HtetStudioResearch?.parseReferenceItem)
+          ? window.HtetStudioResearch.parseReferenceItem(items[n - 1], n - 1)
+          : { shortBadge: `Ref ${n}`, author: '', year: '', title: '' };
         if ($('#studio-citation-dialog')?.open) $('#studio-citation-dialog').close();
-        insertHtmlAtCursor(` [${n}] `);
-        toast(`Inserted [${n}] at cursor ✓`, 'ok');
+        insertHtmlAtCursor(`<a href="#cite-${n}" class="studio-inline-cite" data-cite-idx="${n}" title="${escapeHtml(`${parsed.author} (${parsed.year}) — ${parsed.title}`)}"><span class="cite-author-chip">${escapeHtml(parsed.shortBadge)}</span><sup class="cite-num-sup">[${n}]</sup></a>&nbsp;`);
+        toast(`Inserted (${parsed.shortBadge}) [${n}] ✓`, 'ok');
         return;
       }
       const cp = e.target.closest('[data-ref-copy]');
@@ -2599,7 +2754,15 @@
 
     $('#btn-preview-item')?.addEventListener('click', () => {
       const p = collectPayload();
-      const bodyHtml = activeEditorLang() === 'en' ? (p.content_en || p.content_mm) : (p.content_mm || p.content_en);
+      let bodyHtml = activeEditorLang() === 'en' ? (p.content_en || p.content_mm) : (p.content_mm || p.content_en);
+      if (p.methodology_mm || p.methodology_en) {
+        const methText = activeEditorLang() === 'en' ? (p.methodology_en || p.methodology_mm) : (p.methodology_mm || p.methodology_en);
+        const formattedMeth = escapeHtml(methText).replace(/\n+/g, '<br>');
+        bodyHtml = `<div class="p-4 rounded-2xl border border-vermilion/25 bg-cream mb-5 text-sm leading-relaxed"><strong>🔬 Research Methodology</strong><div class="mt-1.5">${formattedMeth}</div></div>` + bodyHtml;
+      }
+      if (window.HtetStudioResearch?.autoLinkCitationsInHtml && Array.isArray(p.references) && p.references.length) {
+        bodyHtml = window.HtetStudioResearch.autoLinkCitationsInHtml(bodyHtml, p.references).html;
+      }
       $('#preview-modal-title').textContent = activeEditorLang() === 'en' ? (p.title_en || p.title_mm) : (p.title_mm || p.title_en);
       $('#preview-body').innerHTML = bodyHtml;
       $('#preview-cover').classList.toggle('hidden', !p.image);
@@ -2614,7 +2777,9 @@
       const refsEl = $('#preview-refs');
       const refs = p.references || [];
       refsEl.classList.toggle('hidden', !refs.length);
-      if (refs.length) refsEl.innerHTML = '<strong>Bibliography / References</strong><ol class="list-decimal pl-5">' + refs.map(r => `<li>${escapeHtml(r)}</li>`).join('') + '</ol>';
+      if (refs.length) {
+        refsEl.innerHTML = '<strong>Bibliography / References</strong><ol class="list-decimal pl-5 space-y-1.5 mt-2">' + refs.map((r, i) => `<li id="cite-${i + 1}" class="text-xs leading-relaxed">${escapeHtml(r.replace(/^\[\d+\]\s*|^\d+\.\s*/, ''))}</li>`).join('') + '</ol>';
+      }
       openDialog('studio-preview-dialog');
     });
 
@@ -3024,12 +3189,13 @@
               }
             }
             if (m.chapters?.length) parts.push(`${m.chapters.length} Chapters`);
+            runExtractMetadataFromManuscript(true, true);
             updateStickyHeaderTitle();
             syncHeadingIdsInEditor();
             updateToolbarStates();
             updateWordStats();
             scheduleDraftSave();
-            toast(parts.length ? `DOCX Imported (${parts.join(' · ')}) ✓` : `Imported ${file.name} ✓`, 'ok');
+            toast(parts.length ? `DOCX Imported & Auto-Extracted (${parts.join(' · ')}) ✓` : `Imported ${file.name} ✓`, 'ok');
             return;
           }
         } else {

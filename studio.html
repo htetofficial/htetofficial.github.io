@@ -142,6 +142,29 @@
     }
     .studio-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
     .studio-scroll::-webkit-scrollbar-thumb { background: rgba(120, 113, 108, 0.4); border-radius: 9999px; }
+    .studio-inline-cite {
+      display: inline-flex;
+      align-items: baseline;
+      padding: 0.08rem 0.42rem;
+      margin: 0 0.15rem;
+      border-radius: 6px;
+      background-color: rgba(184, 58, 45, 0.1);
+      color: #B83A2D;
+      font-size: 0.88em;
+      font-weight: 600;
+      text-decoration: none;
+      border: 1px solid rgba(184, 58, 45, 0.28);
+      cursor: pointer;
+    }
+    .studio-inline-cite:hover {
+      background-color: #B83A2D;
+      color: #fff;
+    }
+    .studio-inline-cite .cite-num-sup {
+      font-size: 0.74em;
+      font-weight: 700;
+      margin-left: 0.22rem;
+    }
   </style>
 </head>
 <body class="bg-ivory text-charcoal min-h-screen font-sans-ui antialiased selection:bg-vermilion/20">
@@ -393,6 +416,14 @@
             <span class="hidden sm:inline">Import .md/.docx</span>
             <input id="import-md-input" type="file" accept=".docx,.doc,.md,.txt,.html" class="hidden">
           </label>
+
+          <button id="btn-extract-manuscript-meta" type="button" class="studio-focusable px-2.5 py-1.5 rounded-xl bg-amber-500/10 text-amber-800 dark:text-amber-300 border border-amber-500/30 hover:bg-amber-500/20 text-xs font-bold flex items-center gap-1 cursor-pointer" title="စာမူထဲမှ Title, Methodology, Publication Info, Category, Tags & References အားလုံးကို အလိုအလျောက် Box ထဲဆွဲထည့်မည်">
+            <span>🪄 Extract Metadata</span>
+          </button>
+
+          <button id="btn-auto-link-citations" type="button" class="studio-focusable px-2.5 py-1.5 rounded-xl bg-vermilion/10 text-vermilion border border-vermilion/30 hover:bg-vermilion/20 text-xs font-bold flex items-center gap-1 cursor-pointer" title="စာသားထဲရှိ [1], [14], (Author, Year) များကို References နှင့် ချိတ်ဆက်ပြသပေးမည်">
+            <span>✨ Auto-Cite [N]</span>
+          </button>
         </div>
 
         <!-- Focus Mode + Editorial Status Workflow (Draft Default!) + Preview + Save -->
@@ -756,13 +787,17 @@
                 </select>
                 <div class="grid grid-cols-2 gap-2.5">
                   <div>
-                    <label for="field-cat-mm" class="block text-[11px] font-semibold text-charcoal mb-1">ကဏ္ဍ (Category MM)</label>
-                    <input id="field-cat-mm" type="text" placeholder="နိုင်ငံရေးနှင့် လူ့အခွင့်အရေး" class="studio-field studio-focusable w-full px-2.5 py-2 rounded-xl border border-hairline bg-cream text-xs text-charcoal">
+                    <label for="field-cat-mm" class="block text-[11px] font-semibold text-charcoal mb-1">ကဏ္ဍ (Primary Category MM)</label>
+                    <input id="field-cat-mm" type="text" placeholder="ရုပ်ရှင်နှင့် မီဒီယာလေ့လာရေး" class="studio-field studio-focusable w-full px-2.5 py-2 rounded-xl border border-hairline bg-cream text-xs text-charcoal">
                   </div>
                   <div>
-                    <label for="field-cat-en" class="block text-[11px] font-semibold text-charcoal mb-1">Category (EN)</label>
-                    <input id="field-cat-en" type="text" placeholder="Politics &amp; Rights" class="studio-field studio-focusable w-full px-2.5 py-2 rounded-xl border border-hairline bg-cream text-xs text-charcoal">
+                    <label for="field-cat-en" class="block text-[11px] font-semibold text-charcoal mb-1">Primary Category (EN)</label>
+                    <input id="field-cat-en" type="text" placeholder="Film &amp; Media Studies" class="studio-field studio-focusable w-full px-2.5 py-2 rounded-xl border border-hairline bg-cream text-xs text-charcoal">
                   </div>
+                </div>
+                <div>
+                  <label for="field-secondary-cats" class="block text-[11px] font-semibold text-charcoal mb-1">Secondary Categories (ကော်မာခံထည့်ပါ)</label>
+                  <input id="field-secondary-cats" type="text" placeholder="Gender Studies, Feminism, LGBTQ+ and Queer Studies, Cultural Studies" class="studio-field studio-focusable w-full px-3 py-2 rounded-xl border border-hairline bg-cream text-xs text-charcoal">
                 </div>
               </div>
 
@@ -862,7 +897,7 @@
 
               <div>
                 <label for="field-methodology-mm" class="block text-[11px] font-semibold text-charcoal mb-1">သုတေသန နည်းစနစ် (Research Methodology MM)</label>
-                <textarea id="field-methodology-mm" rows="3" placeholder="မြန်မာဘာသာ သုတေသနနည်းစနစ် (Qualitative analysis, survey...)" class="studio-field studio-focusable w-full px-3 py-2.5 rounded-xl border border-hairline bg-cream text-xs text-charcoal leading-relaxed"></textarea>
+                <textarea id="field-methodology-mm" rows="4" placeholder="မြန်မာဘာသာ သုတေသနနည်းစနစ် (Research Design, Questions, Qualitative analysis...)" class="studio-field studio-focusable w-full px-3 py-2.5 rounded-xl border border-hairline bg-cream text-xs text-charcoal leading-relaxed"></textarea>
               </div>
 
               <div>
@@ -870,15 +905,69 @@
                 <textarea id="field-methodology-en" rows="3" placeholder="English research methodology (e.g. Literature synthesis, clinical sleep cohort data...)" class="studio-field studio-focusable w-full px-3 py-2.5 rounded-xl border border-hairline bg-cream text-xs text-charcoal leading-relaxed"></textarea>
               </div>
 
-              <div>
-                <label for="field-pub-history" class="block text-[11px] font-semibold text-charcoal mb-1">Publication History / Journal</label>
-                <input id="field-pub-history" type="text" placeholder="Submitted / Peer-reviewed (2026)" class="studio-field studio-focusable w-full px-3 py-2 rounded-xl border border-hairline bg-cream text-xs text-charcoal">
+              <!-- Structured Publication History / Academic Record -->
+              <div class="p-3 rounded-2xl bg-cream/70 border border-hairline space-y-2.5">
+                <div class="text-[11px] font-bold text-charcoal flex items-center justify-between gap-2">
+                  <span><i class="ri-book-open-line text-vermilion mr-1" aria-hidden="true"></i>Publication History &amp; Academic Record</span>
+                  <button id="btn-sidebar-extract-meta" type="button" class="text-[10px] text-vermilion hover:underline font-bold cursor-pointer">🪄 Auto-Fill from Text</button>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                  <div>
+                    <label for="field-author-custom" class="block text-[10px] font-semibold text-muted mb-0.5">Author</label>
+                    <input id="field-author-custom" type="text" placeholder="ထက် (Htet)" class="studio-field studio-focusable w-full px-2.5 py-1.5 rounded-lg border border-hairline bg-card text-[11px]">
+                  </div>
+                  <div>
+                    <label for="field-language-label" class="block text-[10px] font-semibold text-muted mb-0.5">Language</label>
+                    <input id="field-language-label" type="text" placeholder="Burmese (Myanmar)" class="studio-field studio-focusable w-full px-2.5 py-1.5 rounded-lg border border-hairline bg-card text-[11px]">
+                  </div>
+                </div>
+                <div>
+                  <label for="field-article-type" class="block text-[10px] font-semibold text-muted mb-0.5">Article Type</label>
+                  <input id="field-article-type" type="text" placeholder="Independent Research-informed Media Essay / Critical Review" class="studio-field studio-focusable w-full px-2.5 py-1.5 rounded-lg border border-hairline bg-card text-[11px]">
+                </div>
+                <div>
+                  <label for="field-discipline" class="block text-[10px] font-semibold text-muted mb-0.5">Discipline</label>
+                  <input id="field-discipline" type="text" placeholder="Gender Studies, Feminist Media Studies, Film and Television Studies" class="studio-field studio-focusable w-full px-2.5 py-1.5 rounded-lg border border-hairline bg-card text-[11px]">
+                </div>
+                <div>
+                  <label for="field-pub-venue" class="block text-[10px] font-semibold text-muted mb-0.5">Publication Venue</label>
+                  <input id="field-pub-venue" type="text" placeholder="Author's personal website / independent publication" class="studio-field studio-focusable w-full px-2.5 py-1.5 rounded-lg border border-hairline bg-card text-[11px]">
+                </div>
+                <div>
+                  <label for="field-pub-status-note" class="block text-[10px] font-semibold text-muted mb-0.5">Manuscript Publication Status</label>
+                  <input id="field-pub-status-note" type="text" placeholder="Original manuscript — prepared for publication" class="studio-field studio-focusable w-full px-2.5 py-1.5 rounded-lg border border-hairline bg-card text-[11px]">
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                  <div>
+                    <label for="field-pub-version" class="block text-[10px] font-semibold text-muted mb-0.5">Version</label>
+                    <input id="field-pub-version" type="text" placeholder="v1.0" class="studio-field studio-focusable w-full px-2.5 py-1.5 rounded-lg border border-hairline bg-card text-[11px]">
+                  </div>
+                  <div>
+                    <label for="field-peer-review" class="block text-[10px] font-semibold text-muted mb-0.5">Peer Review Status</label>
+                    <input id="field-peer-review" type="text" placeholder="Independent / Open review" class="studio-field studio-focusable w-full px-2.5 py-1.5 rounded-lg border border-hairline bg-card text-[11px]">
+                  </div>
+                  <div>
+                    <label for="field-doi-issn" class="block text-[10px] font-semibold text-muted mb-0.5">DOI / ISSN</label>
+                    <input id="field-doi-issn" type="text" placeholder="10.xxxx/..." class="studio-field studio-focusable w-full px-2.5 py-1.5 rounded-lg border border-hairline bg-card text-[11px] font-mono">
+                  </div>
+                  <div>
+                    <label for="field-funding" class="block text-[10px] font-semibold text-muted mb-0.5">Funding</label>
+                    <input id="field-funding" type="text" placeholder="Independent / No external funding" class="studio-field studio-focusable w-full px-2.5 py-1.5 rounded-lg border border-hairline bg-card text-[11px]">
+                  </div>
+                </div>
+                <div>
+                  <label for="field-pub-history" class="block text-[10px] font-semibold text-muted mb-0.5">Publication History Notes</label>
+                  <textarea id="field-pub-history" rows="2" placeholder="Submitted / Independent release (2026)..." class="studio-field studio-focusable w-full px-2.5 py-1.5 rounded-lg border border-hairline bg-card text-[11px]"></textarea>
+                </div>
               </div>
 
               <div>
                 <div class="flex items-center justify-between gap-2 mb-1">
                   <label for="field-references" class="block text-[11px] font-semibold text-charcoal">References List (တစ်ကြောင်းလျှင် ၁ ခု)</label>
-                  <button id="btn-open-cite-from-refs" type="button" class="text-[11px] font-semibold text-vermilion hover:underline cursor-pointer">+ Add / DOI</button>
+                  <div class="flex items-center gap-2">
+                    <button id="btn-sidebar-autolink-refs" type="button" class="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 hover:underline cursor-pointer">✨ Auto-Link [N]</button>
+                    <button id="btn-open-cite-from-refs" type="button" class="text-[11px] font-semibold text-vermilion hover:underline cursor-pointer">+ Add / DOI</button>
+                  </div>
                 </div>
                 <textarea id="field-references" rows="6" placeholder="1. Butler, J. (1990). Gender Trouble...&#10;2. Tronto, J. (1993). Moral Boundaries..." class="studio-field studio-focusable w-full px-3 py-2.5 rounded-xl border border-hairline bg-cream text-xs text-charcoal leading-relaxed font-sans-ui min-h-[126px]"></textarea>
                 <div id="studio-refs-visual-list" class="mt-2.5 space-y-1.5 max-h-60 overflow-y-auto studio-scroll"></div>
@@ -1808,10 +1897,10 @@
 
   <script src="js/theme.js"></script>
   <script src="js/data-loader.js?v=4.0"></script>
-  <script src="js/studio-research.js?v=4.6"></script>
+  <script src="js/studio-research.js?v=5.8"></script>
   <script src="js/studio-privacy.js?v=5.7"></script>
   <script src="js/studio-vault.js?v=5.7"></script>
-  <script src="js/studio-export.js?v=5.7"></script>
-  <script src="js/studio.js?v=5.7" defer></script>
+  <script src="js/studio-export.js?v=5.8"></script>
+  <script src="js/studio.js?v=5.8" defer></script>
 </body>
 </html>

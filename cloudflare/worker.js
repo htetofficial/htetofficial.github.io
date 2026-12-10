@@ -1790,7 +1790,7 @@ function sanitizeHtml(html) {
       if (k === 'style') {
         const cleanCss = sanitizeStyleDecl(v);
         if (cleanCss) safeAttrs.push(`style="${escapeAttr(cleanCss)}"`);
-      } else if (['id', 'class', 'title', 'dir', 'lang', 'role', 'aria-label', 'aria-hidden', 'data-list-style'].includes(k)) {
+      } else if (['id', 'class', 'title', 'dir', 'lang', 'role', 'aria-label', 'aria-hidden', 'data-list-style', 'data-cite-idx', 'data-cite-num'].includes(k)) {
         safeAttrs.push(`${k}="${escapeAttr(v)}"`);
       } else if (tag === 'a' && k === 'href') {
         if (isSafeUri(v, 'href')) safeAttrs.push(`href="${escapeAttr(v.trim())}"`);
@@ -1879,8 +1879,18 @@ function sanitizeContentPayload(kind, b, now, existingCreatedAt) {
   for (const f of ['content_mm', 'content_en', 'excerpt_mm', 'excerpt_en', 'abstract_mm', 'abstract_en', 'methodology_mm', 'methodology_en']) {
     if (typeof item[f] === 'string') item[f] = sanitizeHtml(item[f]);
   }
-  for (const f of ['title_mm', 'title_en', 'category_mm', 'category_en', 'author', 'author_mm', 'author_en', 'location_mm', 'location_en', 'seo_title', 'seo_description', 'writing_mode', 'publication_history']) {
+  for (const f of ['title_mm', 'title_en', 'category_mm', 'category_en', 'author', 'author_mm', 'author_en', 'location_mm', 'location_en', 'seo_title', 'seo_description', 'writing_mode', 'publication_history', 'article_type', 'discipline', 'language_label', 'publication_venue', 'pub_version', 'peer_review_status', 'doi_issn', 'funding']) {
     if (typeof item[f] === 'string') item[f] = item[f].replace(/<[^>]*>/g, '').trim();
+  }
+  if (Array.isArray(item.secondary_categories)) {
+    item.secondary_categories = item.secondary_categories.map(s => String(s || '').replace(/<[^>]*>/g, '').trim()).filter(Boolean);
+  }
+  if (item.publication_meta && typeof item.publication_meta === 'object') {
+    const cleanMeta = {};
+    for (const [k, v] of Object.entries(item.publication_meta)) {
+      if (typeof v === 'string') cleanMeta[k] = v.replace(/<[^>]*>/g, '').trim().slice(0, 400);
+    }
+    item.publication_meta = cleanMeta;
   }
   if (!item.pdf_file && (item.pdf_download || item.pdf_url)) {
     item.pdf_file = item.pdf_download || item.pdf_url;

@@ -508,9 +508,12 @@
           mode = 'references';
           continue;
         }
-        if (/^(?:(?:methodology|research\s+design|methods)\b|သုတေသန\s*နည်းလမ်း|သုတေသန\s*နည်းစနစ်)\s*[:：]?$/i.test(txt)) {
+        if (/^(?:(?:research\s+methodology|methodology|research\s+design|methods)\b|သုတေသနလေ့လာမှုနည်းလမ်း|သုတေသန\s*နည်းလမ်း|သုတေသန\s*နည်းစနစ်)\s*[:：]?$/i.test(txt)) {
           mode = 'methodology';
-          meta.bodyItems.push(it);
+          continue;
+        }
+        if (mode === 'methodology' && /(?:Research Design|Research Questions|သုတေသနမေးခွန်း|Scope|Limitations)/i.test(txt)) {
+          methodLines.push(txt);
           continue;
         }
         mode = 'body';

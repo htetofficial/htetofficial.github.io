@@ -226,6 +226,16 @@ async function runTests() {
   }), mockEnv, mockCtx);
   assert.equal(reuseRes.status, 401, 'Used recovery code must be rejected');
 
+  console.log('8. Testing Interactive Inline Citation Parsing & Safe HTML Preservation...');
+  const resWin = loadWindowScript('js/studio-research.js');
+  const parsedRef = resWin.HtetStudioResearch.parseReferenceItem('[14] Butler, J. (1990). Gender Trouble: Feminism and the Subversion of Identity. Routledge. https://www.routledge.com/Gender-Trouble/9780203824979', 13);
+  assert.equal(parsedRef.shortBadge, 'Butler, 1990');
+  assert.equal(parsedRef.year, '1990');
+  assert.ok(parsedRef.url.includes('routledge.com'));
+  const sanitizedCite = sanitizeHtml('<p>Text <a href="#cite-14" class="studio-inline-cite" data-cite-idx="14" onclick="evil()">Butler, 1990</a></p>');
+  assert.ok(sanitizedCite.includes('data-cite-idx="14"'), 'Safe citation attribute must survive sanitization');
+  assert.ok(!sanitizedCite.includes('onclick'), 'Event handler must still be stripped');
+
   console.log('ALL_SECURITY_REGRESSION_TESTS_PASSED');
 }
 
