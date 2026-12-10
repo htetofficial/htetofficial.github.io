@@ -1429,10 +1429,80 @@
     renderUI();
   }
 
+  async function downloadVoiceForStudio(voiceId = 'shoon', onProgress = null) {
+    await scanInstalledVoices();
+    if (!state.installedVoices.has(voiceId)) {
+      await downloadVoiceWithProgress(voiceId, (p) => {
+        const pct = p.totalBytes > 0 ? Math.min(100, (p.loadedBytes / p.totalBytes) * 100) : 0;
+        onProgress?.({
+          stage: 'download',
+          pct,
+          loadedBytes: p.loadedBytes,
+          totalBytes: p.totalBytes,
+          speedBps: p.speedBps,
+          etaSec: p.etaSec,
+          phase: `Downloading Nara (${voiceId} · ${p.fileName} ${p.fileIndex}/${p.fileCount})...`
+        });
+      });
+    }
+    return true;
+  }
+
+  async function synthesizeTextToAudioBlob({ voice = 'shoon', text = '', onProgress = null } = {}) {
+    const cleanText = String(text || '').trim();
+    if (!cleanText) throw new Error('Text is empty');
+    if (!window.NaraG2P) throw new Error('NaraG2P engine not loaded');
+
+    state.selectedVoice = voice;
+    await scanInstalledVoices();
+    if (!state.installedVoices.has(voice)) {
+      await downloadVoiceForStudio(voice, onProgress);
+    }
+
+    onProgress?.({ stage: 'init', pct: 5, phase: `Loading Nara Mini v1 (${voice}) ONNX engine...` });
+    await loadVoiceSessions(voice, (msg) => {
+      onProgress?.({ stage: 'init', pct: 12, phase: msg });
+    });
+
+    const chunks = window.NaraG2P.splitSpeech(cleanText, 165, 85);
+    if (!chunks.length) throw new Error('No synthesizable text segments found');
+
+    const pcmParts = [];
+    let totalSamples = 0;
+    for (let i = 0; i < chunks.length; i++) {
+      const pct = 15 + ((i / chunks.length) * 80);
+      onProgress?.({
+        stage: 'synth',
+        chunkIndex: i + 1,
+        totalChunks: chunks.length,
+        pct,
+        phase: `Nara Mini v1 (${voice}): Synthesizing segment ${i + 1}/${chunks.length}...`,
+        detail: chunks[i].slice(0, 64)
+      });
+      const pcm = await runChunkInference(chunks[i]);
+      pcmParts.push(pcm);
+      totalSamples += pcm.length;
+    }
+
+    onProgress?.({ stage: 'encode', pct: 97, phase: 'Encoding 24kHz WAV audio...' });
+    const merged = new Float32Array(totalSamples);
+    let offset = 0;
+    for (const part of pcmParts) {
+      merged.set(part, offset);
+      offset += part.length;
+    }
+    const blob = encodeWavBlob(merged, SAMPLE_RATE);
+    const durationSec = Math.round((merged.length / SAMPLE_RATE) * 10) / 10;
+    onProgress?.({ stage: 'done', pct: 100, phase: 'Nara Mini v1 Audio Ready ✓' });
+    return { blob, durationSec, chunks: chunks.length, voice };
+  }
+
   window.NaraHybridTTS = {
     init: initNaraTTS,
     openConsentDialog,
-    clearCachedModels
+    clearCachedModels,
+    downloadVoice: downloadVoiceForStudio,
+    synthesizeTextToBlob: synthesizeTextToAudioBlob
   };
 
   if (document.readyState === 'loading') {

@@ -293,45 +293,55 @@
       const engBox = $('#local-english-engines-status');
       if (engBox) {
         const eng = status?.engines || {};
+        const bridgeConnected = Boolean(lastStatus && !lastStatus.direct);
         const items = [
           {
             name: 'Htet Studio Built-In Engine (Grammar + UK/US + SEO + Supervisor)',
             ok: true,
             statusLabel: 'Active ✓ (Browser 0ms)',
-            cmd: ''
+            actionAttr: '',
+            actionLabel: ''
           },
           {
             name: 'Harper Offline Grammar (Rust/WASM · harper.js)',
             ok: Boolean(eng.harper?.available),
-            statusLabel: eng.harper?.available ? 'Installed in engines/ ✓' : 'Optional on MacBook',
-            cmd: 'mkdir -p ~/HtetStudioLocal/engines && cd ~/HtetStudioLocal/engines && npm install harper.js'
+            statusLabel: eng.harper?.available ? 'Installed in engines/ ✓' : 'Not Installed',
+            actionAttr: eng.harper?.available ? '' : 'data-engine-install="harper"',
+            actionLabel: '⬇ 1-Click Install on Mac'
           },
           {
             name: 'LanguageTool Local HTTP Server',
             ok: Boolean(eng.languageTool?.available),
-            statusLabel: eng.languageTool?.available ? `Running (${eng.languageTool.url}) ✓` : 'Optional (Homebrew)',
-            cmd: 'brew install languagetool && languagetool-server --port 8081 --allow-origin'
+            statusLabel: eng.languageTool?.available
+              ? `Running (${eng.languageTool.url}) ✓`
+              : (eng.languageTool?.binaryAvailable ? 'Installed (Stopped)' : 'Not Installed'),
+            actionAttr: eng.languageTool?.available
+              ? ''
+              : (eng.languageTool?.binaryAvailable ? 'data-engine-install="start-languagetool"' : 'data-engine-install="languagetool"'),
+            actionLabel: eng.languageTool?.binaryAvailable ? '▶ 1-Click Start Server' : '⬇ 1-Click Install & Start'
           },
           {
             name: 'Vale Editorial Style Linter',
             ok: Boolean(eng.vale?.available),
-            statusLabel: eng.vale?.available ? 'Installed (CLI) ✓' : 'Optional (Homebrew)',
-            cmd: 'brew install vale'
+            statusLabel: eng.vale?.available ? 'Installed (CLI) ✓' : 'Not Installed',
+            actionAttr: eng.vale?.available ? '' : 'data-engine-install="vale"',
+            actionLabel: '⬇ 1-Click Install on Mac'
           },
           {
             name: 'BGE-M3 Semantic Search Embeddings (Ollama)',
             ok: Boolean(status?.hasBgeM3),
-            statusLabel: status?.hasBgeM3 ? 'Ready (bge-m3:567m) ✓' : '1.2 GB · Multi-language 100+',
-            cmd: 'ollama pull bge-m3:567m'
+            statusLabel: status?.hasBgeM3 ? 'Ready (bge-m3:567m) ✓' : '1.2 GB · Not Downloaded',
+            actionAttr: status?.hasBgeM3 ? '' : 'data-engine-pull-ollama="bge-m3:567m"',
+            actionLabel: '⬇ 1-Click Pull (1.2 GB)'
           }
         ];
         engBox.innerHTML = items.map(x => `
-          <div class="p-3 rounded-2xl bg-cream border border-hairline space-y-1.5">
-            <div class="flex items-center justify-between gap-2">
-              <strong class="text-charcoal">${escapeHtml(x.name)}</strong>
-              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${x.ok ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'bg-card border border-hairline text-muted'}">${escapeHtml(x.statusLabel)}</span>
+          <div class="p-3 rounded-2xl bg-cream border border-hairline flex flex-wrap items-center justify-between gap-2">
+            <div class="min-w-0 flex-1 space-y-0.5">
+              <div class="font-bold text-charcoal">${escapeHtml(x.name)}</div>
+              <span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold ${x.ok ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'bg-card border border-hairline text-muted'}">${escapeHtml(x.statusLabel)}</span>
             </div>
-            ${x.cmd ? `<div class="flex items-center justify-between gap-2 bg-card px-2 py-1 rounded-lg border border-hairline"><code class="text-[10px] font-mono text-muted truncate">${escapeHtml(x.cmd)}</code><button type="button" data-copy-cmd="${escapeHtml(x.cmd)}" class="text-[10px] font-bold text-vermilion cursor-pointer shrink-0">Copy</button></div>` : ''}
+            ${x.actionAttr ? `<button type="button" ${x.actionAttr} ${bridgeConnected ? '' : 'title="Start Mac Bridge first"'} class="px-3 py-1.5 rounded-xl bg-charcoal text-ivory text-[11px] font-bold cursor-pointer hover:opacity-95 shrink-0">${escapeHtml(x.actionLabel)}</button>` : ''}
           </div>
         `).join('');
       }
@@ -548,7 +558,13 @@
         title: `Downloading ${modelRef}`,
         icon: '⬇️',
         detail: 'Connecting to Ollama / Hugging Face...',
-        indeterminate: true
+        pct: 2,
+        indeterminate: false,
+        onChange: (snap) => {
+          if (logEl && global.HtetStudioProgress?.renderInlineProgress) {
+            global.HtetStudioProgress.renderInlineProgress(logEl, snap);
+          }
+        }
       });
       try {
         const res = await fetch(`${getBridgeBase()}${route}`, {
@@ -576,13 +592,13 @@
               try {
                 const j = JSON.parse(line);
                 if (j.error) throw new Error(j.error);
-                const pct = j.total ? ` (${Math.round(((j.completed || 0) / j.total) * 100)}%)` : '';
-                if (logEl) logEl.textContent = `⬇️ ${modelRef}: ${j.status || 'Downloading'}${pct}`;
+                const pctNum = j.total ? ((j.completed || 0) / j.total) * 100 : undefined;
                 progTask?.update({
                   loadedBytes: j.completed,
                   totalBytes: j.total,
-                  indeterminate: !j.total,
-                  phase: j.status || 'Pulling weights...'
+                  pct: pctNum,
+                  indeterminate: false,
+                  phase: `${j.status || 'Downloading weights'}${pctNum !== undefined ? ` (${pctNum.toFixed(1)}%)` : ''}`
                 });
               } catch (e) {
                 if (e.message && !e.message.includes('JSON')) throw e;
@@ -1096,6 +1112,18 @@ ${sample}`;
       $('#btn-local-save-draft')?.addEventListener('click', () => syncActiveDraftToMac(['local']));
       $('#btn-local-export-web')?.addEventListener('click', () => syncActiveDraftToMac(['local', 'web']));
       $('#btn-local-sync-cloud')?.addEventListener('click', syncAllCloudToMac);
+      $('#btn-local-setup-essentials')?.addEventListener('click', async () => {
+        const logEl = $('#local-ai-setup-log');
+        try {
+          await global.HtetStudioProgress.consumeNdjsonStream(
+            `${getBridgeBase()}/api/local/engines/install`,
+            { method: 'POST', body: JSON.stringify({ target: 'essentials', stream: true }) },
+            { title: '1-Click Mac AI & Voice Setup', icon: '⚡', inlineEl: logEl }
+          );
+          bridge.toast?.('⚡ All Mac AI & Voice Essentials Ready ✓', 'ok');
+          await refreshStatusAndFiles();
+        } catch (err) { bridge.toast?.(err.message, 'error'); }
+      });
       $('#btn-local-start-ollama')?.addEventListener('click', async () => {
         try {
           await fetchLocalBridge('/api/local/ai/start-ollama', { method: 'POST', timeoutMs: 12000, body: '{}' });
@@ -1142,11 +1170,25 @@ ${sample}`;
         }
       });
 
-      $('#local-english-engines-status')?.addEventListener('click', (e) => {
-        const cp = e.target.closest('[data-copy-cmd]');
-        if (cp) {
-          navigator.clipboard?.writeText(cp.getAttribute('data-copy-cmd'));
-          bridge.toast?.('Setup command copied ✓', 'ok');
+      $('#local-english-engines-status')?.addEventListener('click', async (e) => {
+        const engBtn = e.target.closest('[data-engine-install]');
+        if (engBtn) {
+          const target = engBtn.getAttribute('data-engine-install');
+          const logEl = $('#local-ai-setup-log');
+          try {
+            await global.HtetStudioProgress.consumeNdjsonStream(
+              `${getBridgeBase()}/api/local/engines/install`,
+              { method: 'POST', body: JSON.stringify({ target, stream: true }) },
+              { title: `Setup: ${target}`, icon: '⚙️', inlineEl: logEl }
+            );
+            bridge.toast?.(`✓ ${target} Ready on Mac ✓`, 'ok');
+            await refreshStatusAndFiles();
+          } catch (err) { bridge.toast?.(err.message, 'error'); }
+          return;
+        }
+        const pullBtn = e.target.closest('[data-engine-pull-ollama]');
+        if (pullBtn) {
+          pullOllamaModel(pullBtn.getAttribute('data-engine-pull-ollama'), '/api/local/ai/pull');
         }
       });
 

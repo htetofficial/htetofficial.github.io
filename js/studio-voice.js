@@ -259,7 +259,11 @@
       }).join('');
       if (sorted.some(v => v.id === prefs.defaultVoice)) sel.value = prefs.defaultVoice;
       const spd = $('#tts-speed-select');
-      if (spd) spd.value = String(prefs.defaultSpeed || 1.0);
+      if (spd) {
+        const targetRate = Number(prefs.defaultSpeed || 1.0);
+        const matchOpt = Array.from(spd.options).find(o => Math.abs(Number(o.value) - targetRate) < 0.02);
+        spd.value = matchOpt ? matchOpt.value : '1.0';
+      }
     }
 
     function normalizeOllamaTag(id) {
@@ -456,34 +460,127 @@
         statusEl.textContent = `🎙️ Generating ${preset.voice} Female Voice (${fmt.toUpperCase()})...`;
       }
 
-      // If user chose Nara Mini v1 in-browser, explain / trigger Nara ONNX or suggest Edge/Howard
+      // Direct In-Studio Nara Mini v1 Audio File Synthesis (181 MB ONNX Cache + Live Byte % + MP3/WAV Output!)
       if (preset.engine === 'nara-browser') {
+        if (!global.NaraHybridTTS?.synthesizeTextToBlob) {
+          if (statusEl) statusEl.textContent = '⚠️ Nara ONNX Engine script not loaded yet — reload page to try again.';
+          return;
+        }
+        const genBtn = $('#btn-voice-generate');
+        if (genBtn) genBtn.disabled = true;
+        const naraTask = global.HtetStudioProgress?.startTask({
+          title: `Nara Mini v1 · ${preset.voice}`,
+          icon: '🎙️',
+          detail: 'Checking Nara model cache...',
+          pct: 1,
+          indeterminate: false,
+          onChange: (snap) => {
+            if (statusEl && global.HtetStudioProgress?.renderInlineProgress) {
+              global.HtetStudioProgress.renderInlineProgress(statusEl, snap);
+            }
+          }
+        });
         try {
-          if (statusEl) statusEl.textContent = 'ℹ️ Nara Mini v1 သည် Reader စာမျက်နှာတွင် ONNX ဖြင့် တိုက်ရိုက် Run နေပြီး Article ဖတ်ရှုစဉ် WAV Export ဆွဲနိုင်ပါသည်။ MacBridge MP3 ထုတ်ရန် Burmese Edge Neural (Nilar) သို့မဟုတ် Howard-0.6B ကို သုံးပါ။';
-        } catch {}
+          const out = await global.NaraHybridTTS.synthesizeTextToBlob({
+            voice: preset.voice,
+            text,
+            onProgress: (p) => {
+              naraTask?.update({
+                pct: p.pct,
+                loadedBytes: p.loadedBytes,
+                totalBytes: p.totalBytes,
+                phase: p.phase,
+                detail: p.detail || '',
+                indeterminate: false
+              });
+            }
+          });
+
+          const wavBuf = await out.blob.arrayBuffer();
+          let finalMime = 'audio/wav';
+          let finalFilename = `${slug.replace(/[^a-zA-Z0-9\-_]+/g, '-').slice(0, 40) || 'article'}-${preset.voice}-${new Date().toISOString().slice(0, 10)}.wav`;
+          let finalBase64 = (() => {
+            const bytes = new Uint8Array(wavBuf);
+            let bin = '';
+            for (let i = 0; i < bytes.length; i += 0x8000) {
+              bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+            }
+            return btoa(bin);
+          })();
+          let finalSize = wavBuf.byteLength;
+          let finalDuration = out.durationSec;
+
+          // If user requested MP3 and Mac Bridge is running, convert WAV -> MP3 + apply playback rate cleanly
+          if (fmt === 'mp3' || Math.abs(rate - 1.0) > 0.02) {
+            try {
+              naraTask?.update({ pct: 98, phase: `Converting WAV → ${fmt.toUpperCase()} via Mac Bridge (ffmpeg)...`, indeterminate: false });
+              const conv = await bridgeReq('/api/local/audio/convert', {
+                method: 'POST',
+                timeoutMs: 120000,
+                body: JSON.stringify({ base64: finalBase64, slug, voice: preset.voice, rate, format: fmt })
+              });
+              if (conv?.ok && conv.base64) {
+                finalMime = conv.mime || 'audio/mpeg';
+                finalFilename = conv.filename || finalFilename.replace(/\.wav$/i, `.${fmt}`);
+                finalBase64 = conv.base64;
+                finalSize = conv.size || finalSize;
+                finalDuration = conv.durationSec || finalDuration;
+              }
+            } catch {}
+          }
+
+          lastGeneratedAudio = {
+            ok: true,
+            filename: finalFilename,
+            mime: finalMime,
+            base64: finalBase64,
+            size: finalSize,
+            durationSec: finalDuration,
+            lang: preset.lang,
+            voiceLabel: preset.voice
+          };
+
+          const player = $('#tts-preview-audio');
+          const resultBox = $('#tts-result-box');
+          if (player) player.src = `data:${finalMime};base64,${finalBase64}`;
+          if (resultBox) resultBox.classList.remove('hidden');
+          const doneMsg = `✓ Audio Ready: ${finalFilename} (${Math.round(finalSize / 1024)} KB · ${finalDuration || '?'}s)`;
+          naraTask?.complete(doneMsg, finalSize);
+          if (statusEl && global.HtetStudioProgress?.renderInlineProgress) {
+            global.HtetStudioProgress.renderInlineProgress(statusEl, { pct: 100, phase: doneMsg, loadedBytes: finalSize, totalBytes: finalSize, status: 'done' });
+          }
+          bridge.toast?.(`🎙️ Nara Mini v1 "${finalFilename}" ထုတ်ပြီးပါပြီ ✓`, 'ok');
+        } catch (err) {
+          naraTask?.fail(err.message);
+          if (statusEl) statusEl.innerHTML = `<div class="text-rose-600 font-semibold">⚠️ ${escapeHtml(err.message)}</div>`;
+          bridge.toast?.(err.message, 'error');
+        } finally {
+          if (genBtn) genBtn.disabled = false;
+        }
         return;
       }
 
-      const synthTask = global.HtetStudioProgress?.startTask({
-        title: `Voice: ${preset.voice}`,
-        icon: '🎙️',
-        detail: `Synthesizing ${fmt.toUpperCase()} narration...`,
-        indeterminate: true
-      });
+      const genBtn = $('#btn-voice-generate');
+      if (genBtn) genBtn.disabled = true;
       try {
-        const res = await bridgeReq('/api/local/tts/synthesize', {
-          method: 'POST',
-          timeoutMs: 180000,
-          body: JSON.stringify({
-            text,
-            slug,
-            engine: preset.engine,
-            voice: preset.voice,
-            modelId: preset.modelId || '',
-            rate,
-            format: fmt
-          })
-        });
+        const res = await global.HtetStudioProgress.consumeNdjsonStream(
+          `${getBridgeUrl()}/api/local/tts/synthesize`,
+          {
+            method: 'POST',
+            timeoutMs: 300000,
+            body: JSON.stringify({
+              text,
+              slug,
+              engine: preset.engine,
+              voice: preset.voice,
+              modelId: preset.modelId || '',
+              rate,
+              format: fmt,
+              stream: true
+            })
+          },
+          { title: `Voice: ${preset.voice}`, icon: '🎙️', inlineEl: statusEl }
+        );
 
         lastGeneratedAudio = {
           ...res,
@@ -497,15 +594,22 @@
           player.src = `data:${res.mime};base64,${res.base64}`;
         }
         if (resultBox) resultBox.classList.remove('hidden');
-        if (statusEl) {
-          statusEl.textContent = `✓ Audio Ready: ${res.filename} (${Math.round((res.size || 0) / 1024)} KB · ${res.durationSec || '?'}s)`;
-        }
-        synthTask?.complete(`${res.filename} (${res.durationSec || '?'}s) ✓`, res.size || 0);
         bridge.toast?.(`🎙️ Female Voice File "${res.filename}" ထုတ်ပြီးပါပြီ ✓`, 'ok');
       } catch (err) {
-        synthTask?.fail(err.message);
-        if (statusEl) statusEl.textContent = `⚠️ ${err.message}`;
+        if (String(err.message || '').includes('NEEDS_NATIVE_ENGINE:') && statusEl) {
+          statusEl.classList.remove('hidden');
+          statusEl.innerHTML = `
+            <div class="space-y-2">
+              <div class="text-xs font-semibold text-amber-800 dark:text-amber-300">ℹ️ ${escapeHtml(err.message.replace(/^NEEDS_NATIVE_ENGINE:[^:]+:\s*/, ''))}</div>
+              <div class="flex flex-wrap gap-2">
+                <button type="button" data-quick-voice-switch="edge-nilar" class="px-3 py-1.5 rounded-xl bg-vermilion text-white text-[11px] font-bold cursor-pointer">▶ Auto-Generate with Edge Neural (Nilar)</button>
+                <button type="button" data-quick-voice-switch="nara-shoon" class="px-3 py-1.5 rounded-xl bg-charcoal text-ivory text-[11px] font-bold cursor-pointer">▶ Auto-Generate with Nara Mini v1 (Shoon)</button>
+              </div>
+            </div>`;
+        }
         bridge.toast?.(err.message, 'error');
+      } finally {
+        if (genBtn) genBtn.disabled = false;
       }
     }
 
@@ -584,19 +688,71 @@
       $('#btn-tts-install-engine')?.addEventListener('click', async () => {
         const id = $('#tts-female-voice-select')?.value;
         const preset = FEMALE_VOICE_PRESETS.find(v => v.id === id);
-        if (!preset || (!preset.pip && !preset.hfRepo)) {
-          return bridge.toast?.('ဤ Voice သည် Built-in (0 MB) ဖြစ်၍ ထပ်သွင်းစရာမလိုပါ — ချက်ချင်း Run နိုင်သည် ✓', 'ok');
-        }
-        bridge.toast?.(`Installing ${preset.engine} on MacBook...`, 'info');
-        try {
-          await bridgeReq('/api/local/ai/install-pack', {
-            method: 'POST',
-            timeoutMs: 300000,
-            body: JSON.stringify({ pipPackages: preset.pip || [], hfRepo: preset.hfRepo || '', zone: 'tts', subDir: preset.engine })
+        const statusEl = $('#tts-gen-status');
+        if (!preset) return;
+
+        if (preset.engine === 'nara-browser') {
+          if (!global.NaraHybridTTS?.downloadVoice) return bridge.toast?.('Nara engine unavailable', 'error');
+          const dlTask = global.HtetStudioProgress?.startTask({
+            title: `Downloading Nara · ${preset.voice}`,
+            icon: '🎙️',
+            detail: 'Starting download...',
+            pct: 1,
+            indeterminate: false,
+            onChange: (snap) => {
+              if (statusEl && global.HtetStudioProgress?.renderInlineProgress) {
+                global.HtetStudioProgress.renderInlineProgress(statusEl, snap);
+              }
+            }
           });
+          try {
+            await global.NaraHybridTTS.downloadVoice(preset.voice, (p) => {
+              dlTask?.update({
+                pct: p.pct,
+                loadedBytes: p.loadedBytes,
+                totalBytes: p.totalBytes,
+                phase: p.phase,
+                indeterminate: false
+              });
+            });
+            dlTask?.complete(`Nara (${preset.voice}) Ready ✓`);
+            if (statusEl && global.HtetStudioProgress?.renderInlineProgress) {
+              global.HtetStudioProgress.renderInlineProgress(statusEl, { pct: 100, phase: `Nara Mini v1 (${preset.voice}) Offline Cache Ready ✓`, status: 'done' });
+            }
+            bridge.toast?.(`✓ Nara (${preset.voice}) downloaded & ready ✓`, 'ok');
+          } catch (err) {
+            dlTask?.fail(err.message);
+            bridge.toast?.(err.message, 'error');
+          }
+          return;
+        }
+
+        if (!preset.pip && !preset.hfRepo) {
+          return bridge.toast?.('ဤ Voice သည် macOS Built-in (0 MB) ဖြစ်၍ ထပ်သွင်းစရာမလိုပါ — ချက်ချင်း Generate နှိပ်နိုင်သည် ✓', 'ok');
+        }
+        try {
+          await global.HtetStudioProgress.consumeNdjsonStream(
+            `${getBridgeUrl()}/api/local/ai/install-pack`,
+            {
+              method: 'POST',
+              timeoutMs: 600000,
+              body: JSON.stringify({ pipPackages: preset.pip || [], hfRepo: preset.hfRepo || '', zone: 'tts', subDir: preset.engine, stream: true })
+            },
+            { title: `Install ${preset.voice}`, icon: '📦', inlineEl: statusEl }
+          );
           bridge.toast?.(`✓ ${preset.engine} installed cleanly in ~/HtetStudioLocal ✓`, 'ok');
           syncPreferencesFromMac();
         } catch (err) { bridge.toast?.(err.message, 'error'); }
+      });
+
+      $('#tts-gen-status')?.addEventListener('click', (e) => {
+        const sw = e.target.closest('[data-quick-voice-switch]');
+        if (sw) {
+          const targetVoice = sw.getAttribute('data-quick-voice-switch');
+          const sel = $('#tts-female-voice-select');
+          if (sel) sel.value = targetVoice;
+          synthesizeFemaleVoiceAudio();
+        }
       });
 
       // Spoken W2S narration converter button inside Voice Studio
@@ -657,7 +813,9 @@
         const pullTask = global.HtetStudioProgress?.startTask({
           title: `Pulling ${tag.split('/').pop()}`,
           icon: '🧠',
-          detail: 'Connecting to Ollama / Mac Bridge...'
+          detail: 'Connecting to Ollama / Mac Bridge...',
+          pct: 2,
+          indeterminate: false
         });
         bridge.toast?.(`Pulling Ollama model ${tag}...`, 'info');
         try {
@@ -683,9 +841,16 @@
                 try { j = JSON.parse(line); } catch {}
                 if (j?.error) throw new Error(j.error);
                 if (j?.total && j.completed >= 0) {
-                  pullTask?.updateBytes(j.completed, j.total, j.status || 'Downloading weights');
+                  const pct = (j.completed / j.total) * 100;
+                  pullTask?.update({
+                    loadedBytes: j.completed,
+                    totalBytes: j.total,
+                    pct,
+                    indeterminate: false,
+                    phase: `${j.status || 'Downloading weights'} (${pct.toFixed(1)}%)`
+                  });
                 } else if (j?.status) {
-                  pullTask?.setIndeterminate(j.status);
+                  pullTask?.update({ phase: j.status });
                 }
               }
             }
@@ -701,24 +866,20 @@
 
       async function triggerPackInstall(m) {
         if (!m) return;
-        const packTask = global.HtetStudioProgress?.startTask({
-          title: `Installing ${m.name}`,
-          icon: '📦',
-          detail: 'Downloading model into ~/HtetStudioLocal...',
-          indeterminate: true
-        });
         bridge.toast?.(`Installing ${m.name} into ~/HtetStudioLocal...`, 'info');
         try {
-          await bridgeReq('/api/local/ai/install-pack', {
-            method: 'POST',
-            timeoutMs: 300000,
-            body: JSON.stringify({ pipPackages: m.pip || [], hfRepo: m.hfRepo || '', zone: m.zone || (m.cat === 'tts' ? 'tts' : 'models'), subDir: m.dirName || m.id.split('/').pop() })
-          });
-          packTask?.complete(`${m.name} Installed ✓`);
+          await global.HtetStudioProgress.consumeNdjsonStream(
+            `${getBridgeUrl()}/api/local/ai/install-pack`,
+            {
+              method: 'POST',
+              timeoutMs: 600000,
+              body: JSON.stringify({ pipPackages: m.pip || [], hfRepo: m.hfRepo || '', zone: m.zone || (m.cat === 'tts' ? 'tts' : 'models'), subDir: m.dirName || m.id.split('/').pop(), stream: true })
+            },
+            { title: `Installing ${m.name}`, icon: '📦' }
+          );
           bridge.toast?.(`✓ Installed ${m.name} ✓`, 'ok');
           syncPreferencesFromMac();
         } catch (err) {
-          packTask?.fail(err.message);
           bridge.toast?.(err.message, 'error');
         }
       }

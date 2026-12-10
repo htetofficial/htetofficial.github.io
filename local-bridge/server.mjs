@@ -301,16 +301,33 @@ async function detectOllamaBinary() {
 
 async function probeEnglishEngines() {
   const engines = {
-    languageTool: { available: false, url: '' },
+    languageTool: { available: false, binaryAvailable: false, url: '', bin: '' },
     vale: { available: false, bin: '' },
     harper: { available: false, path: '' }
   };
+
+  for (const ltp of ['/opt/homebrew/bin/languagetool-server', '/usr/local/bin/languagetool-server']) {
+    if (fs.existsSync(ltp)) {
+      engines.languageTool.binaryAvailable = true;
+      engines.languageTool.bin = ltp;
+      break;
+    }
+  }
+  if (!engines.languageTool.binaryAvailable) {
+    try {
+      const { stdout } = await execFileAsync('which', ['languagetool-server']);
+      if (stdout.trim()) {
+        engines.languageTool.binaryAvailable = true;
+        engines.languageTool.bin = stdout.trim();
+      }
+    } catch {}
+  }
 
   for (const ltUrl of ['http://127.0.0.1:8081', 'http://127.0.0.1:8010']) {
     try {
       const r = await fetchWithTimeout(`${ltUrl}/v2/languages`, {}, 900);
       if (r.ok) {
-        engines.languageTool = { available: true, url: ltUrl };
+        engines.languageTool = { ...engines.languageTool, available: true, binaryAvailable: true, url: ltUrl };
         break;
       }
     } catch {}
@@ -334,6 +351,167 @@ async function probeEnglishEngines() {
     engines.harper = { available: true, path: harperPkg };
   }
   return engines;
+}
+
+function startNdjson(res, req) {
+  res.writeHead(200, {
+    'Content-Type': 'application/x-ndjson; charset=utf-8',
+    'X-Accel-Buffering': 'no',
+    ...corsHeaders(req)
+  });
+  return (obj) => {
+    try { res.write(`${JSON.stringify(obj)}\n`); } catch {}
+  };
+}
+
+function runSpawnStreaming(bin, args, opts = {}, onLine = null) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(bin, args, { ...opts, stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdoutAll = '';
+    let stderrAll = '';
+    let bufOut = '';
+    let bufErr = '';
+    const flushLines = (chunk, isErr) => {
+      const txt = chunk.toString('utf8');
+      if (isErr) stderrAll += txt;
+      else stdoutAll += txt;
+      if (isErr) bufErr += txt;
+      else bufOut += txt;
+      const lines = (isErr ? bufErr : bufOut).split(/\r?\n/);
+      const rem = lines.pop() || '';
+      if (isErr) bufErr = rem;
+      else bufOut = rem;
+      for (const l of lines) {
+        if (l.trim() && onLine) onLine(l, isErr);
+      }
+    };
+    child.stdout.on('data', d => flushLines(d, false));
+    child.stderr.on('data', d => flushLines(d, true));
+    child.on('error', reject);
+    child.on('close', code => {
+      if (bufOut.trim() && onLine) onLine(bufOut, false);
+      if (bufErr.trim() && onLine) onLine(bufErr, true);
+      if (code === 0) resolve({ stdout: stdoutAll, stderr: stderrAll });
+      else {
+        const lastJsonErr = stdoutAll.trim().split(/\r?\n/).reverse().find(l => l.startsWith('{'));
+        let parsedMsg = '';
+        if (lastJsonErr) {
+          try { parsedMsg = JSON.parse(lastJsonErr).error || ''; } catch {}
+        }
+        reject(new Error(parsedMsg || stderrAll.trim().slice(-600) || `Command exited with code ${code}`));
+      }
+    });
+  });
+}
+
+async function detectBrewBinary() {
+  for (const bp of ['/opt/homebrew/bin/brew', '/usr/local/bin/brew']) {
+    if (fs.existsSync(bp)) return bp;
+  }
+  try {
+    const { stdout } = await execFileAsync('which', ['brew']);
+    return stdout.trim() || null;
+  } catch { return null; }
+}
+
+async function detectFfmpegBinary() {
+  for (const fp of ['/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg']) {
+    if (fs.existsSync(fp)) return fp;
+  }
+  try {
+    const { stdout } = await execFileAsync('which', ['ffmpeg']);
+    return stdout.trim() || null;
+  } catch { return null; }
+}
+
+async function installPipPackagesStreaming(py, pkgList, emit, basePct = 5, spanPct = 20) {
+  if (!pkgList.length) return;
+  let seenCount = 0;
+  emit({ type: 'progress', pct: basePct, phase: `Installing Python packages: ${pkgList.join(', ')}...`, detail: 'pip' });
+  await runSpawnStreaming(py, ['-m', 'pip', 'install', ...pkgList], { maxBuffer: 10 * 1024 * 1024 }, (line) => {
+    const clean = line.trim();
+    if (/Collecting|Downloading|Installing collected|Successfully installed/i.test(clean)) {
+      seenCount++;
+      const p = Math.min(basePct + spanPct - 1, basePct + seenCount * 2.5);
+      emit({ type: 'progress', pct: p, phase: clean.slice(0, 76), detail: pkgList.join(', ') });
+    }
+  });
+  emit({ type: 'progress', pct: basePct + spanPct, phase: `Installed Python runtime (${pkgList.join(', ')}) ✓` });
+}
+
+async function downloadHfRepoStreaming(py, hfRepo, dest, emit, basePct = 25, spanPct = 72) {
+  emit({ type: 'progress', pct: basePct, phase: `Fetching file sizes from HuggingFace (${hfRepo})...`, detail: hfRepo });
+  const pyScript = `
+import os, sys, json, threading, time
+from huggingface_hub import HfApi, snapshot_download
+
+repo_id = sys.argv[1]
+dest = sys.argv[2]
+os.makedirs(dest, exist_ok=True)
+
+total_bytes = 0
+try:
+    info = HfApi().repo_info(repo_id=repo_id, files_metadata=True)
+    for sib in (info.siblings or []):
+        if sib.size:
+            total_bytes += int(sib.size)
+except Exception:
+    pass
+
+stop_ev = threading.Event()
+
+def calc_dir_bytes(path):
+    tot = 0
+    latest_name = ""
+    for root, _, files in os.walk(path):
+        for f in files:
+            if f in (".DS_Store",): continue
+            fp = os.path.join(root, f)
+            try:
+                tot += os.path.getsize(fp)
+                latest_name = f
+            except Exception:
+                pass
+    return tot, latest_name
+
+def monitor():
+    last_b = -1
+    while not stop_ev.is_set():
+        b, name = calc_dir_bytes(dest)
+        if b != last_b:
+            last_b = b
+            print("PROGRESS:" + json.dumps({"loadedBytes": b, "totalBytes": total_bytes, "file": name}, ensure_ascii=False), flush=True)
+        time.sleep(0.35)
+
+t = threading.Thread(target=monitor, daemon=True)
+t.start()
+try:
+    snapshot_download(repo_id=repo_id, local_dir=dest)
+finally:
+    stop_ev.set()
+    t.join(timeout=2)
+    b, name = calc_dir_bytes(dest)
+    print("PROGRESS:" + json.dumps({"loadedBytes": max(b, total_bytes), "totalBytes": max(b, total_bytes), "file": "Complete"}, ensure_ascii=False), flush=True)
+`;
+  await runSpawnStreaming(py, ['-c', pyScript, hfRepo, dest], { env: { ...process.env, HF_HOME: HF_CACHE_DIR } }, (line) => {
+    if (line.startsWith('PROGRESS:')) {
+      try {
+        const p = JSON.parse(line.slice(9));
+        const loaded = Number(p.loadedBytes || 0);
+        const total = Number(p.totalBytes || 0);
+        const frac = total > 0 ? Math.min(1, loaded / total) : 0.25;
+        const pct = basePct + frac * spanPct;
+        emit({
+          type: 'progress',
+          pct: +pct.toFixed(1),
+          loadedBytes: loaded,
+          totalBytes: total,
+          phase: `Downloading ${hfRepo.split('/').pop()} (${p.file || 'weights'})...`,
+          detail: total > 0 ? `${(loaded / 1048576).toFixed(1)} / ${(total / 1048576).toFixed(1)} MB` : `${(loaded / 1048576).toFixed(1)} MB`
+        });
+      } catch {}
+    }
+  });
 }
 
 async function probeAiRuntimes() {
@@ -439,7 +617,7 @@ const server = http.createServer(async (req, res) => {
 
       return sendJson(res, req, 200, {
         ok: true,
-        bridgeVersion: '1.2.1',
+        bridgeVersion: '1.2.2',
         rootDir: ROOT_DIR,
         zones: ZONES,
         counts: {
@@ -514,46 +692,123 @@ const server = http.createServer(async (req, res) => {
       const voice = String(body.voice || 'Samantha').replace(/[^a-zA-Z0-9._ \-]/g, '').trim();
       const rate = Math.max(0.6, Math.min(1.6, Number(body.rate || 1.0)));
       const fmt = body.format === 'wav' ? 'wav' : 'mp3';
+      const wantStream = body.stream === true;
       const baseSlug = sanitizeFileName(String(body.slug || 'article').replace(/[^a-zA-Z0-9\-_]+/g, '-').slice(0, 48)) || 'article';
       const stamp = new Date().toISOString().slice(0, 10);
       const outName = `${baseSlug}-${voice.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'voice'}-${stamp}.${fmt}`;
       const resolved = resolveZoneFile('audio', outName);
       if (!resolved) return sendJson(res, req, 400, { error: 'Invalid audio filename' });
 
-      if (engine === 'macos-say') {
-        const wpm = Math.round(175 * rate);
-        const aiffTmp = path.join(os.tmpdir(), `htet-say-${Date.now()}.aiff`);
-        const txtTmp = path.join(os.tmpdir(), `htet-say-${Date.now()}.txt`);
-        try {
-          await fsp.writeFile(txtTmp, text, 'utf8');
-          await execFileAsync('/usr/bin/say', ['-v', voice || 'Samantha', '-r', String(wpm), '-f', txtTmp, '-o', aiffTmp]);
-          const ffBin = fs.existsSync('/opt/homebrew/bin/ffmpeg') ? '/opt/homebrew/bin/ffmpeg' : 'ffmpeg';
-          if (fmt === 'mp3') {
-            await execFileAsync(ffBin, ['-y', '-i', aiffTmp, '-c:a', 'libmp3lame', '-q:a', '3', resolved.target]);
-          } else {
-            await execFileAsync(ffBin, ['-y', '-i', aiffTmp, '-ar', '24000', '-ac', '1', resolved.target]);
-          }
-        } finally {
-          await fsp.unlink(aiffTmp).catch(() => {});
-          await fsp.unlink(txtTmp).catch(() => {});
-        }
-      } else {
-        const py = await ensureVenvReady();
-        const runner = path.join(ROOT_DIR, 'bridge', 'ai_runner.py');
-        const txtTmp = path.join(os.tmpdir(), `htet-tts-${Date.now()}.txt`);
-        await fsp.writeFile(txtTmp, text, 'utf8');
-        try {
-          const { stdout } = await execFileAsync(py, [
-            runner, 'tts', '--engine', engine, '--voice', voice, '--model-id', String(body.modelId || ''), '--rate', String(rate), '--text', text, '--out', resolved.target
-          ], { env: { ...process.env, HTET_LOCAL_DIR: ROOT_DIR, HF_HOME: HF_CACHE_DIR }, maxBuffer: 8 * 1024 * 1024 });
-          JSON.parse(stdout || '{}');
-        } catch (err) {
-          return sendJson(res, req, 500, { error: err.stderr || err.message || 'TTS runner error' });
-        } finally {
-          await fsp.unlink(txtTmp).catch(() => {});
-        }
-      }
+      const emit = wantStream ? startNdjson(res, req) : () => {};
+      const sendErr = (status, msg) => wantStream ? (emit({ type: 'error', error: msg }), res.end()) : sendJson(res, req, status, { error: msg });
 
+      try {
+        if (engine === 'macos-say') {
+          emit({ type: 'progress', pct: 20, phase: `Step 1/2: Synthesizing macOS Voice (${voice})...` });
+          const wpm = Math.round(175 * rate);
+          const aiffTmp = path.join(os.tmpdir(), `htet-say-${Date.now()}.aiff`);
+          const txtTmp = path.join(os.tmpdir(), `htet-say-${Date.now()}.txt`);
+          try {
+            await fsp.writeFile(txtTmp, text, 'utf8');
+            await execFileAsync('/usr/bin/say', ['-v', voice || 'Samantha', '-r', String(wpm), '-f', txtTmp, '-o', aiffTmp]);
+            emit({ type: 'progress', pct: 70, phase: `Step 2/2: Encoding ${fmt.toUpperCase()} via ffmpeg...` });
+            const ffBin = (await detectFfmpegBinary()) || 'ffmpeg';
+            if (fmt === 'mp3') {
+              await execFileAsync(ffBin, ['-y', '-i', aiffTmp, '-c:a', 'libmp3lame', '-q:a', '3', resolved.target]);
+            } else {
+              await execFileAsync(ffBin, ['-y', '-i', aiffTmp, '-ar', '24000', '-ac', '1', resolved.target]);
+            }
+          } finally {
+            await fsp.unlink(aiffTmp).catch(() => {});
+            await fsp.unlink(txtTmp).catch(() => {});
+          }
+        } else {
+          emit({ type: 'progress', pct: 5, phase: `Step 1/3: Checking MacBook runtime for ${engine}...` });
+          const py = await ensureVenvReady();
+          const currentTts = await probeTtsAndVenv();
+          const needPkgs = [];
+          if (engine === 'edge-tts' && !currentTts.pythonPackages?.edge_tts) needPkgs.push('edge-tts');
+          if (engine === 'kitten-tts' && !currentTts.pythonPackages?.kittentts) needPkgs.push('kittentts', 'soundfile', 'huggingface_hub');
+          if (engine === 'kokoro' && !currentTts.pythonPackages?.kokoro) needPkgs.push('kokoro', 'soundfile', 'numpy', 'huggingface_hub');
+          if (needPkgs.length) {
+            await installPipPackagesStreaming(py, needPkgs, emit, 6, 14);
+          }
+
+          emit({ type: 'progress', pct: 22, phase: `Step 2/3: Running ${engine} (${voice})...` });
+          const runner = path.join(ROOT_DIR, 'bridge', 'ai_runner.py');
+          const txtTmp = path.join(os.tmpdir(), `htet-tts-${Date.now()}.txt`);
+          await fsp.writeFile(txtTmp, text, 'utf8');
+          try {
+            await runSpawnStreaming(py, [
+              runner, 'tts', '--engine', engine, '--voice', voice, '--model-id', String(body.modelId || ''), '--rate', String(rate), '--text-file', txtTmp, '--out', resolved.target
+            ], { env: { ...process.env, HTET_LOCAL_DIR: ROOT_DIR, HF_HOME: HF_CACHE_DIR } }, (line) => {
+              if (line.startsWith('PROGRESS:')) {
+                try {
+                  const p = JSON.parse(line.slice(9));
+                  emit({ type: 'progress', pct: p.pct, phase: p.phase, detail: p.detail });
+                } catch {}
+              }
+            });
+          } finally {
+            await fsp.unlink(txtTmp).catch(() => {});
+          }
+        }
+
+        const buf = await fsp.readFile(resolved.target);
+        let durationSec = 0;
+        try {
+          const { stdout } = await execFileAsync('afinfo', [resolved.target]);
+          const dm = stdout.match(/estimated duration:\s*([\d.]+)/i);
+          if (dm) durationSec = Math.round(Number(dm[1]) * 10) / 10;
+        } catch {}
+
+        const payload = {
+          type: 'done',
+          ok: true,
+          filename: resolved.safe,
+          url: `http://${HOST}:${PORT}/api/local/audio?name=${encodeURIComponent(resolved.safe)}`,
+          size: buf.length,
+          durationSec,
+          engine,
+          voice,
+          mime: fmt === 'wav' ? 'audio/wav' : 'audio/mpeg',
+          base64: buf.toString('base64'),
+          message: `Audio Ready: ${resolved.safe} (${Math.round(buf.length / 1024)} KB · ${durationSec || '?'}s)`
+        };
+        if (wantStream) {
+          emit(payload);
+          return res.end();
+        }
+        return sendJson(res, req, 200, payload);
+      } catch (err) {
+        return sendErr(500, err.message || 'TTS runner error');
+      }
+    }
+
+    if (req.method === 'POST' && route === '/api/local/audio/convert') {
+      const body = await readJsonBody(req, 60 * 1024 * 1024);
+      if (!body.base64) return sendJson(res, req, 400, { error: 'base64 WAV audio required' });
+      const rate = Math.max(0.6, Math.min(1.6, Number(body.rate || 1.0)));
+      const fmt = body.format === 'wav' ? 'wav' : 'mp3';
+      const baseSlug = sanitizeFileName(String(body.slug || 'article').replace(/[^a-zA-Z0-9\-_]+/g, '-').slice(0, 48)) || 'article';
+      const voiceSlug = sanitizeFileName(String(body.voice || 'nara').toLowerCase().replace(/[^a-z0-9]+/g, '-')) || 'nara';
+      const stamp = new Date().toISOString().slice(0, 10);
+      const outName = `${baseSlug}-${voiceSlug}-${stamp}.${fmt}`;
+      const resolved = resolveZoneFile('audio', outName);
+      if (!resolved) return sendJson(res, req, 400, { error: 'Invalid filename' });
+      const wavTmp = path.join(os.tmpdir(), `htet-nara-${Date.now()}.wav`);
+      await fsp.writeFile(wavTmp, Buffer.from(body.base64, 'base64'));
+      try {
+        const ffBin = await detectFfmpegBinary();
+        if (!ffBin) return sendJson(res, req, 500, { error: 'ffmpeg not found — click Setup Tools on Mac Local tab.' });
+        const ffArgs = ['-y', '-i', wavTmp];
+        if (Math.abs(rate - 1.0) > 0.02) ffArgs.push('-filter:a', `atempo=${rate.toFixed(2)}`);
+        if (fmt === 'mp3') ffArgs.push('-c:a', 'libmp3lame', '-q:a', '3');
+        ffArgs.push(resolved.target);
+        await execFileAsync(ffBin, ffArgs);
+      } finally {
+        await fsp.unlink(wavTmp).catch(() => {});
+      }
       const buf = await fsp.readFile(resolved.target);
       let durationSec = 0;
       try {
@@ -561,49 +816,160 @@ const server = http.createServer(async (req, res) => {
         const dm = stdout.match(/estimated duration:\s*([\d.]+)/i);
         if (dm) durationSec = Math.round(Number(dm[1]) * 10) / 10;
       } catch {}
-
       return sendJson(res, req, 200, {
         ok: true,
         filename: resolved.safe,
         url: `http://${HOST}:${PORT}/api/local/audio?name=${encodeURIComponent(resolved.safe)}`,
         size: buf.length,
         durationSec,
-        engine,
-        voice,
         mime: fmt === 'wav' ? 'audio/wav' : 'audio/mpeg',
         base64: buf.toString('base64')
       });
     }
 
+    if (req.method === 'POST' && route === '/api/local/engines/install') {
+      const body = await readJsonBody(req);
+      const target = String(body.target || '').trim();
+      const wantStream = body.stream !== false;
+      const emit = wantStream ? startNdjson(res, req) : () => {};
+      const failOut = (msg) => wantStream ? (emit({ type: 'error', error: msg }), res.end()) : sendJson(res, req, 500, { error: msg });
+
+      try {
+        const finishOk = async (msg) => {
+          const engines = await probeEnglishEngines();
+          const ttsInfo = await probeTtsAndVenv();
+          const payload = { type: 'done', ok: true, target, message: msg, engines, ttsInfo };
+          if (wantStream) { emit(payload); return res.end(); }
+          return sendJson(res, req, 200, payload);
+        };
+
+        if (target === 'harper') {
+          emit({ type: 'progress', pct: 20, phase: 'Step 1/2: Creating ~/HtetStudioLocal/engines folder...' });
+          await fsp.mkdir(ZONES.engines, { recursive: true });
+          emit({ type: 'progress', pct: 45, phase: 'Step 2/2: Running npm install harper.js...' });
+          const npmBin = fs.existsSync('/opt/homebrew/bin/npm') ? '/opt/homebrew/bin/npm' : 'npm';
+          await runSpawnStreaming(npmBin, ['install', '--no-audit', '--no-fund', 'harper.js'], { cwd: ZONES.engines }, (line) => {
+            emit({ type: 'progress', pct: 75, phase: `npm: ${line.trim().slice(0, 72)}` });
+          });
+          return await finishOk('Harper Offline Grammar (harper.js) installed ✓');
+        }
+
+        if (target === 'vale' || target === 'ffmpeg' || target === 'languagetool') {
+          const brew = await detectBrewBinary();
+          if (!brew) return failOut('Homebrew (/opt/homebrew/bin/brew) not found on Mac.');
+          if (target === 'languagetool') {
+            const eng = await probeEnglishEngines();
+            if (!eng.languageTool.binaryAvailable) {
+              emit({ type: 'progress', pct: 15, phase: 'Installing LanguageTool via Homebrew (this takes ~1 min)...' });
+              await runSpawnStreaming(brew, ['install', 'languagetool'], {}, (line) => {
+                if (/Pouring|Downloading|Installing|Summary/i.test(line)) {
+                  emit({ type: 'progress', pct: 55, phase: line.trim().slice(0, 76) });
+                }
+              });
+            }
+            emit({ type: 'progress', pct: 80, phase: 'Starting LanguageTool HTTP Server on port 8081...' });
+            const ltBin = fs.existsSync('/opt/homebrew/bin/languagetool-server') ? '/opt/homebrew/bin/languagetool-server' : 'languagetool-server';
+            const child = spawn(ltBin, ['--port', '8081', '--allow-origin'], { detached: true, stdio: 'ignore' });
+            child.unref();
+            for (let i = 0; i < 16; i++) {
+              await new Promise(r => setTimeout(r, 500));
+              try {
+                const check = await fetchWithTimeout('http://127.0.0.1:8081/v2/languages', {}, 900);
+                if (check.ok) break;
+              } catch {}
+            }
+            return await finishOk('LanguageTool Server running on 127.0.0.1:8081 ✓');
+          }
+          emit({ type: 'progress', pct: 25, phase: `Installing ${target} via Homebrew...` });
+          await runSpawnStreaming(brew, ['install', target], {}, (line) => {
+            if (/Pouring|Downloading|Installing|Summary/i.test(line)) {
+              emit({ type: 'progress', pct: 65, phase: line.trim().slice(0, 76) });
+            }
+          });
+          return await finishOk(`${target} installed cleanly on Mac ✓`);
+        }
+
+        if (target === 'start-languagetool') {
+          emit({ type: 'progress', pct: 35, phase: 'Starting LanguageTool Server on 127.0.0.1:8081...' });
+          const ltBin = fs.existsSync('/opt/homebrew/bin/languagetool-server') ? '/opt/homebrew/bin/languagetool-server' : 'languagetool-server';
+          const child = spawn(ltBin, ['--port', '8081', '--allow-origin'], { detached: true, stdio: 'ignore' });
+          child.unref();
+          for (let i = 0; i < 16; i++) {
+            await new Promise(r => setTimeout(r, 500));
+            try {
+              const check = await fetchWithTimeout('http://127.0.0.1:8081/v2/languages', {}, 900);
+              if (check.ok) break;
+            } catch {}
+          }
+          return await finishOk('LanguageTool Server started ✓');
+        }
+
+        if (target === 'essentials') {
+          emit({ type: 'progress', pct: 10, phase: 'Step 1/4: Starting Ollama Engine...' });
+          await ensureOllamaRunning();
+          emit({ type: 'progress', pct: 30, phase: 'Step 2/4: Checking Python Virtualenv & Edge Burmese TTS...' });
+          const py = await ensureVenvReady();
+          const tInfo = await probeTtsAndVenv();
+          if (!tInfo.pythonPackages?.edge_tts) {
+            await installPipPackagesStreaming(py, ['edge-tts', 'huggingface_hub'], emit, 32, 28);
+          }
+          emit({ type: 'progress', pct: 68, phase: 'Step 3/4: Checking Harper Offline Grammar (harper.js)...' });
+          const harperPkg = path.join(ZONES.engines, 'node_modules', 'harper.js');
+          if (!fs.existsSync(harperPkg)) {
+            await fsp.mkdir(ZONES.engines, { recursive: true });
+            const npmBin = fs.existsSync('/opt/homebrew/bin/npm') ? '/opt/homebrew/bin/npm' : 'npm';
+            await runSpawnStreaming(npmBin, ['install', '--no-audit', '--no-fund', 'harper.js'], { cwd: ZONES.engines });
+          }
+          emit({ type: 'progress', pct: 90, phase: 'Step 4/4: Verifying ffmpeg & local folders...' });
+          if (!(await detectFfmpegBinary())) {
+            const brew = await detectBrewBinary();
+            if (brew) await runSpawnStreaming(brew, ['install', 'ffmpeg']);
+          }
+          return await finishOk('All Essential MacBook AI & Voice Tools Ready ✓');
+        }
+
+        return failOut(`Unknown install target: ${target}`);
+      } catch (err) {
+        return failOut(err.message || 'Engine install failed');
+      }
+    }
+
     if (req.method === 'POST' && route === '/api/local/ai/install-pack') {
       const body = await readJsonBody(req);
-      const disk = await getDiskInfo();
-      if (disk.availGb > 0 && disk.availGb < 1.2) {
-        return sendJson(res, req, 507, { error: `MacBook Disk (${disk.availGb} GB) နည်းလွန်းနေပါသည်။` });
-      }
-      const pkgList = Array.isArray(body.pipPackages) ? body.pipPackages.filter(p => /^[a-zA-Z0-9._\-\[\]]+$/.test(p)) : [];
-      const hfRepo = body.hfRepo && /^[a-zA-Z0-9._\-]+\/[a-zA-Z0-9._\-]+$/.test(body.hfRepo) ? body.hfRepo : '';
-      const subDir = sanitizeFileName(body.subDir || (hfRepo ? hfRepo.split('/')[1] : 'pack'));
-      const py = await ensureVenvReady();
-      if (pkgList.length) {
-        await execFileAsync(py, ['-m', 'pip', 'install', ...pkgList], { maxBuffer: 10 * 1024 * 1024 });
-      }
-      if (hfRepo) {
-        const dest = path.join(body.zone === 'tts' ? ZONES.tts : ZONES.models, subDir);
-        try {
-          await execFileAsync(py, [
-            '-c',
-            'import os,sys; from huggingface_hub import snapshot_download; os.makedirs(sys.argv[2], exist_ok=True); snapshot_download(repo_id=sys.argv[1], local_dir=sys.argv[2])',
-            hfRepo,
-            dest
-          ], { env: { ...process.env, HF_HOME: HF_CACHE_DIR }, maxBuffer: 10 * 1024 * 1024 });
-        } catch (dlErr) {
-          const check = await inspectModelWeightsDir(dest);
-          if (!check.hasWeights) await fsp.rm(dest, { recursive: true, force: true }).catch(() => {});
-          throw dlErr;
+      const wantStream = body.stream === true;
+      const emit = wantStream ? startNdjson(res, req) : () => {};
+      const sendErr = (status, msg) => wantStream ? (emit({ type: 'error', error: msg }), res.end()) : sendJson(res, req, status, { error: msg });
+
+      try {
+        const disk = await getDiskInfo();
+        if (disk.availGb > 0 && disk.availGb < 1.2) {
+          return sendErr(507, `MacBook Disk (${disk.availGb} GB) နည်းလွန်းနေပါသည်။`);
         }
+        const pkgList = Array.isArray(body.pipPackages) ? body.pipPackages.filter(p => /^[a-zA-Z0-9._\-\[\]]+$/.test(p)) : [];
+        const hfRepo = body.hfRepo && /^[a-zA-Z0-9._\-]+\/[a-zA-Z0-9._\-]+$/.test(body.hfRepo) ? body.hfRepo : '';
+        const subDir = sanitizeFileName(body.subDir || (hfRepo ? hfRepo.split('/')[1] : 'pack'));
+        emit({ type: 'progress', pct: 3, phase: 'Preparing Python environment on MacBook...' });
+        const py = await ensureVenvReady();
+        if (pkgList.length) {
+          await installPipPackagesStreaming(py, pkgList, emit, 5, hfRepo ? 20 : 88);
+        }
+        if (hfRepo) {
+          const dest = path.join(body.zone === 'tts' ? ZONES.tts : ZONES.models, subDir);
+          try {
+            await downloadHfRepoStreaming(py, hfRepo, dest, emit, pkgList.length ? 26 : 6, pkgList.length ? 70 : 90);
+          } catch (dlErr) {
+            const check = await inspectModelWeightsDir(dest);
+            if (!check.hasWeights) await fsp.rm(dest, { recursive: true, force: true }).catch(() => {});
+            throw dlErr;
+          }
+        }
+        const ttsInfo = await probeTtsAndVenv();
+        const donePayload = { type: 'done', ok: true, installed: { pkgList, hfRepo }, ttsInfo, message: `${hfRepo || pkgList.join(', ')} Installed ✓` };
+        if (wantStream) { emit(donePayload); return res.end(); }
+        return sendJson(res, req, 200, donePayload);
+      } catch (err) {
+        return sendErr(500, err.message || 'Install pack failed');
       }
-      return sendJson(res, req, 200, { ok: true, installed: { pkgList, hfRepo }, ttsInfo: await probeTtsAndVenv() });
     }
 
     if (req.method === 'DELETE' && route === '/api/local/ai/model') {
