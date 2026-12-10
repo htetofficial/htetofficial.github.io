@@ -362,7 +362,10 @@
     const root = doc.getElementById('ext-root');
     if (!root) return { extractedFields: {}, removeIndices: [] };
 
-    const blocks = Array.from(root.children);
+    let blocks = Array.from(root.children);
+    if (blocks.length === 1 && blocks[0].tagName === 'DIV') {
+      blocks = Array.from(blocks[0].children);
+    }
     const res = {
       titleMm: '',
       titleEn: '',
@@ -397,8 +400,16 @@
     const methHtmlParts = [];
     const methPlainLines = [];
 
+    const methSectionHeadingRe = /^(?:Research Methodology|Methodology|Research Design|Research Methods|Analytical Methods|Research Questions|Theoretical Framework|Conceptual Framework|Data Sources|Research Limitations|Scope and Limitations|သုတေသနလေ့လာမှုနည်းလမ်း|သုတေသန\s*နည်းလမ်း|သုတေသန\s*နည်းစနစ်|အသုံးပြုထားသော\s*လေ့လာမှုနည်းလမ်းများ|လေ့လာမှုနည်းလမ်းများ|သီအိုရီဆိုင်ရာ\s*အခြေခံများ|အချက်အလက်ရင်းမြစ်များ|လေ့လာမှု၏\s*အကန့်အသတ်များ|သုတေသနမေးခွန်းများ)(?:\s*\([^)]+\))?\s*[:：]?$/i;
+    const methSubHeadingRe = /(?:Research Design|Research Questions|Research Methods|Analytical Methods|Theoretical Framework|Conceptual Framework|Data Sources|Limitations|Ethical|Scope|သုတေသနမေးခွန်း|သုတေသနလေ့လာမှု|လေ့လာမှုနည်းလမ်း|သီအိုရီဆိုင်ရာ|အချက်အလက်ရင်းမြစ်|အကန့်အသတ်|ကျင့်ဝတ်)/i;
     const kvRe = /^(Article Title|Title\s*\(MM\)|English Title|Title\s*\(EN\)|Author|Article Type|Discipline|Language|Manuscript Date|Date|Publication Status|Publication Venue|Version|Peer Review Status|DOI\s*\/?\s*ISSN|Funding|Publication History|Secondary Categories|Primary Category)\s*[:：]\s*(.*)$/i;
-    const isTopHeading = (el, txt) => /^h[123]$/i.test(el.tagName) || (el.tagName === 'P' && txt.length < 75 && el.querySelector('strong,b') && (el.textContent.trim() === el.querySelector('strong,b')?.textContent?.trim()));
+    const isTopHeading = (el, txt) => /^h[123]$/i.test(el.tagName) || (el.tagName === 'P' && txt.length < 95 && el.querySelector('strong,b') && (el.textContent.trim() === el.querySelector('strong,b')?.textContent?.trim()));
+    const isKnownStandaloneCategory = (el, txt) => {
+      if (!txt || txt.length > 68 || /[။.!?]/.test(txt)) return false;
+      if (!/^(?:P|H[1-6]|DIV|SPAN)$/i.test(el.tagName)) return false;
+      const low = txt.toLowerCase();
+      return CATEGORY_TRANSLATIONS.some(c => c.en === low || c.mm === txt);
+    };
 
     blocks.forEach((el, idx) => {
       const txt = (el.textContent || '').replace(/\s+/g, ' ').trim();
@@ -406,17 +417,22 @@
 
       // Detect section transitions (supports both headings and orphan blocks left from prior import!)
       const isHeadingTag = /^h[1-6]$/i.test(el.tagName);
-      const headingLike = isTopHeading(el, txt) || (/^p$/i.test(el.tagName) && /^(Research Methodology|Methodology|Publication History\s*\/?\s*Journal|Category|Tags|Keywords|References|Bibliography|Works Cited|ကိုးကားချက်များ|ကျမ်းကိုးစာရင်း|သုတေသနလေ့လာမှုနည်းလမ်း|သုတေသန\s*နည်းစနစ်|သုတေသနမေးခွန်းများ(?:\s*\(Research Questions\))?)\s*[:：]?$/i.test(txt));
+      const headingLike = isTopHeading(el, txt) || methSectionHeadingRe.test(txt) || (/^p$/i.test(el.tagName) && /^(Publication History\s*\/?\s*Journal|Category|Categories|Tags|Keywords|References|Bibliography|Works Cited|ကိုးကားချက်များ|ကျမ်းကိုးစာရင်း)\s*[:：]?$/i.test(txt));
 
       // Also catch orphan methodology start if the Research Methodology heading was previously stripped
       const isOrphanMethodStart = section === 'body' && (
-        /^(?:Research Design\s*:|သုတေသနလေ့လာမှုနည်းလမ်း|သုတေသနမေးခွန်းများ\s*\(Research Questions\)|Research Questions\b)/i.test(txt)
-        || /^ဤဆောင်းပါးသည်\s*(?:အရေအတွက်အခြေပြု|အရည်အသွေးအခြေပြု).*(?:လေ့လာမှု|သုတေသန)/i.test(txt)
+        methSectionHeadingRe.test(txt)
+        || /^(?:Research Design\s*:|Research Questions\b|သုတေသနလေ့လာမှုနည်းလမ်း|သုတေသနမေးခွန်းများ|အသုံးပြုထားသော\s*လေ့လာမှုနည်းလမ်းများ|သီအိုရီဆိုင်ရာ\s*အခြေခံများ|အချက်အလက်ရင်းမြစ်များ|လေ့လာမှု၏\s*အကန့်အသတ်များ)/i.test(txt)
+        || /^(?:Narrative Analysis|Character Analysis|Thematic Analysis|Feminist Media Analysis|Queer Reading|Comparative Analysis|Limited Audience Reception Analysis|Discourse Analysis|Content Analysis)\s*[—–\-:]/i.test(txt)
+        || /^ဤဆောင်းပါးသည်\s*(?:အရေအတွက်အခြေပြု|အရည်အသွေးအခြေပြု|စနစ်တကျ\s*အပိုင်းအားလုံးကို).*(?:လေ့လာမှု|သုတေသန)/i.test(txt)
       );
 
-      // Catch orphan Category line right above "Secondary Categories:"
+      // Catch orphan Category line right above "Secondary Categories:" OR standalone exact known Category block (e.g., "Film & Media Studies")
       const nextTxt = blocks[idx + 1] ? (blocks[idx + 1].textContent || '').replace(/\s+/g, ' ').trim() : '';
-      if (section === 'body' && /^Secondary Categories\s*[:：]/i.test(nextTxt) && txt.length < 70) {
+      if ((section === 'body' || section === 'methodology' || section === 'pubinfo') && (
+        (/^Secondary Categories\s*[:：]/i.test(nextTxt) && txt.length < 70)
+        || (isKnownStandaloneCategory(el, txt) && (section !== 'body' || idx >= Math.max(0, blocks.length - 25) || idx >= Math.floor(blocks.length * 0.65)))
+      )) {
         res.categoryPrimary = txt;
         removeSet.add(idx);
         section = 'category';
@@ -424,10 +440,10 @@
       }
 
       if (headingLike || isOrphanMethodStart) {
-        if (/^(?:Research Methodology|Methodology|သုတေသနလေ့လာမှုနည်းလမ်း|သုတေသန\s*နည်းစနစ်|Research Design\s*:|သုတေသနမေးခွန်းများ|Research Questions)/i.test(txt) || isOrphanMethodStart) {
+        if (methSectionHeadingRe.test(txt) || /^(?:Research Methodology|Methodology|သုတေသနလေ့လာမှုနည်းလမ်း|သုတေသန\s*နည်းစနစ်|Research Design\s*:|သုတေသနမေးခွန်းများ|Research Questions|အသုံးပြုထားသော\s*လေ့လာမှုနည်းလမ်းများ|လေ့လာမှုနည်းလမ်းများ|သီအိုရီဆိုင်ရာ\s*အခြေခံများ|အချက်အလက်ရင်းမြစ်များ|လေ့လာမှု၏\s*အကန့်အသတ်များ)/i.test(txt) || isOrphanMethodStart) {
           section = 'methodology';
           removeSet.add(idx);
-          // If it already contains substantive text (not just bare heading), preserve it in methodology lines!
+          // Preserve subsection headings and substantive lines inside methodology (skip only bare top banner)
           if (!/^(?:Research Methodology|Methodology|သုတေသန\s*နည်းစနစ်)\s*[:：]?$/i.test(txt)) {
             methPlainLines.push(txt);
             methHtmlParts.push(el.outerHTML);
@@ -455,7 +471,7 @@
           return;
         }
         // Only exit methodology if a genuine numbered chapter/essay section appears (not methodology subsections!)
-        if (isHeadingTag && !(section === 'methodology' && /(?:Research Design|Research Questions|သုတေသနမေးခွန်း|သုတေသနလေ့လာမှု|Scope|Limitations|Data Sources)/i.test(txt))) {
+        if (isHeadingTag && !(section === 'methodology' && methSubHeadingRe.test(txt))) {
           section = 'body';
         }
       }

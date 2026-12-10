@@ -372,6 +372,11 @@
           <i class="ri-safe-2-line" aria-hidden="true"></i>
           <span>Private Vault</span>
         </button>
+        <button type="button" data-studio-tab="local" class="studio-tab-btn px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 text-muted hover:text-charcoal hover:bg-cream cursor-pointer">
+          <i class="ri-macbook-line" aria-hidden="true"></i>
+          <span>Local + AI</span>
+          <span id="local-tab-status-dot" class="w-2 h-2 rounded-full bg-amber-500" title="MacBook Local Bridge Status"></span>
+        </button>
         <button type="button" data-studio-tab="security" class="studio-tab-btn px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 text-muted hover:text-charcoal hover:bg-cream cursor-pointer">
           <i class="ri-shield-user-line" aria-hidden="true"></i>
           <span>Security Centre</span>
@@ -423,6 +428,10 @@
 
           <button id="btn-auto-link-citations" type="button" class="studio-focusable px-2.5 py-1.5 rounded-xl bg-vermilion/10 text-vermilion border border-vermilion/30 hover:bg-vermilion/20 text-xs font-bold flex items-center gap-1 cursor-pointer" title="စာသားထဲရှိ [1], [14], (Author, Year) များကို References နှင့် ချိတ်ဆက်ပြသပေးမည်">
             <span>✨ Auto-Cite [N]</span>
+          </button>
+
+          <button id="tb-local-ai-btn" type="button" class="studio-focusable px-2.5 py-1.5 rounded-xl bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/20 text-xs font-bold flex items-center gap-1 cursor-pointer" title="MacBook Local SEA-LION v5 Nemotron 4B AI &amp; Folder Sync">
+            <span>🦁 Local AI</span>
           </button>
         </div>
 
@@ -1657,6 +1666,151 @@
         </div>
       </div>
     </section>
+
+    <!-- ======================================================================
+         TAB 7: MACBOOK LOCAL + CLOUD + WEB SYNC & SEA-LION v5 NEMOTRON 4B AI
+         ==================================================================== -->
+    <section id="tab-local" class="studio-tab-panel hidden space-y-5">
+      <!-- Connection & 3-Layer Sync Header -->
+      <div class="bg-card border border-hairline rounded-3xl p-5 sm:p-6 space-y-4">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 class="font-serif-editorial text-lg sm:text-xl font-bold flex items-center gap-2">
+              <i class="ri-macbook-line text-vermilion" aria-hidden="true"></i>
+              <span>MacBook Local + Cloud + Web Unified Workspace &amp; Local AI</span>
+            </h2>
+            <p class="text-xs text-muted mt-0.5">သင့် MacBook ပေါ်ရှိ <code class="font-mono bg-cream px-1.5 py-0.5 rounded">~/HtetStudioLocal</code> Folder (<code class="font-mono">local/ · cloud/ · web/ · ai/models/</code>) နှင့် Live Website (<code class="font-mono">htet.uk/studio</code>) ကို ချိတ်ဆက်၍ <strong>SEA-LION v5 Nemotron 4B</strong> ကို ကိုယ်ပိုင်စက်ပေါ်တွင် Run နိုင်ပါသည်။</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <span id="local-bridge-status-badge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/30">
+              <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+              <span>Checking Local Bridge...</span>
+            </span>
+            <button id="btn-local-refresh" type="button" class="studio-focusable px-3 py-1.5 rounded-xl bg-cream border border-hairline text-xs font-semibold cursor-pointer">🔄 Refresh</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+          <div class="p-3.5 rounded-2xl bg-cream border border-hairline space-y-1">
+            <div class="font-bold text-charcoal flex items-center gap-1.5"><i class="ri-folder-3-fill text-vermilion" aria-hidden="true"></i> 1. MacBook Local Folder</div>
+            <div id="local-root-path-label" class="font-mono text-[11px] text-charcoal break-all">~/HtetStudioLocal</div>
+            <p class="text-[11px] text-muted">Offline Drafts (<code class="font-mono">local/</code>), Cloud D1 Snapshot (<code class="font-mono">cloud/</code>), Static Web Export (<code class="font-mono">web/</code>) &amp; AI Models (<code class="font-mono">ai/models/</code>)</p>
+          </div>
+          <div class="p-3.5 rounded-2xl bg-cream border border-hairline space-y-1">
+            <div class="font-bold text-charcoal flex items-center gap-1.5"><i class="ri-cloud-fill text-emerald-600" aria-hidden="true"></i> 2. Cloud + Web Sync</div>
+            <p class="text-[11px] text-muted">Cloudflare D1/R2 စာမူများနှင့် ယခု Composer Draft များကို MacBook Folder ထဲသို့ ၁ ချက်နှိပ်ရုံဖြင့် Mirror သိမ်းဆည်း/ပြန်ဖွင့်နိုင်သည်။</p>
+          </div>
+          <div class="p-3.5 rounded-2xl bg-cream border border-hairline space-y-1">
+            <div class="font-bold text-charcoal flex items-center gap-1.5"><i class="ri-cpu-line text-vermilion" aria-hidden="true"></i> 3. SEA-LION v5 Nemotron 4B</div>
+            <p class="text-[11px] text-muted">AI Singapore (<a href="https://huggingface.co/aisingapore/Nemotron-SEA-LION-v5-E4B-GGUF" target="_blank" rel="noopener" class="underline text-vermilion">aisingapore HF</a>) — မြန်မာ + အင်္ဂလိပ် + SEA ဘာသာစကား ကျွမ်းကျင်သော 4B Active AI Model</p>
+          </div>
+        </div>
+
+        <div id="local-zone-counts" class="flex flex-wrap items-center gap-2 text-[11px]"></div>
+
+        <div id="local-setup-hint" class="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-xs space-y-2">
+          <div class="font-bold text-amber-900 dark:text-amber-200 flex items-center justify-between gap-2 flex-wrap">
+            <span>⚡ MacBook Local Bridge စတင်ရန် (၁ ကြိမ်သာ ဖွင့်ထားပါ)</span>
+            <div class="flex flex-wrap gap-1.5">
+              <button id="btn-copy-local-setup-cmd" type="button" class="px-2.5 py-1 rounded-lg bg-card border border-hairline text-[11px] font-bold cursor-pointer">📋 Copy Bridge Cmd</button>
+              <button id="btn-copy-sealion-pull-cmd" type="button" class="px-2.5 py-1 rounded-lg bg-card border border-hairline text-[11px] font-bold cursor-pointer">📋 Copy SEA-LION Pull Cmd</button>
+            </div>
+          </div>
+          <p class="text-[11px] text-muted">Finder တွင် <code class="font-mono bg-card px-1.5 py-0.5 rounded">~/HtetStudioLocal/Start-Htet-Local.command</code> ကို Double-click ဖွင့်ပါ (သို့) Terminal တွင် <code class="font-mono bg-card px-1.5 py-0.5 rounded">node ~/HtetStudioLocal/bridge/server.mjs</code> ကို Run ပါ။ (သို့မဟုတ် Browser Folder Picker ဖြင့် Folder ကို တိုက်ရိုက်ချိတ်နိုင်သည်)</p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 pt-1">
+          <input id="local-bridge-url-input" type="url" value="http://127.0.0.1:4891" aria-label="Local Bridge URL" class="studio-field studio-focusable px-3 py-2 rounded-xl border border-hairline bg-cream text-xs font-mono w-56">
+          <button id="btn-local-pick-folder" type="button" class="studio-focusable px-3 py-2 rounded-xl bg-cream border border-hairline hover:border-vermilion/50 text-xs font-semibold cursor-pointer">📁 Pick Mac Folder</button>
+          <button id="btn-local-save-draft" type="button" class="studio-focusable px-3 py-2 rounded-xl bg-charcoal text-ivory text-xs font-bold cursor-pointer">💾 Sync Draft → Mac local/</button>
+          <button id="btn-local-export-web" type="button" class="studio-focusable px-3 py-2 rounded-xl bg-cream border border-hairline hover:border-vermilion/50 text-xs font-bold cursor-pointer">🌐 Export HTML → web/</button>
+          <button id="btn-local-sync-cloud" type="button" class="studio-focusable px-3.5 py-2 rounded-xl bg-vermilion text-white text-xs font-bold cursor-pointer">☁️→💻 Mirror Cloud D1 → cloud/</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <!-- Left: SEA-LION v5 Nemotron 4B AI Assistant -->
+        <div id="local-ai-workspace" class="lg:col-span-7 bg-card border border-hairline rounded-3xl p-5 sm:p-6 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="font-serif-editorial text-base sm:text-lg font-bold flex items-center gap-2">
+              <span>🦁</span>
+              <span>SEA-LION v5 Nemotron 4B (Local Mac AI)</span>
+            </h3>
+            <span id="sealion-ready-badge" class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30">Checking Model...</span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+            <div>
+              <label for="local-ai-model-select" class="block text-[11px] font-semibold text-muted mb-1">Active Local Model</label>
+              <select id="local-ai-model-select" class="studio-focusable w-full px-3 py-2 rounded-xl border border-hairline bg-cream text-xs font-semibold text-charcoal"></select>
+            </div>
+            <div>
+              <label for="local-ai-custom-model" class="block text-[11px] font-semibold text-muted mb-1">Custom Model / GGUF Tag (Optional)</label>
+              <input id="local-ai-custom-model" type="text" placeholder="e.g. sea-lion-v5-4b or hf.co/..." class="studio-field studio-focusable w-full px-3 py-2 rounded-xl border border-hairline bg-cream text-xs font-mono">
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="btn-local-start-ollama" type="button" class="studio-focusable px-3 py-1.5 rounded-xl bg-cream border border-hairline hover:border-vermilion/50 text-xs font-semibold cursor-pointer">⚡ Start Ollama Engine</button>
+            <button id="btn-local-setup-sealion" type="button" class="studio-focusable px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold cursor-pointer hover:opacity-95">⬇️ Setup / Pull SEA-LION v5 4B (HF)</button>
+            <a href="https://huggingface.co/aisingapore/Nemotron-SEA-LION-v5-E4B-GGUF" target="_blank" rel="noopener" class="px-2.5 py-1.5 rounded-xl bg-cream border border-hairline text-[11px] font-semibold text-vermilion hover:underline">🤗 View HF Repo</a>
+          </div>
+          <div id="local-ai-setup-log" class="hidden p-2.5 rounded-xl bg-cream border border-hairline font-mono text-[11px] text-charcoal"></div>
+
+          <!-- Quick Editorial & Research AI Actions -->
+          <div class="space-y-1.5">
+            <div class="text-[11px] font-bold text-muted uppercase tracking-wider">One-Click Manuscript Actions (Selected Text or Active Editor)</div>
+            <div class="flex flex-wrap gap-1.5">
+              <button type="button" data-local-ai-task="translate" class="studio-focusable px-3 py-1.5 rounded-xl bg-cream border border-hairline hover:border-vermilion/50 text-xs font-semibold cursor-pointer">🇲🇲↔🇬🇧 Translate</button>
+              <button type="button" data-local-ai-task="proofread" class="studio-focusable px-3 py-1.5 rounded-xl bg-cream border border-hairline hover:border-vermilion/50 text-xs font-semibold cursor-pointer">✍️ Proofread &amp; Polish</button>
+              <button type="button" data-local-ai-task="abstract" class="studio-focusable px-3 py-1.5 rounded-xl bg-cream border border-hairline hover:border-vermilion/50 text-xs font-semibold cursor-pointer">📝 Abstract + Keywords</button>
+              <button type="button" data-local-ai-task="methodology" class="studio-focusable px-3 py-1.5 rounded-xl bg-cream border border-hairline hover:border-vermilion/50 text-xs font-semibold cursor-pointer">🔬 Methodology Review</button>
+            </div>
+          </div>
+
+          <div class="space-y-2 text-xs">
+            <div class="flex items-center justify-between gap-2">
+              <label for="local-ai-prompt-input" class="font-semibold text-charcoal">AI Prompt / Research Question</label>
+              <label class="inline-flex items-center gap-1.5 text-[11px] text-muted cursor-pointer">
+                <input id="local-ai-use-context" type="checkbox" checked class="accent-vermilion">
+                <span>Include Active Editor Text</span>
+              </label>
+            </div>
+            <textarea id="local-ai-prompt-input" rows="3" placeholder="ဥပမာ — ဤစာပိုဒ်ကို Academic Burmese ဖြင့် ပြန်ပြင်ရေးပေးပါ (သို့) Queer Theory ရှုထောင့်မှ ဆွေးနွေးချက် ထပ်ဖြည့်ပေးပါ..." class="studio-field studio-focusable w-full px-3.5 py-2.5 rounded-2xl border border-hairline bg-cream text-xs leading-relaxed"></textarea>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <button id="btn-local-ai-run" type="button" class="studio-focusable px-4 py-2 rounded-xl bg-vermilion text-white text-xs font-bold cursor-pointer hover:opacity-95">▶ Run on Mac SEA-LION v5</button>
+              <div class="flex items-center gap-1.5">
+                <button id="btn-local-ai-copy" type="button" class="studio-focusable px-3 py-1.5 rounded-xl bg-cream border border-hairline text-xs font-semibold cursor-pointer">Copy</button>
+                <button id="btn-local-ai-insert" type="button" class="studio-focusable px-3 py-1.5 rounded-xl bg-charcoal text-ivory text-xs font-bold cursor-pointer">+ Insert into Editor</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="space-y-1">
+            <div id="local-ai-meta" class="text-[10px] font-mono text-muted"></div>
+            <pre id="local-ai-output" class="p-3.5 rounded-2xl bg-cream border border-hairline text-xs font-sans-ui whitespace-pre-wrap leading-relaxed min-h-[140px] max-h-96 overflow-y-auto studio-scroll text-charcoal">SEA-LION v5 Nemotron 4B Output ဤနေရာတွင် ပေါ်လာပါမည်။ (External Cloud LLM API မသုံးဘဲ သင့် MacBook ပေါ်တွင် 100% Private Run ပါသည်)</pre>
+          </div>
+        </div>
+
+        <!-- Right: MacBook Local + Cloud + Web Folder Browser -->
+        <div class="lg:col-span-5 bg-card border border-hairline rounded-3xl p-5 sm:p-6 space-y-4">
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="font-serif-editorial text-base sm:text-lg font-bold flex items-center gap-2">
+              <i class="ri-hard-drive-2-line text-vermilion" aria-hidden="true"></i>
+              <span>MacBook Folder Files</span>
+            </h3>
+            <select id="local-zone-filter" aria-label="Filter Folder Zone" class="studio-focusable px-2.5 py-1.5 rounded-xl bg-cream border border-hairline text-xs font-semibold">
+              <option value="all">All Zones</option>
+              <option value="local">📁 local/ (Drafts)</option>
+              <option value="cloud">☁️ cloud/ (D1 Mirror)</option>
+              <option value="web">🌐 web/ (Web HTML)</option>
+              <option value="models">🧠 ai/models/ (GGUF)</option>
+            </select>
+          </div>
+          <div id="local-files-list" class="space-y-2 max-h-[540px] overflow-y-auto studio-scroll"></div>
+        </div>
+      </div>
+    </section>
   </section>
   </main>
 
@@ -1851,6 +2005,9 @@
     <button type="button" role="menuitem" data-menu-tab="vault" class="studio-tb-menu-item font-semibold">
       <span class="flex items-center gap-2"><i class="ri-safe-2-line text-vermilion" aria-hidden="true"></i>Private Vault</span>
     </button>
+    <button type="button" role="menuitem" data-menu-tab="local" class="studio-tb-menu-item font-semibold">
+      <span class="flex items-center gap-2"><i class="ri-macbook-line text-vermilion" aria-hidden="true"></i>Local + AI (Mac)</span>
+    </button>
     <button type="button" role="menuitem" data-menu-tab="security" class="studio-tb-menu-item font-semibold">
       <span class="flex items-center gap-2"><i class="ri-shield-user-line text-vermilion" aria-hidden="true"></i>Security Centre</span>
     </button>
@@ -1926,10 +2083,11 @@
 
   <script src="js/theme.js"></script>
   <script src="js/data-loader.js?v=4.0"></script>
-  <script src="js/studio-research.js?v=5.9"></script>
+  <script src="js/studio-research.js?v=6.0"></script>
   <script src="js/studio-privacy.js?v=5.7"></script>
   <script src="js/studio-vault.js?v=5.7"></script>
-  <script src="js/studio-export.js?v=5.9"></script>
-  <script src="js/studio.js?v=5.9" defer></script>
+  <script src="js/studio-export.js?v=6.0"></script>
+  <script src="js/studio-local.js?v=6.0" defer></script>
+  <script src="js/studio.js?v=6.0" defer></script>
 </body>
 </html>

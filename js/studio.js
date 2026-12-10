@@ -1847,6 +1847,7 @@
   }
 
   let draftTimer = null;
+  let localController = null;
   function scheduleDraftSave() {
     clearTimeout(draftTimer);
     draftTimer = setTimeout(() => {
@@ -2678,6 +2679,7 @@
     if (tabName === 'media') refreshMediaLibrary();
     if (tabName === 'calendar') renderCalendar();
     if (tabName === 'analytics') refreshAnalyticsTab();
+    if (tabName === 'local') localController?.refreshStatusAndFiles?.();
     if (tabName === 'security') { refreshSecurityTab(); runSelfAudit(); }
   }
 
@@ -2902,20 +2904,30 @@
         $('#field-tags').value = Array.from(new Set(ext.tags)).join(', ');
         updated.push(`${ext.tags.length} Tags`);
       }
-      if (ext.methodologyMm && $('#field-methodology-mm')) {
-        $('#field-methodology-mm').value = ext.methodologyMm;
-        updated.push('Methodology (MM)');
-      }
-      if (ext.methodologyEn && $('#field-methodology-en')) {
-        $('#field-methodology-en').value = ext.methodologyEn;
-        updated.push('Methodology (EN)');
-      }
+      const mergeMethodField = (sel, extractedText, label) => {
+        const el = $(sel);
+        if (!extractedText || !el) return;
+        const cur = (el.value || '').trim();
+        if (!cur) {
+          el.value = extractedText;
+          updated.push(label);
+          return;
+        }
+        const curLines = cur.split('\n').map(s => s.trim()).filter(Boolean);
+        const addLines = extractedText.split('\n').map(s => s.trim()).filter(l => l && !cur.includes(l));
+        if (addLines.length) {
+          el.value = [...curLines, '', ...addLines].join('\n');
+          updated.push(label);
+        }
+      };
+      mergeMethodField('#field-methodology-mm', ext.methodologyMm, 'Methodology (MM)');
+      mergeMethodField('#field-methodology-en', ext.methodologyEn, 'Methodology (EN)');
       if (ext.references?.length && $('#field-references')) {
         $('#field-references').value = ext.references.join('\n');
         renderStudioReferencesList();
         updated.push(`${ext.references.length} References`);
       }
-      if (cleanBody && ext.extractedBlockCount > 0 && ext.cleanedHtml) {
+      if (cleanBody && ext.extractedBlockCount > 0 && ext.cleanedHtml !== undefined) {
         const targetEd = $('#editor-mm').innerHTML.trim() ? $('#editor-mm') : $('#editor-en');
         targetEd.innerHTML = ext.cleanedHtml;
         if (state.htmlMode) {
@@ -4258,6 +4270,17 @@
         toast('Master Password / PIN အသစ်သိမ်းဆည်းပြီးပါပြီ ✓', 'ok');
         await refreshSecurityTab();
       } catch (err) { toast(err.message, 'error'); }
+    });
+
+    localController = window.HtetStudioLocal?.buildStudioLocalController({
+      collectPayload,
+      loadFormFromItem,
+      activeEditor,
+      insertHtmlAtCursor,
+      toast,
+      getAllCloudItems: () => state.allItems || [],
+      getKind: () => state.kind,
+      switchStudioTab
     });
 
     checkSession();

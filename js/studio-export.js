@@ -508,15 +508,16 @@
           mode = 'references';
           continue;
         }
-        if (/^(?:(?:research\s+methodology|methodology|research\s+design|methods)\b|သုတေသနလေ့လာမှုနည်းလမ်း|သုတေသန\s*နည်းလမ်း|သုတေသန\s*နည်းစနစ်)\s*[:：]?$/i.test(txt)) {
-          mode = 'methodology';
+        if (/^(?:(?:research\s+methodology|methodology|research\s+design|methods|theoretical\s+framework|conceptual\s+framework|data\s+sources|research\s+limitations|research\s+questions)\b|သုတေသနလေ့လာမှုနည်းလမ်း|သုတေသန\s*နည်းလမ်း|သုတေသန\s*နည်းစနစ်|အသုံးပြုထားသော\s*လေ့လာမှုနည်းလမ်းများ|လေ့လာမှုနည်းလမ်းများ|သီအိုရီဆိုင်ရာ\s*အခြေခံများ|အချက်အလက်ရင်းမြစ်များ|လေ့လာမှု၏\s*အကန့်အသတ်များ|သုတေသနမေးခွန်းများ)\b/i.test(txt)) {
+          if (mode === 'methodology') methodLines.push(txt);
+          else mode = 'methodology';
           continue;
         }
-        if (/^(?:Publication History\s*\/?\s*Journal|Category|Tags)\s*[:：]?$/i.test(txt)) {
-          mode = txt.toLowerCase().startsWith('pub') ? 'pubinfo' : txt.toLowerCase().startsWith('cat') ? 'category' : 'tags';
+        if (/^(?:Publication History\s*\/?\s*Journal|Publication Information|Journal Metadata|Category|Categories|Tags|Article Tags)\s*[:：]?$/i.test(txt)) {
+          mode = txt.toLowerCase().startsWith('pub') || txt.toLowerCase().startsWith('jour') ? 'pubinfo' : txt.toLowerCase().startsWith('cat') ? 'category' : 'tags';
           continue;
         }
-        if (mode === 'methodology' && /(?:Research Design|Research Questions|သုတေသနမေးခွန်း|သုတေသနလေ့လာမှု|Scope|Limitations|Data Sources)/i.test(txt)) {
+        if (mode === 'methodology' && /(?:Research Design|Research Questions|Research Methods|Analytical|Theoretical Framework|Conceptual Framework|Data Sources|Limitations|Ethical|Scope|သုတေသနမေးခွန်း|သုတေသနလေ့လာမှု|လေ့လာမှုနည်းလမ်း|သီအိုရီ|အချက်အလက်ရင်းမြစ်|အကန့်အသတ်|ကျင့်ဝတ်)/i.test(txt)) {
           methodLines.push(txt);
           continue;
         }

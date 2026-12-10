@@ -12,6 +12,8 @@ scripts
 scripts/**
 telegram_bot
 telegram_bot/**
+local-bridge
+local-bridge/**
 *.zip
 downloads/*.zip
 downloads/*.apk
