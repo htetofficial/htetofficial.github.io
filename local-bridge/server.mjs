@@ -593,11 +593,15 @@ async function detectFfmpegBinary() {
 
 async function installPipPackagesStreaming(py, pkgList, emit, basePct = 5, spanPct = 20, jobHandle = null) {
   if (!pkgList.length) return;
+  const disk = await getDiskInfo();
+  if (typeof disk?.availGb === 'number' && disk.availGb < 0.6) {
+    throw new Error(`MacBook Disk Space Critically Low (${disk.availGb} GB free). Free at least 1–2 GB in Downloads or Trash before installing Python packages.`);
+  }
   let seenCount = 0;
   const initPhase = `Installing Python packages: ${pkgList.join(', ')}...`;
   emit({ type: 'progress', pct: basePct, phase: initPhase, detail: 'pip' });
   jobHandle?.update({ pct: basePct, phase: initPhase, detail: 'pip' });
-  await runSpawnStreaming(py, ['-m', 'pip', 'install', ...pkgList], { maxBuffer: 10 * 1024 * 1024 }, (line) => {
+  await runSpawnStreaming(py, ['-m', 'pip', 'install', '--no-cache-dir', ...pkgList], { maxBuffer: 10 * 1024 * 1024 }, (line) => {
     const clean = line.trim();
     if (/Collecting|Downloading|Installing collected|Successfully installed/i.test(clean)) {
       seenCount++;
@@ -613,12 +617,16 @@ async function installPipPackagesStreaming(py, pkgList, emit, basePct = 5, spanP
 }
 
 async function downloadHfRepoStreaming(py, hfRepo, dest, emit, basePct = 25, spanPct = 72, allowPatterns = null, jobHandle = null) {
+  const disk = await getDiskInfo();
+  if (typeof disk?.availGb === 'number' && disk.availGb < 0.6) {
+    throw new Error(`MacBook Disk Space Critically Low (${disk.availGb} GB free). Free at least 1–2 GB before downloading ${hfRepo}.`);
+  }
   const fetchMsg = `Fetching file sizes from HuggingFace (${hfRepo})...`;
   emit({ type: 'progress', pct: basePct, phase: fetchMsg, detail: hfRepo });
   jobHandle?.update({ pct: basePct, phase: fetchMsg, detail: hfRepo });
   const patternsJson = Array.isArray(allowPatterns) && allowPatterns.length ? JSON.stringify(allowPatterns) : '';
   const pyScript = `
-import os, sys, json, threading, time, fnmatch
+import os, sys, json, threading, time, fnmatch, shutil
 os.environ["HF_HUB_DISABLE_XET"] = "1"
 os.environ["HF_HUB_ENABLE_HF_TRANSFER"] = "0"
 from huggingface_hub import HfApi, snapshot_download
@@ -669,10 +677,11 @@ def monitor():
 t = threading.Thread(target=monitor, daemon=True)
 t.start()
 try:
-    kwargs = {"repo_id": repo_id, "local_dir": dest}
+    kwargs = {"repo_id": repo_id, "local_dir": dest, "ignore_patterns": ["checkpoint-*", "*.msgpack", "*.h5"]}
     if allow_patterns:
         kwargs["allow_patterns"] = allow_patterns
     snapshot_download(**kwargs)
+    shutil.rmtree(os.path.join(dest, ".cache"), ignore_errors=True)
 finally:
     stop_ev.set()
     t.join(timeout=2)

@@ -17,6 +17,20 @@ HF_CACHE = os.path.join(ROOT, "ai", "hf-cache")
 os.environ.setdefault("HF_HOME", HF_CACHE)
 
 
+def ensure_writable_temp():
+    import tempfile
+    free_mb = shutil.disk_usage(ROOT if os.path.exists(ROOT) else "/").free / (1024 * 1024)
+    if free_mb < 300:
+        raise RuntimeError(f"MacBook Disk Space Critically Low ({free_mb:.0f} MB free). Please free up at least 1-2 GB (e.g. Downloads/Trash) so AI models and temp audio files can run.")
+    try:
+        tempfile.gettempdir()
+    except Exception:
+        fallback_tmp = os.path.join(ROOT, ".tmp")
+        os.makedirs(fallback_tmp, exist_ok=True)
+        os.environ["TMPDIR"] = fallback_tmp
+        tempfile.tempdir = fallback_tmp
+
+
 def emit_progress(pct, phase, detail=""):
     print("PROGRESS:" + json.dumps({
         "type": "progress",
@@ -826,6 +840,7 @@ def main():
 
     args = p.parse_args()
     try:
+        ensure_writable_temp()
         if args.cmd == "tts":
             if not args.text and args.text_file and os.path.exists(args.text_file):
                 with open(args.text_file, "r", encoding="utf-8") as fh:
