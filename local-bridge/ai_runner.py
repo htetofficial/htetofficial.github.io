@@ -7,6 +7,7 @@ and Local HuggingFace Model/Package installation & clean removal inside isolated
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -26,7 +27,6 @@ def emit_progress(pct, phase, detail=""):
 
 
 def split_tts_segments(text, max_chars=420):
-    import re
     raw_parts = re.split(r'(?<=[။\.!\?\n])\s*', text.strip())
     segments = []
     cur = ""
@@ -87,7 +87,6 @@ def cmd_tts(args):
 
     if engine in ("nara-mini-v1", "nara-browser"):
         import math
-        import re
         import wave
         import numpy as np
         import onnxruntime as ort
@@ -455,20 +454,66 @@ def cmd_tts(args):
                 from omnivoice import OmniVoice
                 local_dir = Path(ROOT) / "ai" / "tts" / "omnivoice"
                 emit_progress(25, "Loading OmniVoice (k2-fsa/OmniVoice · 600+ Languages)...", device.upper())
-                snapshot_download(repo_id=args.model_id or "k2-fsa/OmniVoice", local_dir=str(local_dir))
+                if not ((local_dir / "config.json").exists() and any(local_dir.glob("*.safetensors"))):
+                    snapshot_download(repo_id=args.model_id or "k2-fsa/OmniVoice", local_dir=str(local_dir))
                 dtype = torch.float16 if device == "mps" else torch.float32
                 mod = OmniVoice.from_pretrained(str(local_dir), device_map=device, dtype=dtype)
-                segs = split_tts_segments(text, max_chars=260)
+                segs = split_tts_segments(text, max_chars=240)
+
+                valid_omni_en = {
+                    "american accent", "australian accent", "british accent", "canadian accent",
+                    "child", "chinese accent", "elderly", "female", "high pitch", "indian accent",
+                    "japanese accent", "korean accent", "low pitch", "male", "middle-aged",
+                    "moderate pitch", "portuguese accent", "russian accent", "teenager",
+                    "very high pitch", "very low pitch", "whisper", "young adult",
+                }
+                alias_map = {
+                    "woman": "female", "girl": "female", "man": "male", "boy": "male",
+                    "young": "young adult", "middle aged": "middle-aged", "old": "elderly",
+                    "teen": "teenager", "moderate": "moderate pitch", "warm": "moderate pitch",
+                    "gentle": "moderate pitch", "calm": "moderate pitch", "soft": "whisper",
+                    "clear": "moderate pitch", "high": "high pitch", "low": "low pitch",
+                    "british": "british accent", "uk": "british accent",
+                    "american": "american accent", "us": "american accent",
+                    "australian": "australian accent", "canadian": "canadian accent",
+                    "indian": "indian accent", "japanese": "japanese accent",
+                    "korean": "korean accent", "chinese": "chinese accent",
+                    "russian": "russian accent", "portuguese": "portuguese accent",
+                }
+                tokens = []
+                for raw_tok in re.split(r"[,，;]+", style_arg or ""):
+                    t = " ".join(raw_tok.strip().lower().split())
+                    if not t:
+                        continue
+                    mapped = valid_omni_en & {t}
+                    cand = next(iter(mapped)) if mapped else alias_map.get(t)
+                    if not cand:
+                        for k_alias, v_alias in alias_map.items():
+                            if k_alias in t:
+                                cand = v_alias
+                                break
+                    if cand and cand not in tokens:
+                        tokens.append(cand)
+                if not tokens:
+                    tokens = ["female", "young adult", "moderate pitch"]
+                elif "female" not in tokens and "male" not in tokens:
+                    tokens.insert(0, "female")
+                instruct = ", ".join(tokens)
+
                 parts = []
-                instruct = style_arg or "female, warm, gentle, clear narration"
                 for idx, seg in enumerate(segs):
                     pct = 45 + ((idx / max(1, len(segs))) * 45)
-                    emit_progress(pct, f"OmniVoice: Synthesizing part {idx + 1}/{len(segs)}...", seg[:48])
+                    emit_progress(pct, f"OmniVoice ({instruct}): Synthesizing part {idx + 1}/{len(segs)}...", seg[:48])
+                    has_mm = bool(re.search(r"[\u1000-\u109F]", seg))
+                    lang_hint = "Burmese" if has_mm else None
                     if ref_wav_final and os.path.exists(ref_wav_final):
-                        auds = mod.generate(text=seg, ref_audio=ref_wav_final, ref_text=ref_text_arg or None, speed=rate)
+                        auds = mod.generate(text=seg, language=lang_hint, ref_audio=ref_wav_final, ref_text=ref_text_arg or None, speed=rate)
                     else:
-                        auds = mod.generate(text=seg, instruct=instruct, speed=rate)
-                    parts.append(np.asarray(auds[0], dtype=np.float32).reshape(-1))
+                        auds = mod.generate(text=seg, language=lang_hint, instruct=instruct, speed=rate)
+                    wav_item = auds[0]
+                    if hasattr(wav_item, "detach"):
+                        wav_item = wav_item.detach().cpu().numpy()
+                    parts.append(np.asarray(wav_item, dtype=np.float32).reshape(-1))
                 _save_np_audio(np.concatenate(parts), 24000)
                 emit_progress(100, "OmniVoice Audio Ready ✓", out_path)
                 return {"ok": True, "engine": engine, "voice": voice or "omni-female", "out": out_path}
@@ -505,7 +550,6 @@ def cmd_tts(args):
 
 
 def cmd_style_or_translate(args):
-    import re
     task = args.task
     text = (args.text or "").strip()
     if not text and getattr(args, "text_file", "") and os.path.exists(args.text_file):
