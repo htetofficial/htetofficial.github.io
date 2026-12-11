@@ -162,7 +162,7 @@ async function probeTtsAndVenv() {
     try {
       const { stdout } = await execFileAsync(VENV_PY, [
         '-c',
-        'import importlib.util as u, json; pkgs=["edge_tts","kokoro","kittentts","transformers","ctranslate2","huggingface_hub","mlx_whisper","sentence_transformers"]; print(json.dumps({p: u.find_spec(p) is not None for p in pkgs}))'
+        'import importlib.util as u, json; pkgs=["edge_tts","kokoro","kittentts","qwen_tts","f5_myanmar_tts","myanmartts","omnivoice","voxcpm","transformers","ctranslate2","huggingface_hub","mlx_whisper","sentence_transformers","torch","sentencepiece"]; print(json.dumps({p: u.find_spec(p) is not None for p in pkgs}))'
       ]);
       out.pythonPackages = JSON.parse(stdout.trim() || '{}');
     } catch {}
@@ -521,6 +521,12 @@ function startNdjson(res, req) {
   };
 }
 
+function parseLastRunnerJson(stdout) {
+  const line = String(stdout || '').trim().split(/\r?\n/).reverse().find(l => l.trim().startsWith('{'));
+  if (!line) return {};
+  try { return JSON.parse(line); } catch { return {}; }
+}
+
 function runSpawnStreaming(bin, args, opts = {}, onLine = null, jobHandle = null) {
   return new Promise((resolve, reject) => {
     const child = spawn(bin, args, { ...opts, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -797,7 +803,7 @@ const server = http.createServer(async (req, res) => {
 
       return sendJson(res, req, 200, {
         ok: true,
-        bridgeVersion: '1.2.4',
+        bridgeVersion: '1.2.5',
         activeJobsCount: Array.from(activeJobs.values()).filter(j => j.status === 'active').length + ((await detectStartupPipJob()) ? 1 : 0),
         rootDir: ROOT_DIR,
         zones: ZONES,
@@ -830,7 +836,7 @@ const server = http.createServer(async (req, res) => {
       const disk = await getDiskInfo();
       return sendJson(res, req, 200, {
         ok: true,
-        bridgeVersion: '1.2.4',
+        bridgeVersion: '1.2.5',
         activeCount: list.filter(j => j.status === 'active').length,
         disk,
         jobs: list
@@ -967,11 +973,16 @@ const server = http.createServer(async (req, res) => {
           if (engine === 'edge-tts' && !currentTts.pythonPackages?.edge_tts) needPkgs.push('edge-tts');
           if (engine === 'kitten-tts' && !currentTts.pythonPackages?.kittentts) needPkgs.push('kittentts', 'soundfile', 'huggingface_hub');
           if (engine === 'kokoro' && !currentTts.pythonPackages?.kokoro) needPkgs.push('kokoro', 'soundfile', 'numpy', 'huggingface_hub');
+          if (engine === 'howard-0.6b' && !currentTts.pythonPackages?.qwen_tts) needPkgs.push('qwen-tts', 'soundfile', 'numpy', 'huggingface_hub', 'torch');
+          if (engine === 'f5-myanmar-tts' && !currentTts.pythonPackages?.f5_myanmar_tts) needPkgs.push('f5-myanmar-tts', 'soundfile', 'numpy', 'huggingface_hub', 'torch');
+          if (engine === 'myanmar-tts' && !currentTts.pythonPackages?.myanmartts) needPkgs.push('myanmartts', 'soundfile', 'numpy', 'huggingface_hub', 'torch');
+          if (engine === 'omnivoice' && !currentTts.pythonPackages?.omnivoice) needPkgs.push('omnivoice', 'soundfile', 'numpy', 'huggingface_hub', 'torch');
+          if (engine === 'voxcpm2' && !currentTts.pythonPackages?.voxcpm) needPkgs.push('voxcpm', 'soundfile', 'numpy', 'huggingface_hub', 'torch');
           if (engine === 'nara-mini-v1' || engine === 'nara-browser') {
             if (!currentTts.pythonPackages?.huggingface_hub) needPkgs.push('huggingface_hub');
           }
           if (needPkgs.length) {
-            await installPipPackagesStreaming(py, needPkgs, emit, 6, 12, job);
+            await installPipPackagesStreaming(py, needPkgs, emit, 6, 16, job);
           }
 
           if (engine === 'nara-mini-v1' || engine === 'nara-browser') {
@@ -1001,11 +1012,21 @@ const server = http.createServer(async (req, res) => {
 
           const runner = path.join(ROOT_DIR, 'bridge', 'ai_runner.py');
           const txtTmp = path.join(os.tmpdir(), `htet-tts-${Date.now()}.txt`);
+          let refTmp = '';
           await fsp.writeFile(txtTmp, text, 'utf8');
+          if (body.refAudioBase64) {
+            const rawExt = String(body.refAudioExt || 'wav').replace(/[^a-zA-Z0-9]/g, '').toLowerCase() || 'wav';
+            refTmp = path.join(os.tmpdir(), `htet-ref-${Date.now()}.${rawExt}`);
+            await fsp.writeFile(refTmp, Buffer.from(String(body.refAudioBase64), 'base64'));
+          }
+          const runnerArgs = [
+            runner, 'tts', '--engine', engine, '--voice', voice, '--model-id', String(body.modelId || ''), '--rate', String(rate), '--text-file', txtTmp, '--out', resolved.target
+          ];
+          if (refTmp) runnerArgs.push('--ref-audio', refTmp);
+          if (body.refText) runnerArgs.push('--ref-text', String(body.refText));
+          if (body.stylePrompt) runnerArgs.push('--style', String(body.stylePrompt));
           try {
-            await runSpawnStreaming(py, [
-              runner, 'tts', '--engine', engine, '--voice', voice, '--model-id', String(body.modelId || ''), '--rate', String(rate), '--text-file', txtTmp, '--out', resolved.target
-            ], { env: { ...process.env, HTET_LOCAL_DIR: ROOT_DIR, HF_HOME: HF_CACHE_DIR } }, (line) => {
+            await runSpawnStreaming(py, runnerArgs, { env: { ...process.env, HTET_LOCAL_DIR: ROOT_DIR, HF_HOME: HF_CACHE_DIR } }, (line) => {
               if (line.startsWith('PROGRESS:')) {
                 try {
                   const p = JSON.parse(line.slice(9));
@@ -1016,6 +1037,7 @@ const server = http.createServer(async (req, res) => {
             }, job);
           } finally {
             await fsp.unlink(txtTmp).catch(() => {});
+            if (refTmp) await fsp.unlink(refTmp).catch(() => {});
           }
         }
 
@@ -1312,18 +1334,127 @@ const server = http.createServer(async (req, res) => {
 
     if (req.method === 'POST' && route === '/api/local/translate/run') {
       const body = await readJsonBody(req);
+      const task = String(body.task || 'w2s').trim();
+      const text = String(body.text || '').trim();
+      const src = String(body.src || 'auto').trim();
+      const tgt = String(body.tgt || 'auto').trim();
+      const style = String(body.style || 'formal').trim();
+      const wantStream = body.stream === true;
+      if (!text) return sendJson(res, req, 400, { error: 'text required' });
+
+      const emit = wantStream ? startNdjson(res, req) : () => {};
+      const job = createBridgeJob({
+        title: `Translate / Style · ${task}`,
+        category: 'model',
+        phase: `Preparing ${task} (${src} → ${tgt})...`
+      });
+      const txtTmp = path.join(os.tmpdir(), `htet-tr-${Date.now()}.txt`);
+      try {
+        await fsp.writeFile(txtTmp, text, 'utf8');
+        const py = await ensureVenvReady();
+        const current = await probeTtsAndVenv();
+        const needPkgs = [];
+        if (!current.pythonPackages?.huggingface_hub) needPkgs.push('huggingface_hub');
+        if (!current.pythonPackages?.transformers) needPkgs.push('transformers');
+        if (!current.pythonPackages?.sentencepiece) needPkgs.push('sentencepiece');
+        if ((task === 'm2m100' || task === 'nllb200') && !current.pythonPackages?.ctranslate2) needPkgs.push('ctranslate2');
+        else if (!current.pythonPackages?.torch) needPkgs.push('torch');
+        if (needPkgs.length) {
+          await installPipPackagesStreaming(py, needPkgs, emit, 5, 22, job);
+        }
+
+        const runner = path.join(ROOT_DIR, 'bridge', 'ai_runner.py');
+        const { stdout } = await runSpawnStreaming(py, [
+          runner, 'translate', '--task', task, '--text-file', txtTmp, '--src', src, '--tgt', tgt, '--style', style
+        ], { env: { ...process.env, HTET_LOCAL_DIR: ROOT_DIR, HF_HOME: HF_CACHE_DIR } }, (line) => {
+          if (line.startsWith('PROGRESS:')) {
+            try {
+              const p = JSON.parse(line.slice(9));
+              emit({ type: 'progress', pct: p.pct, phase: p.phase, detail: p.detail });
+              job.update({ pct: p.pct, phase: p.phase, detail: p.detail });
+            } catch {}
+          }
+        }, job);
+
+        const parsed = parseLastRunnerJson(stdout);
+        job.complete(`Translation Complete ✓`);
+        const outPayload = { type: 'done', ok: true, ...parsed };
+        if (wantStream) { emit(outPayload); res.end(); return; }
+        return sendJson(res, req, 200, outPayload);
+      } catch (err) {
+        const msg = err?.message || 'Translation failed';
+        job.fail(msg);
+        if (wantStream) { emit({ type: 'error', error: msg }); res.end(); return; }
+        return sendJson(res, req, 500, { error: msg });
+      } finally {
+        await fsp.unlink(txtTmp).catch(() => {});
+      }
+    }
+
+    if (req.method === 'POST' && route === '/api/local/ai/semantic-search') {
+      const body = await readJsonBody(req);
+      const query = String(body.query || '').trim();
+      const docs = Array.isArray(body.docs) ? body.docs.slice(0, 60) : [];
+      const modelId = String(body.modelId || 'DatarrX/myX-Semantic-Light').trim();
+      if (!query || !docs.length) return sendJson(res, req, 200, { ok: true, matches: [] });
+
+      // 1) Try Ollama embedding endpoint first when using an Ollama embedding model like bge-m3:567m
+      if (modelId.includes(':') || /bge-m3/i.test(modelId)) {
+        try {
+          const allTexts = [query.slice(0, 2500), ...docs.map(d => `${d.title || ''}\n${d.excerpt || ''}`.slice(0, 1200))];
+          const embRes = await fetch(`${OLLAMA_URL}/api/embed`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ model: modelId, input: allTexts })
+          });
+          if (embRes.ok) {
+            const embJson = await embRes.json();
+            const vecs = embJson.embeddings || [];
+            if (vecs.length === allTexts.length) {
+              const cosine = (a, b) => {
+                let dot = 0, na = 0, nb = 0;
+                for (let i = 0; i < a.length; i++) { dot += a[i] * b[i]; na += a[i] * a[i]; nb += b[i] * b[i]; }
+                return na && nb ? dot / (Math.sqrt(na) * Math.sqrt(nb)) : 0;
+              };
+              const qv = vecs[0];
+              const matches = docs.map((d, idx) => ({
+                id: d.id,
+                title: d.title,
+                kind: d.kind || 'article',
+                score: Math.round(cosine(qv, vecs[idx + 1]) * 1000) / 10
+              })).sort((a, b) => b.score - a.score).slice(0, 8);
+              return sendJson(res, req, 200, { ok: true, model: modelId, provider: 'ollama', matches });
+            }
+          }
+        } catch {}
+      }
+
+      // 2) HuggingFace SentenceTransformer embedding model (DatarrX/myX-Semantic-Light, MiniLM, E5, GTE, LaBSE)
       const py = await ensureVenvReady();
-      const runner = path.join(ROOT_DIR, 'bridge', 'ai_runner.py');
-      const { stdout } = await execFileAsync(py, [
-        runner, 'translate', '--task', String(body.task || 'w2s'), '--text', String(body.text || ''), '--src', String(body.src || 'my'), '--tgt', String(body.tgt || 'en')
-      ], { env: { ...process.env, HTET_LOCAL_DIR: ROOT_DIR, HF_HOME: HF_CACHE_DIR }, maxBuffer: 8 * 1024 * 1024 });
-      return sendJson(res, req, 200, JSON.parse(stdout.trim() || '{}'));
+      const current = await probeTtsAndVenv();
+      const needPkgs = [];
+      if (!current.pythonPackages?.sentence_transformers) needPkgs.push('sentence-transformers', 'huggingface_hub');
+      if (needPkgs.length) {
+        await installPipPackagesStreaming(py, needPkgs, () => {}, 10, 40, null);
+      }
+      const inTmp = path.join(os.tmpdir(), `htet-emb-${Date.now()}.json`);
+      await fsp.writeFile(inTmp, JSON.stringify({ query, docs }), 'utf8');
+      try {
+        const runner = path.join(ROOT_DIR, 'bridge', 'ai_runner.py');
+        const { stdout } = await runSpawnStreaming(py, [
+          runner, 'embed', '--model-id', modelId, '--input-json', inTmp
+        ], { env: { ...process.env, HTET_LOCAL_DIR: ROOT_DIR, HF_HOME: HF_CACHE_DIR } });
+        return sendJson(res, req, 200, { ok: true, provider: 'sentence-transformers', ...parseLastRunnerJson(stdout) });
+      } finally {
+        await fsp.unlink(inTmp).catch(() => {});
+      }
     }
 
     if (req.method === 'POST' && route === '/api/local/asr/transcribe') {
       const body = await readJsonBody(req);
       if (!body.base64) return sendJson(res, req, 400, { error: 'base64 audio required' });
-      const audioTmp = path.join(os.tmpdir(), `htet-asr-${Date.now()}.webm`);
+      const ext = String(body.ext || 'webm').replace(/[^a-zA-Z0-9]/g, '').toLowerCase() || 'webm';
+      const audioTmp = path.join(os.tmpdir(), `htet-asr-${Date.now()}.${ext}`);
       await fsp.writeFile(audioTmp, Buffer.from(body.base64, 'base64'));
       try {
         const py = await ensureVenvReady();
@@ -1331,7 +1462,7 @@ const server = http.createServer(async (req, res) => {
         const { stdout } = await execFileAsync(py, [
           runner, 'asr', '--audio', audioTmp, '--model-id', String(body.modelId || 'aungzaythant/Raj-0.6B')
         ], { env: { ...process.env, HTET_LOCAL_DIR: ROOT_DIR, HF_HOME: HF_CACHE_DIR }, maxBuffer: 8 * 1024 * 1024 });
-        return sendJson(res, req, 200, JSON.parse(stdout.trim() || '{}'));
+        return sendJson(res, req, 200, parseLastRunnerJson(stdout));
       } finally {
         await fsp.unlink(audioTmp).catch(() => {});
       }

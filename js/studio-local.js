@@ -324,6 +324,36 @@
         if (list.some(m => m.id === prev)) el.value = prev;
         else if (list[0]) el.value = list[0].id;
       });
+      populateTranslatorSelect(status, uniqueInstalled);
+    }
+
+    const DEDICATED_TRANSLATORS = [
+      { value: 'task:mytranslation', label: '🌐 MyTranslation 300M Base (Formal/Spoken MM ↔ EN)', hfDir: 'models/MyTranslation_300M_Base' },
+      { value: 'task:myanmartranslator', label: '🌐 MyanmarTranslator-210M-Pro (MM ↔ EN Fast)', hfDir: 'models/MyanmarTranslator-210M-Pro' },
+      { value: 'task:m2m100', label: '⚡ M2M100 418M CT2 INT8 (CPU MM ↔ EN)', hfDir: 'models/m2m100-418M-ct2-int8' },
+      { value: 'task:nllb200', label: '🌾 NLLB-200 600M INT8 (MM · EN · Shan SHN)', hfDir: 'models/nllb-200-distilled-600M-ct2-int8' },
+      { value: 'task:migmt', label: '🎓 MIG-MT 2.5B (High-Accuracy EN → MM)', hfDir: 'models/mig-mt-2.5b-eng-mya' },
+      { value: 'task:s2w', label: '📜 myX-TransStyle S2W (Spoken → Formal MM)', hfDir: 'models/myX-TransStyle-S2W' },
+      { value: 'task:w2s', label: '🎙️ myX-TransStyle W2S (Written → Spoken MM)', hfDir: 'models/myX-TransStyle-W2S' },
+      { value: 'task:style-classify', label: '🔍 myX-StyleClassifier (Check Formal/Spoken)', hfDir: 'models/myX-StyleClassifier' }
+    ];
+
+    function populateTranslatorSelect(status, installedLlms = []) {
+      const sel = $('#translator-model-select');
+      if (!sel) return;
+      const curVal = sel.value;
+      const dirs = new Set(status?.ttsInfo?.installedDirs || []);
+      const llmOpts = (installedLlms.length ? installedLlms : [DEFAULT_SEALION_MODEL, 'gemma4:e2b', 'qwen3.5:4b']).map(id => {
+        const installedTag = installedLlms.includes(id) ? '✓ Installed' : 'LLM';
+        return `<option value="llm:${escapeHtml(id)}">🧠 ${escapeHtml(id.split('/').pop())} (${installedTag})</option>`;
+      }).join('');
+      const nmtOpts = DEDICATED_TRANSLATORS.map(t => {
+        const has = dirs.has(t.hfDir);
+        return `<option value="${escapeHtml(t.value)}">${escapeHtml(t.label)}${has ? ' ✓' : ''}</option>`;
+      }).join('');
+      sel.innerHTML = `<optgroup label="Local LLMs (Nuanced Academic Translation)">${llmOpts}</optgroup><optgroup label="Specialized Neural Translators &amp; Style Engines">${nmtOpts}</optgroup>`;
+      if (curVal && Array.from(sel.options).some(o => o.value === curVal)) sel.value = curVal;
+      else if (sel.options[0]) sel.selectedIndex = 0;
     }
 
     function renderCatalogAndEngines(status) {
@@ -939,55 +969,253 @@ ${sample}`;
       }
     }
 
+    let lastTranslatorReply = '';
+
+    async function runComposeTranslator(useSelection = false) {
+      const outBox = $('#translator-output');
+      const actBox = $('#translator-output-actions');
+      const progBox = $('#translator-progress-box');
+      const dir = $('#translator-direction-select')?.value || 'auto';
+      const style = $('#translator-style-select')?.value || 'formal';
+      const engineVal = $('#translator-model-select')?.value || `llm:${getModelName()}`;
+
+      const sel = window.getSelection()?.toString()?.trim();
+      const mmTxt = ($('#editor-mm')?.innerText || '').trim();
+      const enTxt = ($('#editor-en')?.innerText || '').trim();
+
+      let srcText = '';
+      if (useSelection && sel && sel.length > 2) srcText = sel;
+      else if (!useSelection && sel && sel.length > 18) srcText = sel;
+      else if (dir === 'en-mm') srcText = enTxt || mmTxt;
+      else if (dir === 'mm-en' || dir === 's2w' || dir === 'w2s') srcText = mmTxt || enTxt;
+      else {
+        const activeId = document.activeElement?.id || '';
+        srcText = activeId === 'editor-en' ? (enTxt || mmTxt) : (mmTxt || enTxt);
+      }
+
+      if (!srcText) {
+        return bridge.toast?.(useSelection ? 'ဘာသာပြန်လိုသော စာသားကို Highlight ရွေးချယ်ပါ' : 'Editor ထဲတွင် ဘာသာပြန်ရန် စာသားထည့်သွင်းပါ', 'info');
+      }
+
+      const hasMm = /[\u1000-\u109F]/.test(srcText);
+      let srcLang = hasMm ? 'my' : 'en';
+      let tgtLang = hasMm ? 'en' : 'my';
+      if (dir === 'mm-en') { srcLang = 'my'; tgtLang = 'en'; }
+      else if (dir === 'en-mm') { srcLang = 'en'; tgtLang = 'my'; }
+      else if (dir === 'my-shn') { srcLang = hasMm ? 'my' : 'en'; tgtLang = 'shn'; }
+      else if (dir === 'shn-my') { srcLang = 'shn'; tgtLang = 'my'; }
+
+      if (progBox) progBox.classList.remove('hidden');
+      if (outBox) { outBox.classList.remove('hidden'); outBox.textContent = '🌐 Translating cleanly on MacBook...'; }
+      actBox?.classList.add('hidden');
+
+      try {
+        let outputText = '';
+        if (engineVal.startsWith('task:') || dir === 's2w' || dir === 'w2s') {
+          const taskName = (dir === 's2w' || dir === 'w2s') ? dir : engineVal.slice(5);
+          const done = await global.HtetStudioProgress.consumeNdjsonStream(
+            `${getBridgeBase()}/api/local/translate/run`,
+            {
+              method: 'POST',
+              timeoutMs: 600000,
+              body: JSON.stringify({
+                task: taskName,
+                text: srcText.slice(0, 12000),
+                src: srcLang,
+                tgt: tgtLang,
+                style,
+                stream: true
+              })
+            },
+            { title: `Translate (${srcLang} → ${tgtLang})`, icon: '🌐', inlineEl: progBox }
+          );
+          if (Array.isArray(done?.output)) {
+            outputText = done.output.map(x => `${x.label || ''}: ${Math.round((x.score || 0) * 100)}%`).join('\n');
+          } else {
+            outputText = String(done?.output || '').trim();
+          }
+        } else {
+          const taskObj = global.HtetStudioProgress?.startTask({
+            title: `Translate (${srcLang} → ${tgtLang})`,
+            icon: '🌐',
+            phase: `Starting ${engineVal.replace(/^(llm|task):/, '')}...`,
+            pct: 4,
+            indeterminate: false,
+            onChange: (snap) => {
+              if (progBox && global.HtetStudioProgress?.renderInlineProgress) {
+                global.HtetStudioProgress.renderInlineProgress(progBox, snap);
+              }
+            }
+          });
+          try {
+            const model = engineVal.startsWith('llm:') ? engineVal.slice(4) : getModelName();
+            const langLabels = { my: 'Burmese (Myanmar Unicode)', en: 'Academic English', shn: 'Shan (Tai Yai Unicode)' };
+            const paras = srcText.split(/\n{2,}/).map(p => p.trim()).filter(Boolean);
+            const chunks = [];
+            let buf = '';
+            for (const p of paras) {
+              if ((buf + '\n\n' + p).length > 1800 && buf) { chunks.push(buf); buf = p; }
+              else buf = buf ? `${buf}\n\n${p}` : p;
+            }
+            if (buf) chunks.push(buf);
+            const outputs = [];
+            for (let i = 0; i < chunks.length; i++) {
+              const pct = 10 + (i / Math.max(1, chunks.length)) * 85;
+              taskObj?.update({ pct, phase: `Translating section ${i + 1}/${chunks.length} via ${model.split('/').pop()}...` });
+              const sysPrompt = `You are a scholarly bilingual translator specializing in Burmese, English, and Shan. Translate faithfully in ${style === 'spoken' ? 'natural conversational' : 'formal academic'} register from ${langLabels[srcLang] || srcLang} to ${langLabels[tgtLang] || tgtLang}. Return ONLY the translated text preserving paragraph breaks.`;
+              const res = await callAiChat(
+                [{ role: 'system', content: sysPrompt }, { role: 'user', content: chunks[i] }],
+                model,
+                {
+                  think: false,
+                  numCtx: 4096,
+                  onToken: (partial) => {
+                    if (outBox) outBox.textContent = [...outputs, partial].join('\n\n');
+                  }
+                }
+              );
+              outputs.push((res.reply || '').trim());
+            }
+            outputText = outputs.filter(Boolean).join('\n\n');
+            taskObj?.complete(`Translation Ready (${chunks.length} section${chunks.length > 1 ? 's' : ''}) ✓`);
+          } catch (innerErr) {
+            taskObj?.fail(innerErr.message);
+            throw innerErr;
+          }
+        }
+
+        lastTranslatorReply = outputText;
+        if (outBox) outBox.textContent = lastTranslatorReply || '(Empty translation output)';
+        if (lastTranslatorReply) actBox?.classList.remove('hidden');
+        bridge.toast?.('🌐 ဘာသာပြန်ဆိုခြင်း ပြီးစီးပါပြီ ✓', 'ok');
+      } catch (err) {
+        if (outBox) outBox.textContent = `⚠️ ${err.message}\n\n(MacBook AI Engine မဖွင့်ရသေးပါက Start-Htet-Local.command ကို ဖွင့်ပါ)`;
+        bridge.toast?.(err.message, 'error');
+      }
+    }
+
+    async function transcribeAudioFileIntoEditor(file) {
+      if (!file) return;
+      const ext = (file.name.split('.').pop() || 'mp3').toLowerCase();
+      const progBox = $('#copilot-semantic-status');
+      if (progBox) progBox.classList.remove('hidden');
+      const taskObj = global.HtetStudioProgress?.startTask({
+        title: `Transcribe (${file.name}) · Raj 0.6B`,
+        icon: '🎤',
+        phase: `Reading ${(file.size / 1024).toFixed(0)} KB audio file...`,
+        pct: 12,
+        onChange: (snap) => {
+          if (progBox && global.HtetStudioProgress?.renderInlineProgress) {
+            global.HtetStudioProgress.renderInlineProgress(progBox, snap);
+          }
+        }
+      });
+      try {
+        const arrBuf = await file.arrayBuffer();
+        const bytes = new Uint8Array(arrBuf);
+        let bin = '';
+        for (let i = 0; i < bytes.length; i += 0x8000) {
+          bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+        }
+        taskObj?.update({ pct: 45, phase: 'Converting to 16kHz Mono & running Raj 0.6B ASR on MacBook...' });
+        const r = await fetchLocalBridge('/api/local/asr/transcribe', {
+          method: 'POST',
+          timeoutMs: 300000,
+          body: JSON.stringify({ base64: btoa(bin), ext, modelId: 'aungzaythant/Raj-0.6B' })
+        });
+        if (!r?.text) throw new Error(r?.error || 'No speech transcript detected');
+        bridge.switchStudioTab?.('compose');
+        bridge.insertHtmlAtCursor?.(`<p>${escapeHtml(r.text)}</p>`);
+        bridge.scheduleDraftSave?.();
+        taskObj?.complete(`Transcribed "${file.name}" into Editor ✓`, file.size);
+        bridge.toast?.(`🎤 Transcribed "${file.name}" into Editor ✓`, 'ok');
+      } catch (err) {
+        taskObj?.fail(err.message);
+        bridge.toast?.(err.message, 'error');
+      }
+    }
+
     async function findRelatedArticles() {
       const items = bridge.getAllCloudItems?.() || [];
       const payload = bridge.collectPayload?.() || {};
-      const q = `${payload.title_mm || ''} ${payload.title_en || ''} ${payload.excerpt_mm || ''} ${payload.excerpt_en || ''} ${($('#editor-mm')?.innerText || '').slice(0, 1000)}`.trim();
+      const q = `${payload.title_mm || ''} ${payload.title_en || ''} ${payload.excerpt_mm || ''} ${payload.excerpt_en || ''} ${($('#editor-mm')?.innerText || '').slice(0, 1200)}`.trim();
       const outBox = $('#copilot-output');
-      if (outBox) {
-        outBox.classList.remove('hidden');
-        outBox.textContent = '🔗 Searching related articles (BGE-M3 / Semantic)...';
-      }
+      const listBox = $('#semantic-results-list');
+      const progBox = $('#copilot-semantic-status');
+      const selectedSemanticModel = $('#semantic-model-select')?.value || 'DatarrX/myX-Semantic-Light';
+
       if (!items.length || !q) {
-        if (outBox) outBox.textContent = 'Library ထဲတွင် စာမူများ မတင်ရသေးပါ (Library tab ကို တစ်ချက်ဖွင့်ပြီး ပြန်စမ်းပါ)။';
+        if (listBox) { listBox.classList.remove('hidden'); listBox.innerHTML = '<p class="text-muted">Library tab ကို တစ်ချက်ဖွင့်ပြီး ဆောင်းပါးများ Sync ပြီးမှ ထပ်စမ်းပါ။</p>'; }
         return;
       }
 
-      // Try BGE-M3 embeddings via Local Bridge first, fall back to offline TF-IDF cleanly
+      if (progBox) progBox.classList.remove('hidden');
+      const semTask = global.HtetStudioProgress?.startTask({
+        title: `Semantic Match · ${selectedSemanticModel.split('/').pop()}`,
+        icon: '🔗',
+        phase: `Comparing with ${items.length} articles...`,
+        pct: 25,
+        onChange: (snap) => {
+          if (progBox && global.HtetStudioProgress?.renderInlineProgress) {
+            global.HtetStudioProgress.renderInlineProgress(progBox, snap);
+          }
+        }
+      });
+
       let hits = [];
-      let methodLabel = 'Offline Semantic TF-IDF';
-      if (lastStatus?.hasBgeM3) {
+      let methodLabel = 'Instant Semantic Keyword Match';
+      if (selectedSemanticModel !== 'local-keyword') {
         try {
-          const candidates = items.filter(it => it && it.id !== payload.id).slice(0, 35);
-          const inputs = [
-            q.slice(0, 1500),
-            ...candidates.map(c => `${c.title_mm || ''} ${c.title_en || ''} ${c.excerpt_mm || ''} ${c.excerpt_en || ''}`.slice(0, 900))
-          ];
-          const embRes = await fetchLocalBridge('/api/local/ai/embed', {
+          const candidates = items.filter(it => it && it.id !== payload.id).slice(0, 45).map(c => ({
+            id: c.id,
+            title: c.title_mm || c.title_en || c.id,
+            kind: c.kind || 'article',
+            excerpt: `${c.excerpt_mm || ''} ${c.excerpt_en || ''} ${(c.tags || []).join(' ')}`
+          }));
+          const semRes = await fetchLocalBridge('/api/local/ai/semantic-search', {
             method: 'POST',
-            timeoutMs: 15000,
-            body: JSON.stringify({ model: 'bge-m3:567m', inputs })
+            timeoutMs: 120000,
+            body: JSON.stringify({ modelId: selectedSemanticModel, query: q, docs: candidates })
           });
-          if (Array.isArray(embRes.embeddings) && embRes.embeddings.length === inputs.length) {
-            const qVec = embRes.embeddings[0];
-            hits = candidates.map((it, idx) => ({
-              item: it,
-              score: +global.HtetEnglishEngine.cosineSim(qVec, embRes.embeddings[idx + 1]).toFixed(3)
-            })).sort((a, b) => b.score - a.score).slice(0, 6);
-            methodLabel = 'BGE-M3 Local Neural Embeddings';
+          if (Array.isArray(semRes?.matches) && semRes.matches.length) {
+            hits = semRes.matches.map(m => ({
+              item: items.find(x => x.id === m.id) || m,
+              score: Number(m.score || 0) / 100
+            }));
+            methodLabel = `${selectedSemanticModel.split('/').pop()} (${semRes.provider || 'Neural'})`;
           }
         } catch {}
       }
+
       if (!hits.length) {
         hits = global.HtetEnglishEngine.rankRelatedTfIdf(q, items, payload.id);
       }
 
       if (!hits.length) {
-        if (outBox) outBox.textContent = 'ဆက်စပ်နေသည့် စာမူအခြား မတွေ့ရှိသေးပါ။';
+        semTask?.complete('No similar articles found');
+        if (listBox) { listBox.classList.remove('hidden'); listBox.innerHTML = '<p class="text-muted">ဆက်စပ်ဆောင်းပါး မတွေ့ရှိသေးပါ။</p>'; }
         return;
       }
-      lastCopilotReply = hits.map((h, i) => `${i + 1}. ${h.item.title_mm || h.item.title_en} (${(h.score * 100).toFixed(0)}%) — article.html?id=${h.item.id}`).join('\n');
-      if (outBox) outBox.textContent = `=== Related Articles (${methodLabel}) ===\n${lastCopilotReply}`;
+
+      semTask?.complete(`Top ${hits.length} matches (${methodLabel}) ✓`);
+      if (listBox) {
+        listBox.classList.remove('hidden');
+        listBox.innerHTML = `<div class="text-[10px] font-bold text-muted mb-1">${escapeHtml(methodLabel)}</div>` + hits.map(h => {
+          const id = h.item.id || '';
+          const title = h.item.title_mm || h.item.title_en || h.item.title || id;
+          const pct = Math.max(1, Math.min(99, Math.round((h.score || 0) * 100)));
+          return `
+            <div class="p-2 rounded-xl bg-cream border border-hairline flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="font-semibold text-charcoal truncate">${escapeHtml(title)}</div>
+                <div class="text-[10px] text-muted font-mono">${pct}% match · article.html?id=${escapeHtml(id)}</div>
+              </div>
+              <button type="button" data-insert-related-id="${escapeHtml(id)}" data-insert-related-title="${escapeHtml(title)}" class="shrink-0 px-2 py-1 rounded-lg bg-vermilion text-white text-[10px] font-bold cursor-pointer hover:opacity-95">+ Link</button>
+            </div>`;
+        }).join('');
+      }
+      lastCopilotReply = hits.map((h, i) => `${i + 1}. ${h.item.title_mm || h.item.title_en || h.item.title} (${Math.round((h.score || 0) * 100)}%) — article.html?id=${h.item.id}`).join('\n');
+      if (outBox) { outBox.classList.remove('hidden'); outBox.textContent = `=== Related Articles (${methodLabel}) ===\n${lastCopilotReply}`; }
       $('#copilot-output-actions')?.classList.remove('hidden');
     }
 
@@ -1315,6 +1543,66 @@ ${sample}`;
       $('#btn-english-unify-uk')?.addEventListener('click', () => unifyDialect('en-GB'));
       $('#btn-english-unify-us')?.addEventListener('click', () => unifyDialect('en-US'));
       $('#btn-copilot-related')?.addEventListener('click', findRelatedArticles);
+      $('#semantic-results-list')?.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-insert-related-id]');
+        if (!b) return;
+        const id = b.getAttribute('data-insert-related-id');
+        const title = b.getAttribute('data-insert-related-title') || id;
+        bridge.insertHtmlAtCursor?.(`<a href="article.html?id=${escapeHtml(id)}" class="related-inline-link">${escapeHtml(title)}</a>`);
+        bridge.scheduleDraftSave?.();
+        bridge.toast?.(`🔗 Inserted link to "${title}" ✓`, 'ok');
+      });
+
+      $('#btn-compose-translate')?.addEventListener('click', () => {
+        const p = $('#details-ai-translator-panel');
+        if (p) { p.open = true; p.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+      });
+      $('#btn-translate-selection')?.addEventListener('click', () => runComposeTranslator(true));
+      $('#btn-translate-full')?.addEventListener('click', () => runComposeTranslator(false));
+      $('#btn-translator-copy')?.addEventListener('click', () => {
+        if (!lastTranslatorReply) return;
+        navigator.clipboard?.writeText(lastTranslatorReply);
+        bridge.toast?.('Translation copied ✓', 'ok');
+      });
+      const applyTranslatedToEditor = (targetId) => {
+        if (!lastTranslatorReply) return;
+        const html = `<p>${escapeHtml(lastTranslatorReply).replace(/\n\n+/g, '</p><p>').replace(/\n/g, '<br>')}</p>`;
+        const el = $(targetId);
+        if (el) el.innerHTML = html;
+        bridge.scheduleDraftSave?.();
+        bridge.updateWordStats?.();
+        bridge.toast?.(`✓ Applied translation to ${targetId === '#editor-en' ? 'English' : 'Burmese'} Editor ✓`, 'ok');
+      };
+      $('#btn-translator-apply-en')?.addEventListener('click', () => applyTranslatedToEditor('#editor-en'));
+      $('#btn-translator-apply-mm')?.addEventListener('click', () => applyTranslatedToEditor('#editor-mm'));
+      $('#btn-translator-insert-cursor')?.addEventListener('click', () => {
+        if (!lastTranslatorReply) return;
+        bridge.insertHtmlAtCursor?.(`<p>${escapeHtml(lastTranslatorReply).replace(/\n\n+/g, '</p><p>').replace(/\n/g, '<br>')}</p>`);
+        bridge.scheduleDraftSave?.();
+        bridge.toast?.('Inserted translation at cursor ✓', 'ok');
+      });
+      $('#compose-asr-file-input')?.addEventListener('change', async (e) => {
+        const f = e.target.files?.[0];
+        if (f) await transcribeAudioFileIntoEditor(f);
+        e.target.value = '';
+      });
+
+      global.HtetStudioLocalActions = {
+        openTranslatorWithModel: (modelVal) => {
+          bridge.switchStudioTab?.('compose');
+          const p = $('#details-ai-translator-panel');
+          if (p) { p.open = true; p.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+          if ($('#translator-model-select') && modelVal) $('#translator-model-select').value = modelVal;
+        },
+        openSemanticWithModel: (modelId) => {
+          bridge.switchStudioTab?.('compose');
+          const p = $('#details-ai-copilot-panel');
+          if (p) { p.open = true; p.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+          if ($('#semantic-model-select') && modelId) $('#semantic-model-select').value = modelId;
+          findRelatedArticles();
+        },
+        transcribeAudioFile: transcribeAudioFileIntoEditor
+      };
 
       document.querySelectorAll('[data-copilot-en-task]').forEach(btn => {
         btn.addEventListener('click', () => runCopilotEnglishTask(btn.getAttribute('data-copilot-en-task')));

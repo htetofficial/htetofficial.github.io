@@ -37,22 +37,22 @@
     { id: 'nara-shoon', engine: 'nara-browser', voice: 'shoon', lang: 'mm', gender: 'Female', label: '🇲🇲 Nara Mini v1 · ရွှန်း Shoon (Burmese Female · 181 MB)', note: 'Already integrated in Htet Reader · Export WAV', size: '181 MB' },
     { id: 'nara-htetmyat', engine: 'nara-browser', voice: 'htet-myat', lang: 'mm', gender: 'Female', label: '🇲🇲 Nara Mini v1 · ထက်မြတ် Htet Myat (Burmese Female · 181 MB)', note: 'Already integrated in Htet Reader · Export WAV', size: '181 MB' },
     { id: 'nara-thazin', engine: 'nara-browser', voice: 'thazin', lang: 'mm', gender: 'Female', label: '🇲🇲 Nara Mini v1 · သဇင် Thazin (Burmese Female · 181 MB)', note: 'Already integrated in Htet Reader · Export WAV', size: '181 MB' },
-    { id: 'howard-q8', engine: 'howard-0.6b', voice: 'howard-female', modelId: 'aungzaythant/Howard-0.6B', lang: 'mm', gender: 'Female / Clone', label: '🇲🇲 Howard 0.6B Q8_0 (Burmese + Mixed English · Apple Silicon)', pip: ['huggingface_hub'], hfRepo: 'aungzaythant/Howard-0.6B', note: 'Qwen3-TTS fine-tuned for Burmese + English code-switching + Voice Cloning (Q4: 920MB, Q8: 1.28GB)', size: '920 MB–1.28 GB' },
-    { id: 'f5-myanmar', engine: 'f5-myanmar-tts', voice: 'f5-mm-female', modelId: 'freococo/F5-Myanmar-TTS', lang: 'mm', gender: 'Female / Clone', label: '🇲🇲 F5 Myanmar TTS (Voice Cloning)', pip: ['huggingface_hub'], hfRepo: 'freococo/F5-Myanmar-TTS', note: 'Burmese speech & zero-shot female voice cloning', size: '~1.2 GB' },
-    { id: 'myanmar-tts', engine: 'myanmar-tts', voice: 'mm-tts-female', modelId: 'freococo/MyanmarTTS', lang: 'mm', gender: 'Female', label: '🇲🇲 MyanmarTTS (31.6M Lightweight)', pip: ['huggingface_hub'], hfRepo: 'freococo/MyanmarTTS', note: 'Compact 31.6M param Burmese TTS', size: '~125 MB' },
-    { id: 'omnivoice', engine: 'omnivoice', voice: 'omni-female', modelId: 'k2-fsa/OmniVoice', lang: 'multi', gender: 'Voice Design', label: '🌍 OmniVoice (Multilingual & Voice Design)', pip: ['huggingface_hub'], hfRepo: 'k2-fsa/OmniVoice', note: 'Custom multilingual female voice design', size: '~1.5 GB' },
-    { id: 'voxcpm2', engine: 'voxcpm2', voice: 'vox-female', modelId: 'openbmb/VoxCPM2', lang: 'multi', gender: 'Voice Design', label: '🎙️ VoxCPM2 (Advanced Voice Design)', pip: ['huggingface_hub'], hfRepo: 'openbmb/VoxCPM2', note: 'OpenBMB expressive voice design (Apache 2.0)', size: '~2 GB' }
+    { id: 'howard-q8', engine: 'howard-0.6b', voice: 'howard-female', modelId: 'aungzaythant/Howard-0.6B', lang: 'mm', gender: 'Female / Clone', label: '🇲🇲 Howard 0.6B Q8_0 (Burmese + Mixed English · Apple Silicon)', pip: ['qwen-tts', 'soundfile', 'numpy', 'torch', 'huggingface_hub'], hfRepo: 'aungzaythant/Howard-0.6B', note: 'Qwen3-TTS fine-tuned for Burmese + English code-switching + Voice Cloning (Q4: 920MB, Q8: 1.28GB)', size: '920 MB–1.28 GB' },
+    { id: 'f5-myanmar', engine: 'f5-myanmar-tts', voice: 'f5-mm-female', modelId: 'freococo/F5-Myanmar-TTS', lang: 'mm', gender: 'Female / Clone', label: '🇲🇲 F5 Myanmar TTS (Voice Cloning)', pip: ['f5-myanmar-tts', 'soundfile', 'numpy', 'torch', 'huggingface_hub'], hfRepo: 'freococo/F5-Myanmar-TTS', note: 'Burmese speech & zero-shot female voice cloning', size: '~1.2 GB' },
+    { id: 'myanmar-tts', engine: 'myanmar-tts', voice: 'mm-tts-female', modelId: 'freococo/MyanmarTTS', lang: 'mm', gender: 'Female', label: '🇲🇲 MyanmarTTS (31.6M Lightweight)', pip: ['myanmartts', 'soundfile', 'numpy', 'torch', 'huggingface_hub'], hfRepo: 'freococo/MyanmarTTS', note: 'Compact 31.6M param Burmese TTS (44.1kHz)', size: '~125 MB' },
+    { id: 'omnivoice', engine: 'omnivoice', voice: 'omni-female', modelId: 'k2-fsa/OmniVoice', lang: 'multi', gender: 'Voice Design', label: '🌍 OmniVoice (Multilingual & Voice Design)', pip: ['omnivoice', 'soundfile', 'numpy', 'torch', 'huggingface_hub'], hfRepo: 'k2-fsa/OmniVoice', note: 'Custom multilingual female voice design & cloning', size: '~1.5 GB' },
+    { id: 'voxcpm2', engine: 'voxcpm2', voice: 'vox-female', modelId: 'openbmb/VoxCPM2', lang: 'multi', gender: 'Voice Design', label: '🎙️ VoxCPM2 (Advanced Voice Design)', pip: ['voxcpm', 'soundfile', 'numpy', 'torch', 'huggingface_hub'], hfRepo: 'openbmb/VoxCPM2', note: 'OpenBMB expressive 48kHz voice design & cloning (Apache 2.0)', size: '~2 GB' }
   ];
 
   // Unified AI Ecosystem Hub (ALL models from user's specs + remove/favorite support!)
   const FULL_AI_CATALOG = [
     // Female TTS & Voice
     { id: 'YeeNyunn/nara-mini-v1', name: 'Nara Mini v1', cat: 'tts', size: '181 MB / voice', license: 'Apache 2.0', desc: 'Myanmar Female Voices (Htet Myat, Shoon, Thazin) — Direct Studio MP3 + Reader ONNX', url: 'https://huggingface.co/YeeNyunn/nara-mini-v1', pip: ['huggingface_hub'], hfRepo: 'YeeNyunn/nara-mini-v1', hfAllowPatterns: ['frontend/**', 'config.json', 'inference_config.json', 'onnx/shoon/**', 'onnx/htet-myat/**', 'onnx/thazin/**'], dirName: 'nara-mini-v1', zone: 'tts', removeType: 'dir', removeId: 'tts/nara-mini-v1' },
-    { id: 'freococo/MyanmarTTS', name: 'MyanmarTTS (31.6M)', cat: 'tts', size: '~125 MB', license: 'Open Source', desc: 'Lightweight 31.6M Burmese TTS model', url: 'https://huggingface.co/freococo/MyanmarTTS', pip: ['huggingface_hub'], hfRepo: 'freococo/MyanmarTTS', dirName: 'myanmar-tts', removeType: 'dir', removeId: 'tts/myanmar-tts' },
-    { id: 'freococo/F5-Myanmar-TTS', name: 'F5 Myanmar TTS', cat: 'tts', size: '~1.2 GB', license: 'Open Source', desc: 'Burmese TTS & Female Voice Cloning', url: 'https://huggingface.co/freococo/F5-Myanmar-TTS', pip: ['huggingface_hub'], hfRepo: 'freococo/F5-Myanmar-TTS', dirName: 'f5-myanmar-tts', removeType: 'dir', removeId: 'tts/f5-myanmar-tts' },
-    { id: 'aungzaythant/Howard-0.6B', name: 'Howard 0.6B (MM+EN · Q8/Q4)', cat: 'tts', size: '920 MB – 1.28 GB', license: 'Apache 2.0', desc: 'Qwen3-TTS fine-tuned for Burmese + English words + Cloning (24kHz)', url: 'https://huggingface.co/aungzaythant/Howard-0.6B', pip: ['huggingface_hub'], hfRepo: 'aungzaythant/Howard-0.6B', dirName: 'howard-0.6b', removeType: 'dir', removeId: 'tts/howard-0.6b' },
-    { id: 'k2-fsa/OmniVoice', name: 'OmniVoice', cat: 'tts', size: '~1.5 GB', license: 'Apache 2.0', desc: 'Multilingual TTS & Female Voice Design', url: 'https://huggingface.co/k2-fsa/OmniVoice', pip: ['huggingface_hub'], hfRepo: 'k2-fsa/OmniVoice', dirName: 'omnivoice', removeType: 'dir', removeId: 'tts/omnivoice' },
-    { id: 'openbmb/VoxCPM2', name: 'VoxCPM2', cat: 'tts', size: '~2.0 GB', license: 'Apache 2.0', desc: 'OpenBMB Advanced Expressive Voice Design', url: 'https://huggingface.co/openbmb/VoxCPM2', pip: ['huggingface_hub'], hfRepo: 'openbmb/VoxCPM2', dirName: 'voxcpm2', removeType: 'dir', removeId: 'tts/voxcpm2' },
+    { id: 'freococo/MyanmarTTS', name: 'MyanmarTTS (31.6M)', cat: 'tts', size: '~125 MB', license: 'Open Source', desc: 'Lightweight 31.6M Burmese TTS model (44.1kHz)', url: 'https://huggingface.co/freococo/MyanmarTTS', pip: ['myanmartts', 'soundfile', 'numpy', 'torch', 'huggingface_hub'], hfRepo: 'freococo/MyanmarTTS', dirName: 'myanmar-tts', zone: 'tts', removeType: 'dir', removeId: 'tts/myanmar-tts' },
+    { id: 'freococo/F5-Myanmar-TTS', name: 'F5 Myanmar TTS', cat: 'tts', size: '~1.2 GB', license: 'Open Source', desc: 'Burmese TTS & Female Voice Cloning', url: 'https://huggingface.co/freococo/F5-Myanmar-TTS', pip: ['f5-myanmar-tts', 'soundfile', 'numpy', 'torch', 'huggingface_hub'], hfRepo: 'freococo/F5-Myanmar-TTS', dirName: 'f5-myanmar-tts', zone: 'tts', removeType: 'dir', removeId: 'tts/f5-myanmar-tts' },
+    { id: 'aungzaythant/Howard-0.6B', name: 'Howard 0.6B (MM+EN · Q8/Q4)', cat: 'tts', size: '920 MB – 1.28 GB', license: 'Apache 2.0', desc: 'Qwen3-TTS fine-tuned for Burmese + English words + Cloning (24kHz)', url: 'https://huggingface.co/aungzaythant/Howard-0.6B', pip: ['qwen-tts', 'soundfile', 'numpy', 'torch', 'huggingface_hub'], hfRepo: 'aungzaythant/Howard-0.6B', dirName: 'howard-0.6b', zone: 'tts', removeType: 'dir', removeId: 'tts/howard-0.6b' },
+    { id: 'k2-fsa/OmniVoice', name: 'OmniVoice', cat: 'tts', size: '~1.5 GB', license: 'Apache 2.0', desc: 'Multilingual TTS & Female Voice Design (600+ Languages)', url: 'https://huggingface.co/k2-fsa/OmniVoice', pip: ['omnivoice', 'soundfile', 'numpy', 'torch', 'huggingface_hub'], hfRepo: 'k2-fsa/OmniVoice', dirName: 'omnivoice', zone: 'tts', removeType: 'dir', removeId: 'tts/omnivoice' },
+    { id: 'openbmb/VoxCPM2', name: 'VoxCPM2', cat: 'tts', size: '~2.0 GB', license: 'Apache 2.0', desc: 'OpenBMB Advanced Expressive 48kHz Voice Design & Cloning', url: 'https://huggingface.co/openbmb/VoxCPM2', pip: ['voxcpm', 'soundfile', 'numpy', 'torch', 'huggingface_hub'], hfRepo: 'openbmb/VoxCPM2', dirName: 'voxcpm2', zone: 'tts', removeType: 'dir', removeId: 'tts/voxcpm2' },
     { id: 'onnx-community/Kokoro-82M-v1.0-ONNX', name: 'Kokoro 82M (8-bit ONNX)', cat: 'tts', size: '92.4 MB', license: 'Apache 2.0', desc: 'Multi-voice English TTS (af_bella, af_sarah, bf_emma)', url: 'https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX', pip: ['kokoro', 'soundfile', 'numpy', 'huggingface_hub'], hfRepo: 'onnx-community/Kokoro-82M-v1.0-ONNX', dirName: 'Kokoro-82M-v1.0-ONNX', zone: 'tts', removeType: 'dir', removeId: 'tts/Kokoro-82M-v1.0-ONNX' },
     { id: 'KittenML/kitten-tts-nano-0.8-int8', name: 'KittenTTS Nano / Micro / Mini', cat: 'tts', size: '25 / 41 / 80 MB', license: 'Apache 2.0', desc: 'CPU-only ultra-light Female Voices: Bella, Luna, Rosie, Kiki', url: 'https://huggingface.co/KittenML/kitten-tts-nano-0.8-int8', pip: ['kittentts', 'soundfile', 'huggingface_hub'], hfRepo: 'KittenML/kitten-tts-nano-0.8-int8', dirName: 'kitten-tts-nano-0.8-int8', zone: 'tts', removeType: 'dir', removeId: 'tts/kitten-tts-nano-0.8-int8' },
     { id: 'edge-tts', name: 'Edge Neural Voices (Nilar/Jenny/Sonia)', cat: 'tts', size: '~2 MB pkg', license: 'Free Cloud API', desc: 'Immediate crisp Burmese Female (my-MM-NilarNeural) & EN Female MP3', url: 'https://github.com/rany2/edge-tts', pip: ['edge-tts'], removeType: 'pip', removeId: 'edge-tts' },
@@ -77,8 +77,8 @@
 
     // Translation Models
     { id: 'tencent/HY-MT3-1.8B', name: 'Tencent Hy-MT3 1.8B (Q4_K_M)', cat: 'translation', size: '~1.13 GB', license: 'Apache 2.0', desc: 'Modern 102-language offline translation incl. Burmese + English', url: 'https://huggingface.co/tencent', pip: ['huggingface_hub'], removeType: 'dir', removeId: 'models/HY-MT3-1.8B' },
-    { id: 'freococo/MyanmarTranslator-210M-Pro', name: 'MyanmarTranslator-210M-Pro', cat: 'translation', size: '420 MB (FP16)', license: 'Open Source', desc: 'Dedicated Burmese ↔ English lightweight translator', url: 'https://huggingface.co/freococo/MyanmarTranslator-210M-Pro', pip: ['transformers', 'huggingface_hub'], hfRepo: 'freococo/MyanmarTranslator-210M-Pro', zone: 'models', removeType: 'dir', removeId: 'models/MyanmarTranslator-210M-Pro' },
-    { id: 'freococo/MyTranslation_300M_Base', name: 'MyTranslation 300M Base', cat: 'translation', size: '598 MB', license: 'Apache 2.0', desc: 'Formal & spoken English ↔ Burmese translator', url: 'https://huggingface.co/freococo/MyTranslation_300M_Base', pip: ['transformers', 'huggingface_hub'], hfRepo: 'freococo/MyTranslation_300M_Base', zone: 'models', removeType: 'dir', removeId: 'models/MyTranslation_300M_Base' },
+    { id: 'freococo/MyanmarTranslator-210M-Pro', name: 'MyanmarTranslator-210M-Pro', cat: 'translation', size: '420 MB (FP16)', license: 'Open Source', desc: 'Dedicated Burmese ↔ English lightweight translator', url: 'https://huggingface.co/freococo/MyanmarTranslator-210M-Pro', pip: ['transformers', 'sentencepiece', 'torch', 'huggingface_hub'], hfRepo: 'freococo/MyanmarTranslator-210M-Pro', zone: 'models', removeType: 'dir', removeId: 'models/MyanmarTranslator-210M-Pro' },
+    { id: 'freococo/MyTranslation_300M_Base', name: 'MyTranslation 300M Base', cat: 'translation', size: '598 MB', license: 'Apache 2.0', desc: 'Formal & spoken English ↔ Burmese translator', url: 'https://huggingface.co/freococo/MyTranslation_300M_Base', pip: ['transformers', 'sentencepiece', 'torch', 'huggingface_hub'], hfRepo: 'freococo/MyTranslation_300M_Base', zone: 'models', removeType: 'dir', removeId: 'models/MyTranslation_300M_Base' },
     { id: 'mydubber-org/m2m100-418M-ct2-int8', name: 'M2M100 418M INT8 (CTranslate2 CPU)', cat: 'translation', size: '496 MB', license: 'MIT (Commercial OK)', desc: 'Fast CPU-only offline Burmese ↔ English translation (no GPU needed)', url: 'https://huggingface.co/mydubber-org/m2m100-418M-ct2-int8', pip: ['ctranslate2', 'transformers', 'huggingface_hub'], hfRepo: 'mydubber-org/m2m100-418M-ct2-int8', zone: 'models', removeType: 'dir', removeId: 'models/m2m100-418M-ct2-int8' },
     { id: 'JustFrederik/nllb-200-distilled-600M-ct2-int8', name: 'NLLB-200 600M INT8 (MM + EN + Shan)', cat: 'translation', size: '647 MB', license: 'CC BY-NC 4.0 (Non-commercial)', desc: 'Includes Burmese, English & Shan (shn_Mymr) — note NC license', url: 'https://huggingface.co/JustFrederik/nllb-200-distilled-600M-ct2-int8', pip: ['ctranslate2', 'transformers', 'huggingface_hub'], hfRepo: 'JustFrederik/nllb-200-distilled-600M-ct2-int8', zone: 'models', removeType: 'dir', removeId: 'models/nllb-200-distilled-600M-ct2-int8' },
     { id: 'Ko-Yin-Maung/mig-mt-2.5b-eng-mya', name: 'MIG-MT 2.5B (EN → MM)', cat: 'translation', size: '~5 GB', license: 'Open Weights', desc: 'Fine-tuned specifically for English -> Burmese translation', url: 'https://huggingface.co/Ko-Yin-Maung/mig-mt-2.5b-eng-mya', pip: ['huggingface_hub'], hfRepo: 'Ko-Yin-Maung/mig-mt-2.5b-eng-mya', zone: 'models', removeType: 'dir', removeId: 'models/mig-mt-2.5b-eng-mya' },
@@ -135,6 +135,7 @@
     let lastBridgeStatus = null;
     let mediaRecorder = null;
     let recordedChunks = [];
+    let selectedRefAudio = null; // { base64, ext, name }
 
     const getBridgeUrl = () => String($('#local-bridge-url-input')?.value || 'http://127.0.0.1:4891').replace(/\/+$/, '');
 
@@ -484,6 +485,7 @@
                 <button type="button" data-hub-note="${escapeHtml(m.id)}" class="px-2 py-1 rounded-lg bg-card border border-hairline text-[10px] font-semibold cursor-pointer">📝 Note</button>
               </div>
               <div class="flex items-center gap-1">
+                <button type="button" data-hub-use="${escapeHtml(m.id)}" title="Open &amp; Use inside Studio" class="px-2.5 py-1 rounded-lg bg-sky-600 text-white text-[10px] font-bold cursor-pointer hover:opacity-95">▶ Use</button>
                 ${m.ollamaTag ? `<button type="button" data-hub-install-ollama="${escapeHtml(m.ollamaTag)}" class="px-2.5 py-1 rounded-lg ${installed ? 'bg-emerald-600 text-white' : 'bg-charcoal text-ivory'} text-[10px] font-bold cursor-pointer">${installed ? '↻ Re-Pull' : '⬇ Pull'}</button>`
                   : (m.pip || m.hfRepo) ? `<button type="button" data-hub-install-pack="${escapeHtml(m.id)}" class="px-2.5 py-1 rounded-lg ${installed ? 'bg-emerald-600 text-white' : 'bg-charcoal text-ivory'} text-[10px] font-bold cursor-pointer">${installed ? '✓ Re-Verify' : '⬇ Install'}</button>`
                   : ''}
@@ -655,6 +657,10 @@
               modelId: preset.modelId || '',
               rate,
               format: fmt,
+              refAudioBase64: selectedRefAudio?.base64 || '',
+              refAudioExt: selectedRefAudio?.ext || 'wav',
+              refText: ($('#tts-ref-text')?.value || '').trim(),
+              stylePrompt: ($('#tts-style-prompt')?.value || '').trim(),
               stream: true
             })
           },
@@ -751,6 +757,39 @@
       $('#btn-voice-generate')?.addEventListener('click', synthesizeFemaleVoiceAudio);
       $('#btn-tts-download')?.addEventListener('click', downloadGeneratedAudio);
       $('#btn-tts-attach-article')?.addEventListener('click', attachGeneratedAudioToArticle);
+
+      $('#tts-ref-audio-input')?.addEventListener('change', async (e) => {
+        const f = e.target.files?.[0];
+        if (!f) return;
+        try {
+          const buf = await f.arrayBuffer();
+          const bytes = new Uint8Array(buf);
+          let bin = '';
+          for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+          selectedRefAudio = {
+            base64: btoa(bin),
+            ext: (f.name.split('.').pop() || 'wav').toLowerCase(),
+            name: f.name
+          };
+          if ($('#tts-ref-audio-status')) $('#tts-ref-audio-status').textContent = `✓ Reference loaded: ${f.name} (${Math.round(f.size / 1024)} KB)`;
+          $('#btn-tts-ref-clear')?.classList.remove('hidden');
+        } catch (err) {
+          bridge.toast?.('Failed to read reference audio file', 'error');
+        }
+      });
+      $('#btn-tts-ref-clear')?.addEventListener('click', () => {
+        selectedRefAudio = null;
+        if ($('#tts-ref-audio-input')) $('#tts-ref-audio-input').value = '';
+        if ($('#tts-ref-audio-status')) $('#tts-ref-audio-status').textContent = 'Default Studio Female Sample auto-used if empty.';
+        $('#btn-tts-ref-clear')?.classList.add('hidden');
+      });
+      $('#voice-asr-file-input')?.addEventListener('change', async (e) => {
+        const f = e.target.files?.[0];
+        if (f && global.HtetStudioLocalActions?.transcribeAudioFile) {
+          await global.HtetStudioLocalActions.transcribeAudioFile(f);
+        }
+        e.target.value = '';
+      });
 
       $('#btn-voice-fav-toggle')?.addEventListener('click', () => {
         const id = $('#tts-female-voice-select')?.value;
@@ -862,14 +901,18 @@
         }
       });
 
-      // Spoken W2S narration converter button inside Voice Studio
+      // Spoken W2S narration converter button inside Voice Studio (with live streaming progress!)
       $('#btn-tts-prep-podcast-script')?.addEventListener('click', async () => {
-        const edTxt = ($('#editor-mm')?.innerText || '').trim().slice(0, 2000);
+        const edTxt = ($('#editor-mm')?.innerText || '').trim().slice(0, 4000);
         if (!edTxt) return bridge.toast?.('Editor ထဲတွင် မြန်မာစာမူထည့်သွင်းပါ', 'info');
-        bridge.toast?.('🎭 Converting formal essay into spoken script (myX-TransStyle-W2S)...', 'info');
+        const statusEl = $('#tts-gen-status');
         try {
-          const r = await bridgeReq('/api/local/translate/run', { method: 'POST', timeoutMs: 120000, body: JSON.stringify({ task: 'w2s', text: edTxt }) });
-          if ($('#tts-custom-text') && r.output) {
+          const r = await runNdjsonStream(
+            `${getBridgeUrl()}/api/local/translate/run`,
+            { method: 'POST', timeoutMs: 300000, body: JSON.stringify({ task: 'w2s', text: edTxt, stream: true }) },
+            { title: 'Written → Spoken (myX-W2S)', icon: '🎭', inlineEl: statusEl }
+          );
+          if ($('#tts-custom-text') && r?.output) {
             $('#tts-custom-text').value = r.output;
             bridge.toast?.('✓ Spoken narration script ready in TTS box ✓', 'ok');
           }
@@ -1066,6 +1109,49 @@
         const olBtn = e.target.closest('[data-hub-install-ollama]');
         if (olBtn) {
           await triggerOllamaPull(olBtn.getAttribute('data-hub-install-ollama'));
+          return;
+        }
+        const useBtn = e.target.closest('[data-hub-use]');
+        if (useBtn) {
+          const id = useBtn.getAttribute('data-hub-use');
+          const m = [...FULL_AI_CATALOG, ...customModels].find(x => x.id === id);
+          if (!m) return;
+          if (m.cat === 'tts') {
+            const preset = FEMALE_VOICE_PRESETS.find(v => v.modelId === id || v.id === id || (id.includes('nara') && v.engine === 'nara-browser') || (id.includes('Kokoro') && v.engine === 'kokoro') || (id.includes('Kitten') && v.engine === 'kitten-tts') || (id === 'edge-tts' && v.engine === 'edge-tts'));
+            if (preset && $('#tts-female-voice-select')) {
+              $('#tts-female-voice-select').value = preset.id;
+              prefs.defaultVoice = preset.id;
+              persistPreferences();
+            }
+            if (preset && ['howard-0.6b', 'f5-myanmar-tts', 'myanmar-tts', 'omnivoice', 'voxcpm2'].includes(preset.engine)) {
+              const cd = $('#tts-clone-design-panel');
+              if (cd) cd.open = true;
+            }
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            bridge.toast?.(`🎙️ Selected "${m.name}" — ready to Generate Female Voice!`, 'ok');
+          } else if (m.cat === 'asr') {
+            $('#voice-asr-file-input')?.click();
+          } else if (m.cat === 'translation' || m.cat === 'style') {
+            const taskMap = {
+              'freococo/MyTranslation_300M_Base': 'task:mytranslation',
+              'freococo/MyanmarTranslator-210M-Pro': 'task:myanmartranslator',
+              'Ko-Yin-Maung/mig-mt-2.5b-eng-mya': 'task:migmt',
+              'mydubber-org/m2m100-418M-ct2-int8': 'task:m2m100',
+              'JustFrederik/nllb-200-distilled-600M-ct2-int8': 'task:nllb200',
+              'DatarrX/myX-TransStyle-S2W': 'task:s2w',
+              'DatarrX/myX-TransStyle-W2S': 'task:w2s',
+              'DatarrX/myX-StyleClassifier': 'task:style-classify'
+            };
+            global.HtetStudioLocalActions?.openTranslatorWithModel?.(taskMap[m.id] || `llm:${m.ollamaTag || m.id}`);
+          } else if (m.cat === 'embedding') {
+            global.HtetStudioLocalActions?.openSemanticWithModel?.(m.id.includes('bge-m3') ? 'bge-m3:567m' : m.id);
+          } else if (m.cat === 'llm') {
+            bridge.switchStudioTab?.('compose');
+            const cp = $('#details-ai-copilot-panel');
+            if (cp) { cp.open = true; cp.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+            if ($('#copilot-model-select') && (m.ollamaTag || m.id)) $('#copilot-model-select').value = m.ollamaTag || m.id;
+            bridge.toast?.(`🧠 Using "${m.name}" in Compose Copilot ✓`, 'ok');
+          }
           return;
         }
         const pkBtn = e.target.closest('[data-hub-install-pack]');

@@ -4411,6 +4411,7 @@
         const act = btn.getAttribute('data-float-act');
         if (act === 'save') publishCurrentItem();
         else if (act === 'ai') $('#btn-compose-ai-audit')?.click();
+        else if (act === 'translate') $('#btn-compose-translate')?.click();
         else if (act === 'voice') switchStudioTab('voice');
         else if (act === 'styles') $('#tb-styles-btn')?.click();
         else if (act === 'focus') toggleFocusMode();
