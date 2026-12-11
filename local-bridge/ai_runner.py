@@ -555,43 +555,102 @@ def cmd_style_or_translate(args):
 
     if task in ("mytranslation", "myanmartranslator", "migmt"):
         from transformers import AutoTokenizer, AutoModelForSeq2SeqLM
+        import inspect
         import torch
+
+        def _resolve_model_dir(repo_id, sub_dir):
+            from huggingface_hub import snapshot_download
+            local_dir = os.path.join(ROOT, "ai", "models", sub_dir)
+            if os.path.exists(os.path.join(local_dir, "config.json")) and os.path.exists(os.path.join(local_dir, "model.safetensors")):
+                return local_dir
+            emit_progress(14, f"Downloading {repo_id} into ~/HtetStudioLocal/ai/models/{sub_dir}...", "HuggingFace")
+            snapshot_download(
+                repo_id=repo_id,
+                local_dir=local_dir,
+                ignore_patterns=["checkpoint-*", "*.msgpack", "*.h5"]
+            )
+            return local_dir
+
+        def _load_custom_seq2seq(model_dir):
+            from transformers.dynamic_module_utils import get_class_from_dynamic_module
+            from safetensors.torch import load_file
+            cfg_path = os.path.join(model_dir, "config.json")
+            cfg_raw = json.loads(open(cfg_path, "r", encoding="utf-8").read())
+            auto_map = cfg_raw.get("auto_map") or {}
+            cfg_ref = auto_map.get("AutoConfig")
+            mod_ref = auto_map.get("AutoModelForSeq2SeqLM") or auto_map.get("AutoModel")
+            if cfg_ref and mod_ref:
+                cfg_cls = get_class_from_dynamic_module(cfg_ref, model_dir)
+                mod_cls = get_class_from_dynamic_module(mod_ref, model_dir)
+                sig_params = set(inspect.signature(cfg_cls.__init__).parameters.keys())
+                reserved_dup = ("is_encoder_decoder", "tie_word_embeddings", "bos_token_id", "eos_token_id", "pad_token_id", "unk_token_id")
+                clean_kw = {}
+                deferred = {}
+                for k, v in cfg_raw.items():
+                    if k in reserved_dup and k not in sig_params:
+                        deferred[k] = v
+                    else:
+                        clean_kw[k] = v
+                cfg = cfg_cls(**clean_kw)
+                for k, v in deferred.items():
+                    setattr(cfg, k, v)
+                cfg._name_or_path = model_dir
+                mod = mod_cls(cfg)
+                st_single = os.path.join(model_dir, "model.safetensors")
+                pt_single = os.path.join(model_dir, "pytorch_model.bin")
+                if os.path.exists(st_single):
+                    state = load_file(st_single, device="cpu")
+                elif os.path.exists(pt_single):
+                    state = torch.load(pt_single, map_location="cpu", weights_only=True)
+                else:
+                    import glob
+                    shards = sorted(glob.glob(os.path.join(model_dir, "model-*.safetensors")))
+                    if not shards:
+                        raise FileNotFoundError(f"Model weights not found in {model_dir}")
+                    state = {}
+                    for sf in shards:
+                        state.update(load_file(sf, device="cpu"))
+                mod.load_state_dict(state, strict=False)
+                if hasattr(mod, "lm_head") and hasattr(mod, "embed_tokens"):
+                    mod.lm_head.weight = mod.embed_tokens.weight
+                return mod.float().eval()
+            return AutoModelForSeq2SeqLM.from_pretrained(model_dir, trust_remote_code=True).float().eval()
 
         if task == "mytranslation":
             repo = "freococo/MyTranslation_300M_Base"
             import sentencepiece as spm
-            from huggingface_hub import hf_hub_download
-            emit_progress(18, f"Loading {repo} ({src_lang}→{tgt_lang} · {style})...")
-            mod = AutoModelForSeq2SeqLM.from_pretrained(repo, trust_remote_code=True).eval()
+            model_dir = _resolve_model_dir(repo, "MyTranslation_300M_Base")
+            emit_progress(22, f"Loading {repo} ({src_lang}→{tgt_lang} · {style})...")
+            mod = _load_custom_seq2seq(model_dir)
+            tok_path = os.path.join(model_dir, "tokenizer.model")
             sp = spm.SentencePieceProcessor()
-            sp.load(hf_hub_download(repo, "tokenizer.model"))
+            sp.load(tok_path)
             direction = "my2en" if src_lang == "my" else "en2my"
             outs = []
             for idx, p in enumerate(paras):
-                emit_progress(30 + (idx / max(1, len(paras))) * 65, f"Translating paragraph {idx + 1}/{len(paras)}...")
-                outs.append(mod.translate(p, sp, direction=direction, style=style, num_beams=4))
+                emit_progress(32 + (idx / max(1, len(paras))) * 62, f"Translating paragraph {idx + 1}/{len(paras)}...")
+                segs = split_tts_segments(p, max_chars=420)
+                seg_outs = [mod.translate(seg, sp, direction=direction, style=style, num_beams=4, max_new_tokens=384) for seg in segs]
+                outs.append(" ".join(x.strip() for x in seg_outs if x and x.strip()))
             emit_progress(100, "Translation Complete ✓")
             return {"ok": True, "model": repo, "src": src_lang, "tgt": tgt_lang, "output": "\n\n".join(outs)}
 
         if task == "myanmartranslator":
             repo = "freococo/MyanmarTranslator-210M-Pro"
-            import sentencepiece as spm
-            from huggingface_hub import hf_hub_download
-            emit_progress(18, f"Loading {repo}...")
-            mod = AutoModelForSeq2SeqLM.from_pretrained(repo, trust_remote_code=True).eval()
-            sp = spm.SentencePieceProcessor()
-            sp.load(hf_hub_download(repo, "tokenizer.model"))
+            model_dir = _resolve_model_dir(repo, "MyanmarTranslator-210M-Pro")
+            emit_progress(22, f"Loading {repo} ({src_lang}→{tgt_lang})...")
+            mod = _load_custom_seq2seq(model_dir)
+            tok_path = os.path.join(model_dir, "tokenizer.model")
             direction = "my2en" if src_lang == "my" else "en2my"
             outs = []
             for idx, p in enumerate(paras):
-                emit_progress(30 + (idx / max(1, len(paras))) * 65, f"Translating paragraph {idx + 1}/{len(paras)}...")
-                if hasattr(mod, "translate"):
-                    outs.append(mod.translate(p, sp, direction=direction, num_beams=4))
-                else:
-                    lang_tok = 65537 if tgt_lang == "en" else 65536
-                    ids = torch.tensor([[1, lang_tok, *sp.EncodeAsIds(p)[:900], 2]], dtype=torch.long)
-                    gen = mod.generate(ids, max_new_tokens=512, num_beams=4)
-                    outs.append(sp.DecodeIds([int(x) for x in gen[0] if x > 3 and x < 65536]))
+                emit_progress(32 + (idx / max(1, len(paras))) * 62, f"Translating paragraph {idx + 1}/{len(paras)}...")
+                segs = split_tts_segments(p, max_chars=420)
+                seg_outs = []
+                for seg in segs:
+                    if hasattr(mod, "translate"):
+                        seg_outs.append(mod.translate(seg, direction=direction, tokenizer_path=tok_path, num_beams=4, max_new_tokens=384))
+                outs.append(" ".join(x.strip() for x in seg_outs if x and x.strip()))
             emit_progress(100, "Translation Complete ✓")
             return {"ok": True, "model": repo, "src": src_lang, "tgt": tgt_lang, "output": "\n\n".join(outs)}
 
