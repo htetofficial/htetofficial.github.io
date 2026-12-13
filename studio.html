@@ -403,6 +403,10 @@
           <span>Downloads</span>
           <span id="tab-downloads-badge" class="hidden px-1.5 py-0.5 rounded-full bg-vermilion text-white text-[10px] font-mono font-bold animate-pulse">0</span>
         </button>
+        <button type="button" data-studio-tab="telegram" class="studio-tab-btn px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 text-muted hover:text-charcoal hover:bg-cream cursor-pointer">
+          <i class="ri-telegram-fill text-[#2AABEE]" aria-hidden="true"></i>
+          <span>Bot &amp; Readers</span>
+        </button>
         <button type="button" data-studio-tab="security" class="studio-tab-btn px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 text-muted hover:text-charcoal hover:bg-cream cursor-pointer">
           <i class="ri-shield-user-line" aria-hidden="true"></i>
           <span>Security</span>
@@ -1611,6 +1615,133 @@
     </section>
 
     <!-- ======================================================================
+         TAB 5.4: TELEGRAM BOT ADMIN DASHBOARD, INLINE SEARCH, SECURITY & BROADCAST
+         ==================================================================== -->
+    <section id="tab-telegram" class="studio-tab-panel hidden space-y-5">
+      <!-- Live Metrics Row -->
+      <div class="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
+        <div class="bg-card border border-hairline rounded-3xl p-4 sm:p-5">
+          <span class="text-xs text-muted">Telegram Readers</span>
+          <div id="tg-stat-readers" class="text-2xl sm:text-3xl font-serif-editorial font-bold text-[#2AABEE] mt-1">0</div>
+        </div>
+        <div class="bg-card border border-hairline rounded-3xl p-4 sm:p-5">
+          <span class="text-xs text-muted">Inline Queries</span>
+          <div id="tg-stat-inline" class="text-2xl sm:text-3xl font-serif-editorial font-bold text-vermilion mt-1">0</div>
+        </div>
+        <div class="bg-card border border-hairline rounded-3xl p-4 sm:p-5">
+          <span class="text-xs text-muted">RAG AI &amp; Searches</span>
+          <div id="tg-stat-queries" class="text-2xl sm:text-3xl font-serif-editorial font-bold text-charcoal mt-1">0</div>
+        </div>
+        <div class="bg-card border border-hairline rounded-3xl p-4 sm:p-5">
+          <span class="text-xs text-muted">Audio file_id Cache</span>
+          <div id="tg-stat-audio-fid" class="text-2xl sm:text-3xl font-serif-editorial font-bold text-emerald-600 mt-1">0</div>
+        </div>
+        <div class="bg-card border border-hairline rounded-3xl p-4 sm:p-5">
+          <span class="text-xs text-muted">Citations Exported</span>
+          <div id="tg-stat-cites" class="text-2xl sm:text-3xl font-serif-editorial font-bold text-purple-700 dark:text-purple-400 mt-1">0</div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <!-- Left (7 cols): Webhook Setup + Zero-Trust Bot Security (OPT Key / TOTP / Rotation) -->
+        <div class="lg:col-span-7 bg-card border border-hairline rounded-3xl p-5 sm:p-6 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="font-serif-editorial text-lg font-bold flex items-center gap-2">
+                <i class="ri-robot-2-fill text-[#2AABEE]" aria-hidden="true"></i>
+                <span>24/7 Edge Telegram Bot &amp; Inline Search Control</span>
+              </h2>
+              <p class="text-xs text-muted mt-0.5">Webhook Secret Validation, Mini App initData HMAC, Inline Search (@BotName), R2 Audio file_id Cache နှင့် Read-only Public Isolation ပါဝင်ပါသည်။</p>
+            </div>
+            <button id="btn-tg-refresh-status" type="button" class="studio-focusable px-3 py-1.5 rounded-xl bg-cream border border-hairline text-xs font-semibold cursor-pointer">↻ Refresh</button>
+          </div>
+
+          <div id="tg-webhook-status-pill" class="p-3 rounded-2xl bg-cream border border-hairline text-xs font-mono text-charcoal">Checking Telegram Bot Webhook status...</div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div>
+              <label class="block font-semibold mb-1">Bot Token (BotFather)</label>
+              <input id="tg-bot-token-input" type="password" autocomplete="off" placeholder="123456:ABC... (leave blank to keep)" class="studio-field studio-focusable w-full px-3 py-2 rounded-xl bg-cream border border-hairline font-mono text-[11px]">
+            </div>
+            <div>
+              <label class="block font-semibold mb-1">Bot Username (Inline Search)</label>
+              <input id="tg-bot-username-input" type="text" placeholder="HtetOfficialBot" class="studio-field studio-focusable w-full px-3 py-2 rounded-xl bg-cream border border-hairline font-mono text-[11px]">
+            </div>
+            <div>
+              <label class="block font-semibold mb-1">Admin Allowlist Telegram IDs (comma separated)</label>
+              <input id="tg-admin-ids-input" type="text" placeholder="e.g. 987654321" class="studio-field studio-focusable w-full px-3 py-2 rounded-xl bg-cream border border-hairline font-mono text-[11px]">
+            </div>
+            <div>
+              <label class="block font-semibold mb-1">Data Retention (Days) &amp; Workers AI</label>
+              <div class="flex items-center gap-2">
+                <input id="tg-retention-days-input" type="number" min="7" max="365" value="90" class="studio-field studio-focusable w-24 px-3 py-2 rounded-xl bg-cream border border-hairline font-mono text-[11px]">
+                <label class="inline-flex items-center gap-1.5 text-[11px] font-semibold cursor-pointer">
+                  <input id="tg-ai-enabled-chk" type="checkbox" checked class="accent-vermilion">
+                  <span>Enable RAG AI</span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="btn-tg-save-config" type="button" class="studio-focusable px-4 py-2 rounded-xl bg-charcoal text-ivory text-xs font-bold cursor-pointer">💾 Save Bot Settings</button>
+            <button id="btn-tg-provision-webhook" type="button" class="studio-focusable px-4 py-2 rounded-xl bg-[#2AABEE] text-white text-xs font-bold cursor-pointer hover:opacity-95">⚡ 1-Click Activate 24/7 Edge Webhook &amp; Menu</button>
+            <button id="btn-tg-rotate-secrets" type="button" class="studio-focusable px-3.5 py-2 rounded-xl bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30 text-xs font-bold cursor-pointer">🔄 Rotate Webhook &amp; HMAC Secrets</button>
+          </div>
+
+          <!-- OPT Key & TOTP Admin Verification -->
+          <div class="p-4 rounded-2xl bg-cream border border-hairline space-y-3 text-xs">
+            <div class="font-bold text-charcoal flex items-center gap-1.5">
+              <i class="ri-key-2-fill text-vermilion" aria-hidden="true"></i>
+              <span>OPT Key (One-Time Password) &amp; TOTP 2FA for Telegram Bot Admin</span>
+            </div>
+            <p class="text-[11px] text-muted">Telegram Bot မှ <code>/admin_stats</code>, <code>/admin_drafts</code>, <code>/admin_publish</code> သုံးရန် Studio မှ ယာယီ <b>OPT Key</b> (သို့မဟုတ် Authenticator App TOTP) ဖြင့် <code>/adminauth &lt;KEY&gt;</code> ဝင်ရောက်ရပါမည်။</p>
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="btn-tg-issue-opt" type="button" class="studio-focusable px-3.5 py-2 rounded-xl bg-vermilion text-white font-bold cursor-pointer">🔑 Generate 1-Hour OPT Key</button>
+              <button id="btn-tg-revoke-admin" type="button" class="studio-focusable px-3 py-2 rounded-xl bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-500/25 font-bold cursor-pointer">🔒 Lock All Bot Admin Sessions</button>
+              <button id="btn-tg-gen-totp" type="button" class="studio-focusable px-3 py-2 rounded-xl bg-card border border-hairline font-semibold cursor-pointer">📱 Generate TOTP 2FA Secret</button>
+            </div>
+            <div id="tg-opt-key-output" class="hidden p-3 rounded-xl bg-card border border-vermilion/40 font-mono text-xs text-charcoal space-y-1"></div>
+          </div>
+        </div>
+
+        <!-- Right (5 cols): Smart Topic Notifications Broadcast + Registered Readers -->
+        <div class="lg:col-span-5 space-y-5">
+          <div class="bg-card border border-hairline rounded-3xl p-5 space-y-3 text-xs">
+            <h3 class="font-serif-editorial text-base font-bold flex items-center gap-2">
+              <i class="ri-broadcast-fill text-vermilion" aria-hidden="true"></i>
+              <span>Smart Topic Broadcast (Push to Subscribers)</span>
+            </h3>
+            <div class="grid grid-cols-2 gap-2">
+              <select id="tg-broadcast-topic" class="studio-focusable px-3 py-2 rounded-xl bg-cream border border-hairline font-semibold">
+                <option value="All">📢 All Subscribers</option>
+                <option value="Feminism">🌸 Feminism</option>
+                <option value="Federalism">🏛️ Federalism</option>
+                <option value="LGBTQ+">🏳️‍🌈 LGBTQ+</option>
+                <option value="Philosophy">🦉 Philosophy</option>
+              </select>
+              <select id="tg-broadcast-article" class="studio-focusable px-3 py-2 rounded-xl bg-cream border border-hairline font-semibold">
+                <option value="">-- Optional Attach Article --</option>
+              </select>
+            </div>
+            <textarea id="tg-broadcast-msg" rows="3" placeholder="Optional announcement message for Telegram subscribers..." class="studio-field studio-focusable w-full px-3 py-2 rounded-xl bg-cream border border-hairline"></textarea>
+            <button id="btn-tg-send-broadcast" type="button" class="studio-focusable w-full py-2.5 px-4 rounded-xl bg-vermilion text-white font-bold cursor-pointer hover:opacity-95">🚀 Send Smart Notification Broadcast</button>
+          </div>
+
+          <div class="bg-card border border-hairline rounded-3xl p-5 space-y-3 text-xs">
+            <h3 class="font-serif-editorial text-base font-bold flex items-center justify-between">
+              <span>Registered Telegram Readers &amp; Profiles</span>
+              <span id="tg-readers-badge" class="px-2 py-0.5 rounded-full bg-cream border border-hairline font-mono text-[11px]">0</span>
+            </h3>
+            <div id="tg-readers-list" class="space-y-2 max-h-56 overflow-y-auto studio-scroll"></div>
+            <h4 class="font-bold text-charcoal pt-2 border-t border-hairline">Bot Security Audit Logs</h4>
+            <div id="tg-audits-list" class="space-y-1.5 max-h-40 overflow-y-auto studio-scroll text-[11px] font-mono"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
          TAB 5.5: ZERO-KNOWLEDGE ENCRYPTED PRIVATE RESEARCH VAULT
          ==================================================================== -->
     <section id="tab-vault" class="studio-tab-panel hidden space-y-5">
@@ -2595,6 +2726,9 @@
       <span class="flex items-center gap-2"><i class="ri-download-cloud-2-line text-vermilion" aria-hidden="true"></i>Downloads</span>
       <span id="menu-downloads-badge" class="hidden px-1.5 py-0.5 rounded-full bg-vermilion text-white font-mono text-[10px] font-bold">0</span>
     </button>
+    <button type="button" role="menuitem" data-menu-tab="telegram" class="studio-tb-menu-item font-semibold">
+      <span class="flex items-center gap-2"><i class="ri-telegram-fill text-[#2AABEE]" aria-hidden="true"></i>Bot &amp; Readers</span>
+    </button>
     <button type="button" role="menuitem" data-menu-tab="security" class="studio-tb-menu-item font-semibold">
       <span class="flex items-center gap-2"><i class="ri-shield-user-line text-vermilion" aria-hidden="true"></i>Security Centre</span>
     </button>
@@ -2686,7 +2820,7 @@
   </div>
 
   <script src="js/theme.js"></script>
-  <script src="js/data-loader.js?v=4.1"></script>
+  <script src="js/data-loader.js?v=9.7"></script>
   <script src="js/nara-g2p.js?v=2.0"></script>
   <script src="js/nara-tts.js?v=8.2"></script>
   <script src="js/studio-progress.js?v=9.6"></script>
@@ -2697,6 +2831,6 @@
   <script src="js/studio-export.js?v=9.0"></script>
   <script src="js/studio-local.js?v=9.6" defer></script>
   <script src="js/studio-voice.js?v=9.6" defer></script>
-  <script src="js/studio.js?v=9.7" defer></script>
+  <script src="js/studio.js?v=9.8" defer></script>
 </body>
 </html>

@@ -88,6 +88,9 @@
           tg.ready();
         }
 
+        // 14. Authenticate Mini App initData against Htet Backend cleanly (if running on web)
+        this.authenticateBackend();
+
         console.log('[Htet Mini App] Telegram WebApp initialized:', {
           platform: this.platform,
           version: this.version,
@@ -438,6 +441,26 @@
       } else {
         window.open(url, '_blank', 'noopener,noreferrer');
       }
+    },
+
+    authenticateBackend: async function() {
+      if (!tg || !tg.initData || typeof fetch !== 'function') return null;
+      try {
+        var apiBase = (window.HtetData && typeof window.HtetData.getApiBase === 'function') ? window.HtetData.getApiBase() : 'https://htet.uk';
+        var res = await fetch(apiBase + '/api/reader/telegram/webapp-auth', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ initData: tg.initData })
+        });
+        if (!res.ok) return null;
+        var json = await res.json();
+        if (json && json.ok && json.profile) {
+          window.dispatchEvent(new CustomEvent('htet:reader-profile', { detail: json.profile }));
+          return json.profile;
+        }
+      } catch (e) {}
+      return null;
     }
   };
 

@@ -609,6 +609,11 @@
             <button id="reading-list-close" class="p-1 text-muted hover:text-charcoal"><i class="ri-close-line text-2xl"></i></button>
           </div>
 
+          <div id="drawer-reader-profile-slot" class="mb-3 p-3 rounded-2xl bg-cream border border-hairline text-xs flex items-center justify-between gap-2">
+            <span class="text-muted truncate" data-mm="Telegram ဖြင့် ဝင်ရောက်သိမ်းဆည်းရန်" data-en="Login with Telegram to sync library">Telegram ဖြင့် ဝင်ရောက်သိမ်းဆည်းရန်</span>
+            <button type="button" id="btn-open-tg-reader-modal" class="px-2.5 py-1 rounded-xl bg-[#2AABEE] text-white font-bold text-[11px] shrink-0 cursor-pointer hover:opacity-90">✈ Telegram Login</button>
+          </div>
+
           <div id="reading-list-items" class="flex-grow overflow-y-auto space-y-3 pr-1">
             <!-- Items injected dynamically -->
           </div>
@@ -5719,6 +5724,276 @@
     });
   }
 
+  // 16c. Website "Login with Telegram" & Cloud Reading Profile
+  function initTelegramReaderProfile() {
+    if (typeof window === 'undefined' || window.location.pathname.includes('/studio')) return;
+    const apiBase = window.HtetData?.getApiBase?.() || 'https://htet.uk';
+    let readerState = { authenticated: false, profile: null, botUsername: 'HtetOfficialBot' };
+
+    async function readerFetch(path, opts = {}) {
+      const res = await fetch(`${apiBase}${path}`, {
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
+        ...opts
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+      return json;
+    }
+
+    function ensureHeaderButtonAndModal() {
+      const bookmarkBtn = document.getElementById('bookmark-drawer-toggle') || document.getElementById('open-reading-drawer') || document.querySelector('[aria-label*="Reading List"], [aria-label*="Saved"], [title*="Saved"]');
+      if (bookmarkBtn && !document.getElementById('htet-header-tg-profile-btn')) {
+        const btn = document.createElement('button');
+        btn.id = 'htet-header-tg-profile-btn';
+        btn.type = 'button';
+        btn.className = 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-[#2AABEE]/10 hover:bg-[#2AABEE]/20 text-[#0077B5] dark:text-[#5AC8FA] border border-[#2AABEE]/30 text-[11px] font-bold transition-colors cursor-pointer shrink-0';
+        btn.innerHTML = '<i class="ri-telegram-fill text-sm" aria-hidden="true"></i><span class="hidden md:inline">Profile</span>';
+        btn.title = 'Login with Telegram & Reading Profile';
+        btn.addEventListener('click', openReaderModal);
+        bookmarkBtn.parentNode?.insertBefore(btn, bookmarkBtn);
+      }
+
+      if (!document.getElementById('htet-reader-profile-modal')) {
+        const modal = document.createElement('div');
+        modal.id = 'htet-reader-profile-modal';
+        modal.className = 'hidden fixed inset-0 z-[120] bg-black/50 backdrop-blur-xs flex items-center justify-center p-4';
+        modal.innerHTML = `
+          <div class="w-full max-w-md rounded-3xl bg-card border border-hairline shadow-2xl p-6 space-y-4 text-xs font-sans-ui relative">
+            <div class="flex items-center justify-between gap-2 pb-3 border-b border-hairline">
+              <div class="flex items-center gap-2">
+                <span class="w-8 h-8 rounded-full bg-[#2AABEE]/15 text-[#2AABEE] flex items-center justify-center text-base"><i class="ri-telegram-fill"></i></span>
+                <div>
+                  <h3 class="font-serif-editorial text-base font-bold text-charcoal">Telegram Reader Profile</h3>
+                  <p class="text-[11px] text-muted">Sync Bookmarks, Language &amp; Topic Alerts</p>
+                </div>
+              </div>
+              <button type="button" id="btn-close-reader-modal" class="p-1.5 rounded-lg hover:bg-cream text-muted cursor-pointer"><i class="ri-close-line text-lg"></i></button>
+            </div>
+            <div id="htet-reader-modal-body" class="space-y-3"></div>
+          </div>`;
+        modal.addEventListener('click', (e) => {
+          if (e.target === modal) modal.classList.add('hidden');
+        });
+        document.body.appendChild(modal);
+        document.getElementById('btn-close-reader-modal')?.addEventListener('click', () => modal.classList.add('hidden'));
+      }
+      document.getElementById('btn-open-tg-reader-modal')?.addEventListener('click', openReaderModal);
+    }
+
+    function syncReaderBookmarksToCloud() {
+      if (!readerState.authenticated) return;
+      const localBms = BookmarkSystem.getBookmarks();
+      readerFetch('/api/reader/profile', {
+        method: 'POST',
+        body: JSON.stringify({ bookmarks: localBms })
+      }).then(r => { if (r.profile) readerState.profile = r.profile; }).catch(() => {});
+    }
+
+    function renderReaderUi() {
+      const p = readerState.profile;
+      const headerBtn = document.getElementById('htet-header-tg-profile-btn');
+      const drawerSlot = document.getElementById('drawer-reader-profile-slot');
+      if (headerBtn) {
+        if (readerState.authenticated && p) {
+          headerBtn.innerHTML = `<i class="ri-user-smile-fill text-emerald-600 text-sm"></i><span class="max-w-[90px] truncate">${p.first_name || p.username || 'Reader'}</span>`;
+        } else {
+          headerBtn.innerHTML = '<i class="ri-telegram-fill text-sm"></i><span class="hidden md:inline">Telegram Login</span>';
+        }
+      }
+      if (drawerSlot) {
+        if (readerState.authenticated && p) {
+          drawerSlot.innerHTML = `
+            <div class="min-w-0">
+              <div class="font-bold text-charcoal truncate">👤 ${p.first_name || 'Reader'} ${p.username ? `(@${p.username})` : ''}</div>
+              <div class="text-[10px] text-emerald-700 dark:text-emerald-300">Cloud Library Synced · ${(p.subscriptions || []).join(', ')}</div>
+            </div>
+            <button type="button" id="btn-drawer-open-profile" class="px-2.5 py-1 rounded-xl bg-card border border-hairline font-bold text-[11px] shrink-0 cursor-pointer">Profile</button>`;
+          document.getElementById('btn-drawer-open-profile')?.addEventListener('click', openReaderModal);
+        } else {
+          drawerSlot.innerHTML = `
+            <span class="text-muted truncate">Telegram ဖြင့် ဝင်ရောက်သိမ်းဆည်းရန်</span>
+            <button type="button" id="btn-open-tg-reader-modal" class="px-2.5 py-1 rounded-xl bg-[#2AABEE] text-white font-bold text-[11px] shrink-0 cursor-pointer">✈ Login</button>`;
+          document.getElementById('btn-open-tg-reader-modal')?.addEventListener('click', openReaderModal);
+        }
+      }
+      renderModalBody();
+    }
+
+    function renderModalBody() {
+      const body = document.getElementById('htet-reader-modal-body');
+      if (!body) return;
+      const p = readerState.profile;
+      if (!readerState.authenticated || !p) {
+        const botUrl = `https://t.me/${readerState.botUsername}?start=weblogin`;
+        body.innerHTML = `
+          <div class="p-3.5 rounded-2xl bg-cream border border-hairline space-y-2.5">
+            <div class="font-bold text-charcoal">1. Quick 1-Tap Login via @${readerState.botUsername}</div>
+            <p class="text-[11px] text-muted leading-relaxed">Telegram Bot တွင် <b>Start</b> နှိပ်၍ ၆ လုံးကုဒ် (OTP) ရယူပါ (သို့) ဝင်ရောက်သည့် Link ကို နှိပ်ပါ — Device အားလုံး Bookmarks ချိတ်ဆက်သွားပါမည်။</p>
+            <a href="${botUrl}" target="_blank" rel="noopener noreferrer" class="w-full py-2.5 px-4 rounded-xl bg-[#2AABEE] text-white font-bold flex items-center justify-center gap-2 hover:opacity-95">
+              <i class="ri-telegram-fill text-base"></i>
+              <span>Get Login OTP in @${readerState.botUsername} ↗</span>
+            </a>
+            <div class="flex gap-2 pt-1">
+              <input id="tg-reader-otp-input" type="text" maxlength="6" placeholder="6-digit OTP Code (e.g. 482910)" class="flex-1 px-3 py-2 rounded-xl border border-hairline bg-card font-mono text-xs">
+              <button type="button" id="btn-verify-reader-otp" class="px-4 py-2 rounded-xl bg-vermilion text-white font-bold cursor-pointer">Verify</button>
+            </div>
+          </div>
+          <div id="tg-widget-slot" class="flex justify-center pt-1"></div>`;
+        document.getElementById('btn-verify-reader-otp')?.addEventListener('click', async () => {
+          const otp = (document.getElementById('tg-reader-otp-input')?.value || '').trim();
+          if (otp.length !== 6) return showToast('Telegram OTP ၆ လုံး ထည့်သွင်းပါ');
+          try {
+            const res = await readerFetch('/api/reader/otp-verify', { method: 'POST', body: JSON.stringify({ otp }) });
+            readerState.authenticated = true;
+            readerState.profile = res.profile;
+            mergeCloudAndLocalBookmarks();
+            renderReaderUi();
+            showToast(`မင်္ဂလာပါ ${res.profile?.first_name || 'Reader'}! Telegram ဖြင့် ဝင်ရောက်ပြီးပါပြီ ✓`);
+          } catch (err) {
+            showToast(err.message);
+          }
+        });
+        const slot = document.getElementById('tg-widget-slot');
+        if (slot && readerState.botUsername) {
+          window.onHtetTelegramWidgetAuth = async (user) => {
+            try {
+              const res = await readerFetch('/api/reader/telegram/widget-auth', { method: 'POST', body: JSON.stringify(user) });
+              readerState.authenticated = true;
+              readerState.profile = res.profile;
+              mergeCloudAndLocalBookmarks();
+              renderReaderUi();
+              showToast(`Logged in with Telegram (@${user.username || user.first_name}) ✓`);
+            } catch (err) { showToast(err.message); }
+          };
+          const s = document.createElement('script');
+          s.async = true;
+          s.src = 'https://telegram.org/js/telegram-widget.js?22';
+          s.setAttribute('data-telegram-login', readerState.botUsername);
+          s.setAttribute('data-size', 'medium');
+          s.setAttribute('data-onauth', 'onHtetTelegramWidgetAuth(user)');
+          s.setAttribute('data-request-access', 'write');
+          slot.appendChild(s);
+        }
+        return;
+      }
+
+      const topics = ['All', 'Feminism', 'Federalism', 'LGBTQ+', 'Philosophy', 'Politics'];
+      const subs = new Set(p.subscriptions || ['All']);
+      const savedCount = BookmarkSystem.getBookmarks().length;
+      body.innerHTML = `
+        <div class="p-3.5 rounded-2xl bg-cream border border-hairline flex items-center justify-between gap-3">
+          <div>
+            <div class="font-bold text-sm text-charcoal">${p.first_name || 'Reader'} ${p.username ? `<span class="text-[#2AABEE] font-mono text-xs">@${p.username}</span>` : ''}</div>
+            <div class="text-[11px] text-muted font-mono">TG ID: ${p.tg_id} · Lang: ${(p.lang || 'mm').toUpperCase()} · 🔖 ${savedCount} Saved</div>
+          </div>
+          <button type="button" id="btn-reader-logout" class="px-3 py-1.5 rounded-xl bg-rose-500/10 text-rose-700 border border-rose-500/25 font-bold cursor-pointer">Sign Out</button>
+        </div>
+        <div class="p-3.5 rounded-2xl bg-cream border border-hairline space-y-2">
+          <div class="font-bold text-charcoal">🔔 Smart Notifications (Bot Topics)</div>
+          <div class="grid grid-cols-2 gap-1.5">
+            ${topics.map(t => `
+              <label class="flex items-center gap-2 p-1.5 rounded-lg bg-card border border-hairline cursor-pointer">
+                <input type="checkbox" class="tg-sub-chk accent-vermilion" value="${t}" ${subs.has(t) ? 'checked' : ''}>
+                <span class="font-medium">${t}</span>
+              </label>`).join('')}
+          </div>
+          <div class="flex items-center justify-between pt-2">
+            <select id="tg-reader-lang-pref" class="px-2.5 py-1.5 rounded-xl bg-card border border-hairline font-semibold">
+              <option value="mm" ${p.lang === 'mm' ? 'selected' : ''}>🇲🇲 Burmese (MM)</option>
+              <option value="en" ${p.lang === 'en' ? 'selected' : ''}>🇬🇧 English (EN)</option>
+              <option value="zh" ${p.lang === 'zh' ? 'selected' : ''}>🇨🇳 中文 (ZH)</option>
+              <option value="th" ${p.lang === 'th' ? 'selected' : ''}>🇹🇭 ไทย (TH)</option>
+              <option value="ja" ${p.lang === 'ja' ? 'selected' : ''}>🇯🇵 日本語 (JA)</option>
+            </select>
+            <button type="button" id="btn-save-reader-prefs" class="px-3.5 py-1.5 rounded-xl bg-vermilion text-white font-bold cursor-pointer">Save Profile ✓</button>
+          </div>
+        </div>`;
+
+      document.getElementById('btn-reader-logout')?.addEventListener('click', async () => {
+        await readerFetch('/api/reader/logout', { method: 'POST' }).catch(() => {});
+        readerState.authenticated = false;
+        readerState.profile = null;
+        renderReaderUi();
+        showToast('Signed out of Telegram Reading Profile');
+      });
+      document.getElementById('btn-save-reader-prefs')?.addEventListener('click', async () => {
+        const chosenSubs = Array.from(document.querySelectorAll('.tg-sub-chk:checked')).map(el => el.value);
+        const chosenLang = document.getElementById('tg-reader-lang-pref')?.value || 'mm';
+        try {
+          const res = await readerFetch('/api/reader/profile', {
+            method: 'POST',
+            body: JSON.stringify({
+              lang: chosenLang,
+              subscriptions: chosenSubs,
+              bookmarks: BookmarkSystem.getBookmarks()
+            })
+          });
+          readerState.profile = res.profile;
+          renderReaderUi();
+          showToast('Reading Profile & Smart Alerts updated ✓');
+        } catch (err) { showToast(err.message); }
+      });
+    }
+
+    function mergeCloudAndLocalBookmarks() {
+      const cloudBms = Array.isArray(readerState.profile?.bookmarks) ? readerState.profile.bookmarks : [];
+      const localBms = BookmarkSystem.getBookmarks();
+      const merged = Array.from(new Set([...cloudBms, ...localBms]));
+      if (merged.length !== localBms.length) {
+        try { localStorage.setItem(BookmarkSystem.KEY, JSON.stringify(merged)); } catch {}
+      }
+      if (merged.length !== cloudBms.length && readerState.authenticated) {
+        syncReaderBookmarksToCloud();
+      }
+    }
+
+    function openReaderModal() {
+      ensureHeaderButtonAndModal();
+      renderModalBody();
+      document.getElementById('htet-reader-profile-modal')?.classList.remove('hidden');
+    }
+
+    window.addEventListener('htet:reader-profile', (ev) => {
+      if (ev.detail) {
+        readerState.authenticated = true;
+        readerState.profile = ev.detail;
+        mergeCloudAndLocalBookmarks();
+        renderReaderUi();
+      }
+    });
+
+    (async () => {
+      ensureHeaderButtonAndModal();
+      const params = new URLSearchParams(window.location.search || '');
+      const tgOtp = params.get('tg_otp');
+      if (tgOtp && /^\d{6}$/.test(tgOtp)) {
+        try {
+          const res = await readerFetch('/api/reader/otp-verify', { method: 'POST', body: JSON.stringify({ otp: tgOtp }) });
+          readerState.authenticated = true;
+          readerState.profile = res.profile;
+          params.delete('tg_otp');
+          const cleanQs = params.toString();
+          window.history.replaceState({}, '', `${window.location.pathname}${cleanQs ? `?${cleanQs}` : ''}`);
+          showToast(`မင်္ဂလာပါ ${res.profile?.first_name || 'Reader'}! Telegram ဖြင့် ဝင်ရောက်ပြီးပါပြီ ✓`);
+        } catch {}
+      }
+      try {
+        const [cfg, profRes] = await Promise.all([
+          readerFetch('/api/reader/public-config').catch(() => null),
+          readerState.authenticated ? Promise.resolve({ authenticated: true, profile: readerState.profile }) : readerFetch('/api/reader/profile').catch(() => null)
+        ]);
+        if (cfg?.botUsername) readerState.botUsername = cfg.botUsername;
+        if (profRes?.authenticated && profRes.profile) {
+          readerState.authenticated = true;
+          readerState.profile = profRes.profile;
+          mergeCloudAndLocalBookmarks();
+        }
+      } catch {}
+      renderReaderUi();
+    })();
+  }
+
   // 16b. Global Public Page Visitor Radar & D1 Page Backend Hydration
   async function initPublicPageBackend() {
     try { window.HtetData?.trackPageAuto?.(); } catch {}
@@ -6368,6 +6643,7 @@
       initDailyQuoteWidget,
       initContactForm,
       initPublicPageBackend,
+      initTelegramReaderProfile,
       initDynamicMetrics,
       initFeaturedArticlesOnIndex,
       initBioCardTabs,

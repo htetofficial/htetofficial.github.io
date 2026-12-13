@@ -15,11 +15,17 @@
 export default {
   async fetch(request, env) {
     if (request.method !== 'POST') {
-      return new Response('Htet Official Telegram Webhook is active.', { status: 200 });
+      return new Response('Htet Official Telegram Bot Webhook (Use https://htet.uk/api/telegram/webhook for full CMS + D1 integration).', { status: 200 });
     }
 
     const token = env.BOT_TOKEN;
-    const webappUrl = env.WEBAPP_URL || 'https://htetofficialgithubio.vercel.app';
+    const webappUrl = env.WEBAPP_URL || 'https://htet.uk';
+    const expectedSecret = env.WEBHOOK_SECRET || '';
+
+    if (expectedSecret) {
+      const provided = request.headers.get('X-Telegram-Bot-Api-Secret-Token') || '';
+      if (provided !== expectedSecret) return new Response('Forbidden', { status: 403 });
+    }
 
     if (!token) {
       return new Response('BOT_TOKEN missing in environment', { status: 500 });
@@ -146,26 +152,57 @@ async function handleMessage(msg, token, webappUrl) {
 }
 
 async function handleInlineQuery(iq, token, webappUrl) {
-  const results = [
-    {
+  const q = String(iq.query || '').trim().toLowerCase();
+  let items = [];
+  try {
+    const r = await fetch(`${webappUrl}/data/articles.json`);
+    if (r.ok) items = await r.json();
+  } catch {}
+  const matched = (Array.isArray(items) ? items : []).filter(a => {
+    if (!q) return true;
+    const hay = `${a.title_mm || ''} ${a.title_en || ''} ${a.category_en || ''} ${(a.tags || []).join(' ')} ${a.excerpt_mm || ''} ${a.excerpt_en || ''}`.toLowerCase();
+    return hay.includes(q);
+  }).slice(0, 8);
+
+  const results = matched.map(a => {
+    const title = a.title_mm || a.title_en || a.id;
+    const cat = a.category_en || a.category_mm || 'Research Article';
+    const desc = (a.excerpt_mm || a.excerpt_en || '').replace(/<[^>]*>/g, '').slice(0, 140);
+    const link = `${webappUrl}/article.html?id=${encodeURIComponent(a.id)}`;
+    return {
       type: 'article',
-      id: 'app',
-      title: '📖 Htet Official Mini App (VPN မလို)',
-      description: 'မြန်မာနိုင်ငံတွင်းမှ VPN မလိုဘဲ ဖွင့်လှစ်ဖတ်ရှုရန်',
+      id: String(a.id).slice(0, 60),
+      title: title.slice(0, 120),
+      description: `${cat} · ${desc}`,
+      url: link,
       input_message_content: {
-        message_text: `📖 <b>Htet Official Telegram Mini App</b>\n${webappUrl}`,
+        message_text: `📖 <b>${title.replace(/</g, '&lt;')}</b>\n<i>${cat} · Htet Official</i>\n\n${desc}...\n\n🔗 ${link}`,
         parse_mode: 'HTML'
       },
       reply_markup: {
-        inline_keyboard: [[{ text: '🚀 Mini App ဖွင့်ရန် (VPN မလို)', web_app: { url: webappUrl } }]]
+        inline_keyboard: [[
+          { text: '📖 Mini App ဖြင့် ဖတ်ရန်', web_app: { url: link } },
+          { text: '🔗 Website Link', url: link }
+        ]]
       }
-    }
-  ];
+    };
+  });
+
+  if (!results.length) {
+    results.push({
+      type: 'article',
+      id: 'app',
+      title: '📖 Htet Official Mini App',
+      description: 'ဆောင်းပါးများနှင့် သုတေသနစာတမ်းများ ဖတ်ရှုရန်',
+      input_message_content: { message_text: `📖 <b>Htet Official</b>\n${webappUrl}`, parse_mode: 'HTML' },
+      reply_markup: { inline_keyboard: [[{ text: '🚀 Mini App ဖွင့်ရန်', web_app: { url: webappUrl } }]] }
+    });
+  }
 
   await sendTelegram('answerInlineQuery', token, {
     inline_query_id: iq.id,
-    results: results,
-    cache_time: 300
+    results,
+    cache_time: 120
   });
 }
 

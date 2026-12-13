@@ -38,8 +38,19 @@ def main():
             print("❌ Error: WEBHOOK_URL is required for 'set'.")
             sys.exit(1)
         webhook_url = sys.argv[3]
-        url = api_base + f"setWebhook?url={urllib.parse.quote(webhook_url)}"
-        with urllib.request.urlopen(url) as r:
+        secret_tok = sys.argv[4] if len(sys.argv) > 4 else os.environ.get("TELEGRAM_WEBHOOK_SECRET", "")
+        payload = {
+            "url": webhook_url,
+            "allowed_updates": ["message", "inline_query", "callback_query"]
+        }
+        if secret_tok:
+            payload["secret_token"] = secret_tok
+        req = urllib.request.Request(
+            api_base + "setWebhook",
+            data=json.dumps(payload).encode('utf-8'),
+            headers={'Content-Type': 'application/json'}
+        )
+        with urllib.request.urlopen(req) as r:
             print(json.dumps(json.loads(r.read().decode('utf-8')), indent=2, ensure_ascii=False))
 
     elif action == 'delete':

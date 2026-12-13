@@ -244,6 +244,7 @@
       local: 'Local + AI',
       voice: 'Voice & Models',
       downloads: 'Downloads',
+      telegram: 'Bot & Readers',
       security: 'Security'
     };
     if ($('#studio-nav-menu-label')) $('#studio-nav-menu-label').textContent = tabLabels[state.activeTab] || 'Menu';
@@ -2557,6 +2558,59 @@
     } catch {}
   }
 
+  async function refreshTelegramTab() {
+    try {
+      const data = await apiFetch('/api/admin/telegram/status');
+      const st = data.stats || {};
+      if ($('#tg-stat-readers')) $('#tg-stat-readers').textContent = String(data.readersCount || 0);
+      if ($('#tg-stat-inline')) $('#tg-stat-inline').textContent = String(st.inlineQueries || 0);
+      if ($('#tg-stat-queries')) $('#tg-stat-queries').textContent = String((st.ragQueries || 0) + (st.searches || 0) + (st.totalMessages || 0));
+      if ($('#tg-stat-audio-fid')) $('#tg-stat-audio-fid').textContent = String(data.cachedAudioCount || 0);
+      if ($('#tg-stat-cites')) $('#tg-stat-cites').textContent = String(st.citations || 0);
+
+      if ($('#tg-bot-username-input')) $('#tg-bot-username-input').value = data.botUsername || 'HtetOfficialBot';
+      if ($('#tg-admin-ids-input')) $('#tg-admin-ids-input').value = (data.adminIds || []).join(', ');
+      if ($('#tg-retention-days-input')) $('#tg-retention-days-input').value = String(data.retentionDays || 90);
+      if ($('#tg-ai-enabled-chk')) $('#tg-ai-enabled-chk').checked = data.aiEnabled !== false;
+
+      if ($('#tg-webhook-status-pill')) {
+        const wi = data.webhookInfo;
+        const okUrl = wi?.url || 'Not set yet';
+        $('#tg-webhook-status-pill').innerHTML = data.tokenConfigured
+          ? `✅ Bot Token: <b>${escapeHtml(data.tokenMasked)}</b> · Webhook: <b>${escapeHtml(okUrl)}</b> · Pending: <b>${wi?.pending_update_count || 0}</b>${data.totpConfigured ? ' · TOTP 2FA ✓' : ''}${data.webhookSecretConfigured ? ' · Webhook Secret ✓' : ''}${wi?.last_error_message ? `<div class="text-rose-600 mt-1">⚠️ ${escapeHtml(wi.last_error_message)}</div>` : ''}`
+          : '⚠️ Telegram Bot Token မထည့်ရသေးပါ — အောက်တွင် Bot Token ထည့်ပြီး "⚡ 1-Click Activate" နှိပ်ပါ။';
+      }
+
+      const artSel = $('#tg-broadcast-article');
+      if (artSel) {
+        const items = (state.siteItems?.articles || state.adminItems?.articles || []).slice(0, 40);
+        const cur = artSel.value;
+        artSel.innerHTML = '<option value="">-- Optional Attach Article --</option>' + items.map(a => `<option value="${escapeHtml(a.id)}">${escapeHtml((a.title_mm || a.title_en || a.id).slice(0, 52))}</option>`).join('');
+        if (cur) artSel.value = cur;
+      }
+
+      if ($('#tg-readers-badge')) $('#tg-readers-badge').textContent = String(data.readersCount || 0);
+      if ($('#tg-readers-list')) {
+        const list = data.readers || [];
+        $('#tg-readers-list').innerHTML = list.length
+          ? list.map(r => `
+            <div class="p-2.5 rounded-xl bg-cream border border-hairline flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="font-bold text-charcoal truncate">${escapeHtml(r.first_name || 'Reader')} ${r.username ? `<span class="text-[#2AABEE] font-mono">@${escapeHtml(r.username)}</span>` : ''}</div>
+                <div class="text-[10px] text-muted font-mono">ID ${escapeHtml(r.tg_id)} · ${(r.lang || 'mm').toUpperCase()} · 🔖 ${r.bookmarksCount} · 🔔 ${escapeHtml((r.subscriptions || []).join(','))}</div>
+              </div>
+            </div>`).join('')
+          : '<p class="text-muted">Registered Telegram reader မရှိသေးပါ။</p>';
+      }
+      if ($('#tg-audits-list')) {
+        const logs = data.audits || [];
+        $('#tg-audits-list').innerHTML = logs.length
+          ? logs.map(l => `<div class="p-2 rounded-lg bg-cream border border-hairline"><strong>${escapeHtml(l.event)}</strong>: ${escapeHtml(l.details)}</div>`).join('')
+          : '<p class="text-muted">Bot audit log မရှိသေးပါ။</p>';
+      }
+    } catch {}
+  }
+
   async function saveCurrentPageCms() {
     const slug = $('#page-cms-slug')?.value || 'about';
     let payload = {};
@@ -2929,6 +2983,7 @@
     if (tabName === 'local') localController?.refreshStatusAndFiles?.();
     if (tabName === 'voice') voiceController?.syncPreferencesFromMac?.();
     if (tabName === 'downloads') global.HtetStudioProgress?.refreshRemoteJobs?.();
+    if (tabName === 'telegram') refreshTelegramTab();
     if (tabName === 'security') { refreshSecurityTab(); runSelfAudit(); }
   }
 
@@ -4343,6 +4398,86 @@
     $('#page-cms-slug')?.addEventListener('change', (e) => populatePageCmsForm(e.target.value));
     $('#btn-save-page-cms')?.addEventListener('click', saveCurrentPageCms);
     $('#btn-refresh-pages-cms')?.addEventListener('click', refreshPagesAndInbox);
+
+    // Telegram Bot Admin Dashboard Controls
+    $('#btn-tg-refresh-status')?.addEventListener('click', refreshTelegramTab);
+    $('#btn-tg-save-config')?.addEventListener('click', async () => {
+      try {
+        await apiFetch('/api/admin/telegram/config', {
+          method: 'POST',
+          body: JSON.stringify({
+            botToken: $('#tg-bot-token-input')?.value.trim() || '',
+            botUsername: $('#tg-bot-username-input')?.value.trim() || 'HtetOfficialBot',
+            adminIds: $('#tg-admin-ids-input')?.value.trim() || '',
+            retentionDays: Number($('#tg-retention-days-input')?.value || 90),
+            aiEnabled: Boolean($('#tg-ai-enabled-chk')?.checked)
+          })
+        });
+        if ($('#tg-bot-token-input')) $('#tg-bot-token-input').value = '';
+        toast('💾 Saved Telegram Bot settings ✓', 'ok');
+        await refreshTelegramTab();
+      } catch (err) { toast(err.message, 'error'); }
+    });
+    $('#btn-tg-provision-webhook')?.addEventListener('click', async () => {
+      try {
+        const res = await apiFetch('/api/admin/telegram/webhook', { method: 'POST', body: '{}' });
+        toast(`⚡ Webhook + Commands + Mini App Menu activated at ${res.webhookUrl} ✓`, 'ok');
+        await refreshTelegramTab();
+      } catch (err) { toast(err.message, 'error'); }
+    });
+    $('#btn-tg-rotate-secrets')?.addEventListener('click', async () => {
+      if (!window.confirm('Rotate Webhook Secret & CMS HMAC Signing Key now?')) return;
+      try {
+        await apiFetch('/api/admin/telegram/rotate-secrets', { method: 'POST', body: '{}' });
+        toast('🔄 Rotated Webhook Secret & HMAC Key ✓', 'ok');
+        await refreshTelegramTab();
+      } catch (err) { toast(err.message, 'error'); }
+    });
+    $('#btn-tg-issue-opt')?.addEventListener('click', async () => {
+      try {
+        const res = await apiFetch('/api/admin/telegram/opt-key', { method: 'POST', body: JSON.stringify({ ttlMinutes: 60 }) });
+        const box = $('#tg-opt-key-output');
+        if (box) {
+          box.classList.remove('hidden');
+          box.innerHTML = `<div>🔑 <b>1-Hour OPT Key:</b> <span class="select-all text-vermilion font-bold">${escapeHtml(res.optKey)}</span></div><div class="text-[11px] text-muted">Telegram Bot တွင် <code>/adminauth ${escapeHtml(res.optKey)}</code> ဟု ပို့ပြီး Admin Bot ကို ဖွင့်ပါ (၁ ကြိမ်သာ အသုံးပြုနိုင်သည်)။</div>`;
+        }
+        toast('🔑 Generated single-use Bot Admin OPT Key ✓', 'ok');
+      } catch (err) { toast(err.message, 'error'); }
+    });
+    $('#btn-tg-revoke-admin')?.addEventListener('click', async () => {
+      try {
+        await apiFetch('/api/admin/telegram/opt-key', { method: 'POST', body: JSON.stringify({ revokeAll: true }) });
+        toast('🔒 Locked all Telegram Bot Admin sessions ✓', 'ok');
+        await refreshTelegramTab();
+      } catch (err) { toast(err.message, 'error'); }
+    });
+    $('#btn-tg-gen-totp')?.addEventListener('click', async () => {
+      if (!window.confirm('Generate a new TOTP Authenticator Secret for Bot Admin? Existing TOTP codes will stop working.')) return;
+      try {
+        const res = await apiFetch('/api/admin/telegram/totp', { method: 'POST', body: JSON.stringify({ generate: true }) });
+        const box = $('#tg-opt-key-output');
+        if (box) {
+          box.classList.remove('hidden');
+          box.innerHTML = `<div>📱 <b>TOTP Secret (Base32):</b> <span class="select-all text-vermilion font-bold">${escapeHtml(res.secret)}</span></div><div class="text-[10px] break-all text-muted">URI: ${escapeHtml(res.otpauthUrl)}</div>`;
+        }
+        toast('📱 Generated TOTP 2FA Secret ✓', 'ok');
+        await refreshTelegramTab();
+      } catch (err) { toast(err.message, 'error'); }
+    });
+    $('#btn-tg-send-broadcast')?.addEventListener('click', async () => {
+      try {
+        const res = await apiFetch('/api/admin/telegram/broadcast', {
+          method: 'POST',
+          body: JSON.stringify({
+            topic: $('#tg-broadcast-topic')?.value || 'All',
+            articleId: $('#tg-broadcast-article')?.value || '',
+            message: $('#tg-broadcast-msg')?.value.trim() || ''
+          })
+        });
+        toast(`🚀 Delivered broadcast to ${res.delivered}/${res.targeted} subscribers ✓`, 'ok');
+        await refreshTelegramTab();
+      } catch (err) { toast(err.message, 'error'); }
+    });
 
     // Recovery Code Login & Emergency Lockdown Deactivate on Lock Gate
     $('#btn-toggle-recovery-login')?.addEventListener('click', () => {
