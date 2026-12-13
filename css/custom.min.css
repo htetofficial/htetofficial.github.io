@@ -668,10 +668,15 @@ h1{word-break: break-word;overflow-wrap: break-word;}
 #citation-floating-popover{width: calc(100vw - 20px) !important;max-width: 330px !important;padding: 0.75rem 0.85rem !important;}
 .milestone-stat-card{padding: 0.85rem !important;}
 }
-@media (min-width: 1024px) and (max-width: 1279px){.nav-capsule{padding: 0.25rem 0.35rem !important;}
-.nav-link-pill{padding: 0.32rem 0.65rem !important;font-size: 0.78rem !important;}
+@media (min-width: 1024px) and (max-width: 1279px){.nav-capsule{padding: 0.2rem 0.3rem !important;max-width: 100% !important;overflow-x: auto !important;scrollbar-width: none !important;}
+.nav-capsule::-webkit-scrollbar{display: none;}
+.nav-link-pill{padding: 0.25rem 0.44rem !important;font-size: 0.69rem !important;white-space: nowrap !important;}
 }
-@media (min-width: 1280px){.nav-link-pill{padding: 0.38rem 0.85rem !important;font-size: 0.85rem !important;}
+@media (min-width: 1280px) and (max-width: 1535px){.nav-capsule{max-width: 100% !important;overflow-x: auto !important;scrollbar-width: none !important;}
+.nav-capsule::-webkit-scrollbar{display: none;}
+.nav-link-pill{padding: 0.3rem 0.56rem !important;font-size: 0.75rem !important;white-space: nowrap !important;}
+}
+@media (min-width: 1536px){.nav-link-pill{padding: 0.36rem 0.78rem !important;font-size: 0.82rem !important;white-space: nowrap !important;}
 }
 @media (min-width: 1920px){.nav-link-pill{padding: 0.42rem 1.05rem !important;font-size: 0.92rem !important;}
 }

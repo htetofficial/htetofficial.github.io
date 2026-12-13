@@ -5729,6 +5729,10 @@
     if (typeof window === 'undefined' || window.location.pathname.includes('/studio')) return;
     const apiBase = window.HtetData?.getApiBase?.() || 'https://htet.uk';
     let readerState = { authenticated: false, profile: null, botUsername: 'HtetOfficialBot' };
+    let loginPollTimer = null;
+    function stopLoginPoll() {
+      if (loginPollTimer) { clearInterval(loginPollTimer); loginPollTimer = null; }
+    }
 
     async function readerFetch(path, opts = {}) {
       const res = await fetch(`${apiBase}${path}`, {
@@ -5747,9 +5751,9 @@
         const btn = document.createElement('button');
         btn.id = 'htet-header-tg-profile-btn';
         btn.type = 'button';
-        btn.className = 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-[#2AABEE]/10 hover:bg-[#2AABEE]/20 text-[#0077B5] dark:text-[#5AC8FA] border border-[#2AABEE]/30 text-[11px] font-bold transition-colors cursor-pointer shrink-0';
-        btn.innerHTML = '<i class="ri-telegram-fill text-sm" aria-hidden="true"></i><span class="hidden md:inline">Profile</span>';
-        btn.title = 'Login with Telegram & Reading Profile';
+        btn.className = 'nav-util-btn w-8 h-8 2xl:w-auto 2xl:px-2.5 rounded-full bg-[#229ED9]/10 hover:bg-[#229ED9]/20 text-[#1d93d2] dark:text-[#5AC8FA] border border-[#229ED9]/35 text-[11px] font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer shrink-0 shadow-xs';
+        btn.innerHTML = '<i class="ri-telegram-fill text-sm" aria-hidden="true"></i><span class="hidden 2xl:inline">Telegram</span>';
+        btn.title = 'Open Telegram to Login & Reading Profile';
         btn.addEventListener('click', openReaderModal);
         bookmarkBtn.parentNode?.insertBefore(btn, bookmarkBtn);
       }
@@ -5774,10 +5778,10 @@
             <div id="htet-reader-modal-body" class="space-y-3"></div>
           </div>`;
         modal.addEventListener('click', (e) => {
-          if (e.target === modal) modal.classList.add('hidden');
+          if (e.target === modal) { stopLoginPoll(); modal.classList.add('hidden'); }
         });
         document.body.appendChild(modal);
-        document.getElementById('btn-close-reader-modal')?.addEventListener('click', () => modal.classList.add('hidden'));
+        document.getElementById('btn-close-reader-modal')?.addEventListener('click', () => { stopLoginPoll(); modal.classList.add('hidden'); });
       }
       document.getElementById('btn-open-tg-reader-modal')?.addEventListener('click', openReaderModal);
     }
@@ -5797,9 +5801,9 @@
       const drawerSlot = document.getElementById('drawer-reader-profile-slot');
       if (headerBtn) {
         if (readerState.authenticated && p) {
-          headerBtn.innerHTML = `<i class="ri-user-smile-fill text-emerald-600 text-sm"></i><span class="max-w-[90px] truncate">${p.first_name || p.username || 'Reader'}</span>`;
+          headerBtn.innerHTML = `<i class="ri-user-smile-fill text-emerald-600 text-sm"></i><span class="hidden 2xl:inline max-w-[90px] truncate">${p.first_name || p.username || 'Reader'}</span>`;
         } else {
-          headerBtn.innerHTML = '<i class="ri-telegram-fill text-sm"></i><span class="hidden md:inline">Telegram Login</span>';
+          headerBtn.innerHTML = '<i class="ri-telegram-fill text-sm"></i><span class="hidden 2xl:inline">Telegram</span>';
         }
       }
       if (drawerSlot) {
@@ -5826,29 +5830,76 @@
       if (!body) return;
       const p = readerState.profile;
       if (!readerState.authenticated || !p) {
-        const botUrl = `https://t.me/${readerState.botUsername}?start=weblogin`;
+        stopLoginPoll();
+        const fallbackUrl = `https://t.me/${readerState.botUsername}?start=code`;
         body.innerHTML = `
           <div class="p-3.5 rounded-2xl bg-cream border border-hairline space-y-2.5 relative z-10" style="background: var(--bg-cream, #faf6ee);">
-            <div class="font-bold text-charcoal">1. Quick 1-Tap Login via @${readerState.botUsername}</div>
-            <p class="text-[11px] text-muted leading-relaxed">Telegram Bot တွင် <b>Start</b> နှိပ်၍ ၆ လုံးကုဒ် (OTP) ရယူပါ (သို့) ဝင်ရောက်သည့် Link ကို နှိပ်ပါ — Device အားလုံး Bookmarks ချိတ်ဆက်သွားပါမည်။</p>
-            <a href="${botUrl}" target="_blank" rel="noopener noreferrer" class="w-full py-2.5 px-4 rounded-xl font-bold flex items-center justify-center gap-2 hover:opacity-95 shadow-sm" style="background: linear-gradient(135deg, #1d93d2, #229ED9); color: #ffffff; text-decoration: none;">
+            <div class="font-bold text-charcoal">1. Open Telegram to Login (1-Tap Auto Sign-In)</div>
+            <p class="text-[11px] text-muted leading-relaxed">အောက်ပါခလုတ်ကို နှိပ်၍ <b>@${readerState.botUsername}</b> ထဲတွင် <b>Start</b> နှိပ်လိုက်ရုံဖြင့် ဤ Browser တွင် အလိုအလျောက် Login ဝင်သွားပါမည်။</p>
+            <a id="btn-open-telegram-login" href="${fallbackUrl}" target="_blank" rel="noopener noreferrer" class="w-full py-2.5 px-4 rounded-xl font-bold flex items-center justify-center gap-2 hover:opacity-95 shadow-sm" style="background: linear-gradient(135deg, #1d93d2, #229ED9); color: #ffffff; text-decoration: none;">
               <i class="ri-telegram-fill text-base" style="color: #ffffff;"></i>
-              <span style="color: #ffffff;">Get Login OTP in @${readerState.botUsername} ↗</span>
+              <span style="color: #ffffff;">Open Telegram to Login ↗</span>
             </a>
-            <div class="flex items-stretch gap-2 pt-1 relative">
-              <input id="tg-reader-otp-input" type="text" maxlength="6" placeholder="6-digit OTP Code (e.g. 482910)" class="flex-1 min-w-0 px-3 py-2 rounded-xl border border-hairline font-mono text-xs" style="background: var(--bg-input, #ffffff); color: var(--text-charcoal, #1f1b18); position: relative; z-index: 2;">
-              <button type="button" id="btn-verify-reader-otp" class="px-4 py-2 rounded-xl font-bold cursor-pointer shrink-0" style="background: var(--accent-vermilion, #b83a2e); color: #ffffff;">Verify</button>
+            <div id="tg-login-poll-status" class="text-[11px] text-center font-mono text-muted"></div>
+          </div>
+          <div class="p-3.5 rounded-2xl bg-cream border border-hairline space-y-2 relative z-10" style="background: var(--bg-cream, #faf6ee);">
+            <div class="font-bold text-charcoal">2. Or Paste Access Code from Bot (Not OTP)</div>
+            <p class="text-[11px] text-muted leading-relaxed">Bot (<code>@${readerState.botUsername}</code>) ထဲတွင် <code>/code</code> (သို့) <code>/start</code> နှိပ်၍ ရရှိသော <b>HTET-...</b> Code ကို Paste ထည့်ဝင်ပါ။</p>
+            <div class="flex items-stretch gap-2 pt-0.5 relative">
+              <input id="tg-reader-code-input" type="text" maxlength="32" placeholder="Paste Code (e.g. HTET-K7M4P-X9R2Q)" class="flex-1 min-w-0 px-3 py-2 rounded-xl border border-hairline font-mono text-xs uppercase" style="background: var(--bg-input, #ffffff); color: var(--text-charcoal, #1f1b18); position: relative; z-index: 2;">
+              <button type="button" id="btn-verify-reader-code" class="px-4 py-2 rounded-xl font-bold cursor-pointer shrink-0" style="background: var(--accent-vermilion, #b83a2e); color: #ffffff;">Connect</button>
             </div>
           </div>
-          <div class="space-y-1.5 pt-1 text-center">
+          <div class="space-y-1.5 pt-0.5 text-center">
             <div id="tg-widget-slot" class="flex justify-center min-h-[38px]"></div>
-            <p class="text-[10px] text-muted">Telegram Widget မပေါ်ပါက @BotFather → <code>/setdomain</code> တွင် <code>htet.uk</code> ချိတ်ဆက်ထားကြောင်း စစ်ဆေးပါ။</p>
+            <p class="text-[10px] text-muted">Widget မပေါ်ပါက Method 1 (Open Telegram) သို့မဟုတ် Method 2 (Access Code) ဖြင့် တိုက်ရိုက် ဝင်ရောက်နိုင်ပါသည်။</p>
           </div>`;
-        document.getElementById('btn-verify-reader-otp')?.addEventListener('click', async () => {
-          const otp = (document.getElementById('tg-reader-otp-input')?.value || '').trim();
-          if (otp.length !== 6) return showToast('Telegram OTP ၆ လုံး ထည့်သွင်းပါ');
+
+        const statusEl = document.getElementById('tg-login-poll-status');
+        const loginLink = document.getElementById('btn-open-telegram-login');
+        const startSessionPolling = (sessToken) => {
+          stopLoginPoll();
+          if (!sessToken) return;
+          if (statusEl) statusEl.textContent = '⏳ Waiting for confirmation in Telegram...';
+          let ticks = 0;
+          loginPollTimer = setInterval(async () => {
+            ticks++;
+            if (ticks > 90) { stopLoginPoll(); return; }
+            try {
+              const pr = await readerFetch(`/api/reader/login-session/poll?token=${encodeURIComponent(sessToken)}`);
+              if (pr.status === 'confirmed' && pr.profile) {
+                stopLoginPoll();
+                readerState.authenticated = true;
+                readerState.profile = pr.profile;
+                mergeCloudAndLocalBookmarks();
+                renderReaderUi();
+                showToast(`မင်္ဂလာပါ ${pr.profile.first_name || 'Reader'}! Telegram ဖြင့် အလိုအလျောက် ဝင်ရောက်ပြီးပါပြီ ✓`);
+              } else if (pr.status === 'expired') {
+                stopLoginPoll();
+                if (statusEl) statusEl.textContent = 'Session expired — click Open Telegram again';
+              }
+            } catch {}
+          }, 2000);
+        };
+
+        readerFetch('/api/reader/login-session/create', { method: 'POST', body: '{}' }).then(sess => {
+          if (sess?.deepLink && loginLink) {
+            loginLink.href = sess.deepLink;
+            loginLink.dataset.sessToken = sess.token;
+          }
+        }).catch(() => {});
+
+        loginLink?.addEventListener('click', () => {
+          const tok = loginLink.dataset.sessToken;
+          if (tok) startSessionPolling(tok);
+        });
+
+        const submitCode = async () => {
+          const code = (document.getElementById('tg-reader-code-input')?.value || '').trim();
+          if (code.length < 6) return showToast('Telegram Bot မှ HTET-... Access Code ထည့်သွင်းပါ');
           try {
-            const res = await readerFetch('/api/reader/otp-verify', { method: 'POST', body: JSON.stringify({ otp }) });
+            const res = await readerFetch('/api/reader/code-verify', { method: 'POST', body: JSON.stringify({ code }) });
+            stopLoginPoll();
             readerState.authenticated = true;
             readerState.profile = res.profile;
             mergeCloudAndLocalBookmarks();
@@ -5857,7 +5908,12 @@
           } catch (err) {
             showToast(err.message);
           }
+        };
+        document.getElementById('btn-verify-reader-code')?.addEventListener('click', submitCode);
+        document.getElementById('tg-reader-code-input')?.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') submitCode();
         });
+
         const slot = document.getElementById('tg-widget-slot');
         if (slot && readerState.botUsername) {
           window.onHtetTelegramWidgetAuth = async (user) => {
@@ -5970,6 +6026,18 @@
     (async () => {
       ensureHeaderButtonAndModal();
       const params = new URLSearchParams(window.location.search || '');
+      const tgCode = params.get('tg_code');
+      if (tgCode) {
+        try {
+          const res = await readerFetch('/api/reader/code-verify', { method: 'POST', body: JSON.stringify({ code: tgCode }) });
+          readerState.authenticated = true;
+          readerState.profile = res.profile;
+          params.delete('tg_code');
+          const cleanQs = params.toString();
+          window.history.replaceState({}, '', `${window.location.pathname}${cleanQs ? `?${cleanQs}` : ''}`);
+          showToast(`မင်္ဂလာပါ ${res.profile?.first_name || 'Reader'}! Telegram ဖြင့် ဝင်ရောက်ပြီးပါပြီ ✓`);
+        } catch {}
+      }
       const tgOtp = params.get('tg_otp');
       if (tgOtp && /^\d{6}$/.test(tgOtp)) {
         try {

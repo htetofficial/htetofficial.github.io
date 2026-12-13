@@ -472,6 +472,76 @@ async function runTests() {
   assert.equal(await verifyTotpCode(totpJson.secret, code), true);
   assert.equal(await verifyTotpCode(totpJson.secret, String((Number(code) + 1) % 1000000).padStart(6, '0')), false);
 
+  // 12. Open Telegram to Login Deep-Link Polling & Copyable Access Code (NOT OTP) + Safe callback_data
+  const sessCreateRes = await worker.fetch(new Request('https://htet.uk/api/reader/login-session/create', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}'
+  }), mockEnv, mockCtx);
+  assert.equal(sessCreateRes.status, 200);
+  const sessCreateJson = await sessCreateRes.json();
+  assert.ok(sessCreateJson.token && sessCreateJson.deepLink.includes(`?start=login_${sessCreateJson.token}`));
+
+  const sentTgMessages = [];
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (u, opts) => {
+    if (String(u).includes('api.telegram.org/')) {
+      sentTgMessages.push(JSON.parse(opts?.body || '{}'));
+      return new Response(JSON.stringify({ ok: true, result: { message_id: sentTgMessages.length } }), { status: 200 });
+    }
+    return origFetch(u, opts);
+  };
+  try {
+    const tgPending = [];
+    const tgCtx = { waitUntil: (p) => tgPending.push(p) };
+    const startWebhookRes = await worker.fetch(new Request('https://htet.uk/api/telegram/webhook', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Telegram-Bot-Api-Secret-Token': 'super-secret-webhook-header-token' },
+      body: JSON.stringify({ update_id: 2, message: { chat: { id: 556677 }, from: { id: 556677, first_name: 'DeepLinkUser', username: 'deeplink_user' }, text: `/start login_${sessCreateJson.token}` } })
+    }), mockEnv, tgCtx);
+    assert.equal(startWebhookRes.status, 200);
+    await Promise.all(tgPending.splice(0));
+
+    const pollConfirmedRes = await worker.fetch(new Request(`https://htet.uk/api/reader/login-session/poll?token=${encodeURIComponent(sessCreateJson.token)}`), mockEnv, mockCtx);
+    const pollConfirmedJson = await pollConfirmedRes.json();
+    assert.equal(pollConfirmedJson.status, 'confirmed');
+    assert.equal(pollConfirmedJson.profile.tg_id, '556677');
+    assert.ok((pollConfirmedRes.headers.get('Set-Cookie') || '').includes('htet_reader='));
+
+    const codeWebhookRes = await worker.fetch(new Request('https://htet.uk/api/telegram/webhook', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Telegram-Bot-Api-Secret-Token': 'super-secret-webhook-header-token' },
+      body: JSON.stringify({ update_id: 3, message: { chat: { id: 667788 }, from: { id: 667788, first_name: 'CodeUser', username: 'code_user' }, text: '/code' } })
+    }), mockEnv, tgCtx);
+    assert.equal(codeWebhookRes.status, 200);
+    await Promise.all(tgPending.splice(0));
+
+    const codeMsg = sentTgMessages.find(m => m.chat_id === 667788);
+    assert.ok(codeMsg && /<code>HTET-[A-Z0-9]{5}-[A-Z0-9]{5}<\/code>/.test(codeMsg.text));
+    const extractedCode = codeMsg.text.match(/<code>(HTET-[A-Z0-9]{5}-[A-Z0-9]{5})<\/code>/)[1];
+
+    const verifyCodeRes = await worker.fetch(new Request('https://htet.uk/api/reader/code-verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: extractedCode.toLowerCase() })
+    }), mockEnv, mockCtx);
+    assert.equal(verifyCodeRes.status, 200);
+    const verifyCodeJson = await verifyCodeRes.json();
+    assert.equal(verifyCodeJson.profile.tg_id, '667788');
+    assert.ok((verifyCodeRes.headers.get('Set-Cookie') || '').includes('htet_reader='));
+
+    // Ensure every inline button callback_data is <= 64 bytes
+    for (const m of sentTgMessages) {
+      for (const row of (m.reply_markup?.inline_keyboard || [])) {
+        for (const btn of row) {
+          if (btn.callback_data) assert.ok(new TextEncoder().encode(btn.callback_data).length <= 64);
+        }
+      }
+    }
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+
   console.log('ALL_SECURITY_REGRESSION_TESTS_PASSED');
 }
 

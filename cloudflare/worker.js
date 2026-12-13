@@ -201,6 +201,9 @@ async function handleApi(request, url, env, ctx) {
     }
     if (path === '/api/reader/telegram/webapp-auth' && method === 'POST') return handleReaderWebAppAuth(request, env);
     if (path === '/api/reader/telegram/widget-auth' && method === 'POST') return handleReaderWidgetAuth(request, env);
+    if (path === '/api/reader/login-session/create' && method === 'POST') return handleReaderLoginSessionCreate(request, env);
+    if (path === '/api/reader/login-session/poll' && method === 'GET') return handleReaderLoginSessionPoll(request, url, env);
+    if (path === '/api/reader/code-verify' && method === 'POST') return handleReaderCodeVerify(request, env);
     if (path === '/api/reader/otp-verify' && method === 'POST') return handleReaderOtpVerify(request, env);
     if (path === '/api/reader/profile' && method === 'GET') return handleGetReaderProfile(request, env);
     if (path === '/api/reader/profile' && method === 'POST') return handleSaveReaderProfile(request, env);
@@ -3713,6 +3716,41 @@ async function runGroundedRagReply(env, catalog, rawQuestion, enableAi = true) {
   };
 }
 
+async function issueReaderAccessCode(env, tgUser) {
+  const alpha = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const bytes = crypto.getRandomValues(new Uint8Array(10));
+  const p1 = Array.from(bytes.slice(0, 5), b => alpha[b % alpha.length]).join('');
+  const p2 = Array.from(bytes.slice(5, 10), b => alpha[b % alpha.length]).join('');
+  const code = `HTET-${p1}-${p2}`;
+  const hash = await sha256Hex(code);
+  if (env.KV && tgUser?.id) {
+    await env.KV.put(
+      `tg:access_code:${hash}`,
+      JSON.stringify({
+        id: String(tgUser.id),
+        first_name: String(tgUser.first_name || 'Reader'),
+        username: String(tgUser.username || ''),
+        photo_url: String(tgUser.photo_url || ''),
+        createdAt: Date.now()
+      }),
+      { expirationTtl: 86400 }
+    );
+  }
+  return code;
+}
+
+function safeCbData(prefix, id) {
+  const cleanId = String(id || '');
+  const maxLen = Math.max(8, 60 - prefix.length);
+  return `${prefix}${cleanId.slice(0, maxLen)}`;
+}
+
+function findCatalogItemById(catalog, idPrefix) {
+  const target = String(idPrefix || '');
+  if (!target) return null;
+  return (catalog || []).find(x => x.id === target || String(x.id || '').startsWith(target)) || null;
+}
+
 async function handleTelegramWebhook(req, url, env, ctx) {
   const cfg = await getTelegramBotConfigInternal(env);
   if (!cfg.botToken) return jsonRes({ error: 'Bot token not configured' }, 503, req);
@@ -3730,11 +3768,12 @@ async function handleTelegramWebhook(req, url, env, ctx) {
   if (!update) return new Response('OK', { status: 200 });
 
   const work = async () => {
+   try {
     await ensureSiteBackendTables(env);
-    const catalog = await loadAllCatalogForBot(req, url, env);
 
     // Handle Inline Search Engine (@HtetOfficialBot <query>)
     if (update.inline_query) {
+      const catalog = await loadAllCatalogForBot(req, url, env);
       const iq = update.inline_query;
       const uid = iq.from?.id ? String(iq.from.id) : 'anon';
       if (env.KV) {
@@ -3818,9 +3857,32 @@ async function handleTelegramWebhook(req, url, env, ctx) {
       await tgApiCall(cfg.botToken, 'answerCallbackQuery', { callback_query_id: cq.id });
       if (!chatId) return;
 
+      if (data === 'get_login_code' && fromUser?.id) {
+        const accessCode = await issueReaderAccessCode(env, fromUser);
+        await tgApiCall(cfg.botToken, 'sendMessage', {
+          chat_id: chatId,
+          text:
+            `🔑 <b>Website Login Access Code</b>\n\n` +
+            `Copy ယူပြီး Website ရှိ <b>Telegram Login → Paste Access Code</b> ထဲတွင် ထည့်ဝင်ပါ (24h Valid):\n\n` +
+            `<code>${accessCode}</code>`,
+          parse_mode: 'HTML',
+          reply_markup: { inline_keyboard: [[{ text: '🌐 Website သို့ ပြန်သွားရန်', url: cfg.webappUrl }]] }
+        });
+        return;
+      }
+
+      const catalog = await loadAllCatalogForBot(req, url, env);
+
+      if (data === 'listen_latest') {
+        const withAudio = catalog.filter(it => it.audio_url || it.audio_en_url);
+        const target = withAudio[0] || catalog[0];
+        if (target) await sendArticleAudioWithCache(env, cfg.botToken, chatId, target, 'mm');
+        else await tgApiCall(cfg.botToken, 'sendMessage', { chat_id: chatId, text: '🎧 Audio ဖိုင် မတွေ့ရှိသေးပါ။' });
+        return;
+      }
       if (data.startsWith('cite:')) {
         const id = data.slice(5);
-        const item = catalog.find(x => x.id === id);
+        const item = findCatalogItemById(catalog, id);
         if (item) {
           await bumpTgStat(env, 'citations', 1);
           await tgApiCall(cfg.botToken, 'sendMessage', { chat_id: chatId, text: buildCitationText(item), parse_mode: 'HTML', disable_web_page_preview: true });
@@ -3829,15 +3891,17 @@ async function handleTelegramWebhook(req, url, env, ctx) {
       }
       if (data.startsWith('listen:')) {
         const id = data.slice(7);
-        const item = catalog.find(x => x.id === id);
+        const item = findCatalogItemById(catalog, id);
         if (item) await sendArticleAudioWithCache(env, cfg.botToken, chatId, item, 'mm');
         return;
       }
       if (data.startsWith('bm_add:') && fromUser?.id) {
         const id = data.slice(7);
+        const matched = findCatalogItemById(catalog, id);
+        const targetId = matched ? matched.id : id;
         const prof = await getOrCreateReaderProfile(env, fromUser);
         if (prof && env.DB) {
-          const bms = Array.from(new Set([id, ...(prof.bookmarks || [])])).slice(0, 80);
+          const bms = Array.from(new Set([targetId, ...(prof.bookmarks || [])])).slice(0, 80);
           await env.DB.prepare('UPDATE reader_profiles SET bookmarks_json = ?, updated_at = ? WHERE tg_id = ?').bind(JSON.stringify(bms), Date.now(), String(fromUser.id)).run();
           await tgApiCall(cfg.botToken, 'sendMessage', { chat_id: chatId, text: '🔖 သင်၏ Personal Reading Library ထဲသို့ သိမ်းဆည်းပြီးပါပြီ (Website Reading Profile နှင့်ပါ Auto-Sync ဖြစ်ပါသည်) ✓' });
         }
@@ -3906,31 +3970,71 @@ async function handleTelegramWebhook(req, url, env, ctx) {
 
     if (text.startsWith('/start')) {
       const arg = text.split(/\s+/)[1] || '';
-      if (arg === 'weblogin') {
-        const otp = String(Math.floor(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000)));
-        if (env.KV && msg.from?.id) {
-          await env.KV.put(`tg:reader_otp:${otp}`, JSON.stringify({ id: uid, first_name: msg.from.first_name || 'Reader', username: msg.from.username || '' }), { expirationTtl: 300 });
+      if (arg.startsWith('login_') && msg.from?.id) {
+        const sessTok = arg.slice(6).replace(/[^A-Za-z0-9_-]/g, '');
+        if (env.KV && sessTok.length >= 12) {
+          await env.KV.put(
+            `tg:login_sess:${sessTok}`,
+            JSON.stringify({
+              status: 'confirmed',
+              user: { id: uid, first_name: msg.from.first_name || 'Reader', username: msg.from.username || '' },
+              confirmedAt: Date.now()
+            }),
+            { expirationTtl: 300 }
+          );
         }
+        const accessCode = await issueReaderAccessCode(env, msg.from);
         await tgApiCall(cfg.botToken, 'sendMessage', {
           chat_id: chatId,
-          text: `🔐 <b>Website Login with Telegram OTP</b>\n\nCode: <code>${otp}</code> (၅ မိနစ်အတွင်း အသုံးပြုပါ)\n\nသို့မဟုတ် ၁ ချက်တည်း ဝင်ရောက်ရန်:\n${cfg.webappUrl}/?tg_otp=${otp}`,
-          parse_mode: 'HTML'
+          text:
+            `✅ <b>Website Login အတည်ပြုပြီးပါပြီ!</b>\n\n` +
+            `🌐 Browser စာမျက်နှာသို့ ပြန်သွားပါက <b>အလိုအလျောက် Login ဝင်ပြီးသား</b> ဖြစ်နေပါမည်။\n\n` +
+            `🔑 <b>(သို့မဟုတ် Website တွင် Copy ယူ၍ Paste ထည့်ရန် Access Code):</b>\n<code>${accessCode}</code>`,
+          parse_mode: 'HTML',
+          reply_markup: {
+            inline_keyboard: [
+              [{ text: '🚀 Htet Mini App ဖွင့်ရန်', web_app: { url: cfg.webappUrl } }],
+              [{ text: '🌐 Return to Website', url: cfg.webappUrl }]
+            ]
+          }
         });
         return;
       }
+      if (arg === 'weblogin' || arg === 'code') {
+        const accessCode = await issueReaderAccessCode(env, msg.from);
+        await tgApiCall(cfg.botToken, 'sendMessage', {
+          chat_id: chatId,
+          text:
+            `🔑 <b>Website Login Access Code (NOT OTP)</b>\n\n` +
+            `အောက်ပါ Code ကို နှိပ်၍ Copy ယူပြီး Website ရှိ <b>Telegram Login → Paste Access Code</b> ထဲတွင် ထည့်ဝင်ပါ (24 နာရီ သက်တမ်းရှိပါသည်):\n\n` +
+            `<code>${accessCode}</code>`,
+          parse_mode: 'HTML',
+          reply_markup: { inline_keyboard: [[{ text: '🌐 Open Website Login', url: cfg.webappUrl }]] }
+        });
+        return;
+      }
+      const welcomeCode = await issueReaderAccessCode(env, msg.from);
       await tgApiCall(cfg.botToken, 'sendMessage', {
         chat_id: chatId,
-        text: `🌸 <b>မင်္ဂလာပါ ${userName}၊</b>\n\n<b>Htet Official Bot</b> မှ ကြိုဆိုပါသည်!\n\n✨ <b>လုပ်ဆောင်နိုင်သည်များ</b>\n• 🔍 Semantic ရှာဖွေရန် — <code>/search ဖက်ဒရယ်</code>\n• 🤖 RAG AI မေးမြန်းရန် — <code>/ask ဖိုဝါဒ</code>\n• 🎧 Podcast နားဆင်ရန် — <code>/listen</code>\n• 💬 Group ထဲ Share ရန် — <code>@${escapeHtml(cfg.botUsername)} Feminism</code>\n• 🔖 ကိုယ်ပိုင်စာဖတ်စာရင်း — <code>/library</code> · Website Login — <code>/weblogin</code>`,
+        text:
+          `🌸 <b>မင်္ဂလာပါ ${userName}၊</b>\n\n<b>Htet Official Bot</b> မှ ကြိုဆိုပါသည်!\n\n` +
+          `✨ <b>လုပ်ဆောင်နိုင်သည်များ</b>\n` +
+          `• 🔍 Semantic ရှာဖွေရန် — <code>/search ဖက်ဒရယ်</code>\n` +
+          `• 🤖 RAG AI မေးမြန်းရန် — <code>/ask ဖိုဝါဒ</code>\n` +
+          `• 🎧 Podcast နားဆင်ရန် — <code>/listen</code>\n` +
+          `• 💬 Chat ထဲ Share ရန် — <code>@${escapeHtml(cfg.botUsername)} Feminism</code>\n` +
+          `• 🔖 စာဖတ်စာရင်း — <code>/library</code> · Access Code — <code>/code</code>\n\n` +
+          `🔑 <b>Website Login Access Code:</b>\n<code>${welcomeCode}</code>\n<i>(Website ထဲတွင် Paste ထည့်၍ တိုက်ရိုက် ဝင်ရောက်နိုင်ပါသည်)</i>`,
         parse_mode: 'HTML',
         reply_markup: {
           inline_keyboard: [
             [{ text: '🚀 Htet Mini App ဖွင့်ရန်', web_app: { url: cfg.webappUrl } }],
             [
-              { text: '🔎 Inline Search စမ်းရန်', switch_inline_query_current_chat: 'Feminism' },
-              { text: '🎧 Podcast / Audio', callback_data: `listen:${catalog[0]?.id || ''}` }
+              { text: '🔑 Get New Login Code', callback_data: 'get_login_code' },
+              { text: '🎧 Latest Audio', callback_data: 'listen_latest' }
             ],
             [
-              { text: '🔐 Website Login OTP', url: `https://t.me/${cfg.botUsername}?start=weblogin` },
+              { text: '🔎 Inline Search', switch_inline_query_current_chat: 'Feminism' },
               { text: '🔔 Smart Topics', callback_data: 'sub_toggle:Feminism' }
             ]
           ]
@@ -3939,18 +4043,41 @@ async function handleTelegramWebhook(req, url, env, ctx) {
       return;
     }
 
-    if (text.startsWith('/weblogin')) {
-      const otp = String(Math.floor(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000)));
-      if (env.KV && uid) {
-        await env.KV.put(`tg:reader_otp:${otp}`, JSON.stringify({ id: uid, first_name: msg.from.first_name || 'Reader', username: msg.from.username || '' }), { expirationTtl: 300 });
-      }
+    if (text.startsWith('/code') || text.startsWith('/logincode') || text.startsWith('/key') || text.startsWith('/connect') || text.startsWith('/weblogin')) {
+      const accessCode = await issueReaderAccessCode(env, msg.from);
       await tgApiCall(cfg.botToken, 'sendMessage', {
         chat_id: chatId,
-        text: `🔐 <b>Website Login Code:</b> <code>${otp}</code> (Valid 5 mins)\n🔗 Direct Login: ${cfg.webappUrl}/?tg_otp=${otp}`,
+        text:
+          `🔑 <b>Website Login Access Code:</b>\n\n<code>${accessCode}</code>\n\n` +
+          `👆 Code ကို တစ်ချက်နှိပ်၍ Copy ယူပြီး Website ရှိ <b>Paste Access Code</b> အကွက်ထဲ ထည့်ဝင်ပါ (24h Valid)။`,
+        parse_mode: 'HTML',
+        reply_markup: { inline_keyboard: [[{ text: '🌐 Website ဖွင့်ရန်', url: cfg.webappUrl }]] }
+      });
+      return;
+    }
+
+    if (text.startsWith('/ping')) {
+      await tgApiCall(cfg.botToken, 'sendMessage', { chat_id: chatId, text: '🟢 Htet Official Edge Bot is online 24/7 on Cloudflare Edge!' });
+      return;
+    }
+    if (text.startsWith('/help')) {
+      await tgApiCall(cfg.botToken, 'sendMessage', {
+        chat_id: chatId,
+        text: `📖 <b>Htet Bot Commands</b>\n\n• <code>/start</code> — Welcome & Mini App\n• <code>/code</code> — Website Login Access Code\n• <code>/search [query]</code> — Semantic Search\n• <code>/ask [question]</code> — RAG Research AI\n• <code>/listen</code> — Podcast / Audio Essay\n• <code>/cite [topic]</code> — APA/MLA/BibTeX Citation\n• <code>/library</code> — Personal Saved Bookmarks\n• <code>/recommend</code> — Recommended Reads\n• <code>/subscribe</code> — Smart Notifications\n• <code>/lang</code> — Language Switch`,
         parse_mode: 'HTML'
       });
       return;
     }
+    if (text.startsWith('/about')) {
+      await tgApiCall(cfg.botToken, 'sendMessage', {
+        chat_id: chatId,
+        text: `👤 <b>ထက် (ထက်မြတ်ဧကရီ) — Htet Myat Ekri</b>\n\nBurmese Transgirl Writer & Researcher · Political Philosophy, Feminist Theory & Critical Pedagogy\n🔗 ${cfg.webappUrl}/about.html`,
+        parse_mode: 'HTML'
+      });
+      return;
+    }
+
+    const catalog = await loadAllCatalogForBot(req, url, env);
 
     if (text.startsWith('/search') || text.startsWith('/articles') || text.startsWith('/publications')) {
       const q = text.replace(/^\/(?:search|articles|publications)\s*/i, '').trim();
@@ -3972,9 +4099,9 @@ async function handleTelegramWebhook(req, url, env, ctx) {
           reply_markup: {
             inline_keyboard: [[
               { text: '📖 ဖတ်ရန် (Mini App)', web_app: { url: link } },
-              { text: '🎧 နားထောင်', callback_data: `listen:${it.id}` },
-              { text: '📑 Cite', callback_data: `cite:${it.id}` },
-              { text: '🔖 Save', callback_data: `bm_add:${it.id}` }
+              { text: '🎧 နားထောင်', callback_data: safeCbData('listen:', it.id) },
+              { text: '📑 Cite', callback_data: safeCbData('cite:', it.id) },
+              { text: '🔖 Save', callback_data: safeCbData('bm_add:', it.id) }
             ]]
           }
         });
@@ -4108,7 +4235,7 @@ async function handleTelegramWebhook(req, url, env, ctx) {
         }
         const rows = (drafts.results || []).map(r => {
           const p = safeJson(r.payload) || {};
-          return [{ text: `✅ Publish: ${String(p.title_mm || p.title_en || r.id).slice(0, 38)}`, callback_data: `admin_pub:${r.id}` }];
+          return [{ text: `✅ Publish: ${String(p.title_mm || p.title_en || r.id).slice(0, 38)}`, callback_data: safeCbData('admin_pub:', r.id) }];
         });
         await tgApiCall(cfg.botToken, 'sendMessage', {
           chat_id: chatId,
@@ -4146,6 +4273,9 @@ async function handleTelegramWebhook(req, url, env, ctx) {
         reply_markup: kb.length ? { inline_keyboard: kb } : undefined
       });
     }
+   } catch (err) {
+    await logAudit(req, env, 'TG_WEBHOOK_ERR', String(err?.message || err).slice(0, 220)).catch(() => {});
+   }
   };
 
   if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(work());
@@ -4203,6 +4333,50 @@ async function handleReaderWidgetAuth(req, env) {
   if (!res.ok) return jsonRes({ error: res.error }, 401, req);
   const prof = await getOrCreateReaderProfile(env, res.user);
   const tok = await signReaderJwt(res.user.id, env);
+  return jsonRes({ ok: true, profile: prof }, 200, req, { 'Set-Cookie': readerCookieHeader(tok, new URL(req.url)) });
+}
+async function handleReaderLoginSessionCreate(req, env) {
+  if (!env.KV) return jsonRes({ error: 'KV unavailable' }, 503, req);
+  const cfg = await getTelegramBotConfigInternal(env);
+  const tok = toB64u(crypto.getRandomValues(new Uint8Array(18)));
+  await env.KV.put(`tg:login_sess:${tok}`, JSON.stringify({ status: 'pending', createdAt: Date.now() }), { expirationTtl: 600 });
+  const botUsername = cfg.botUsername || 'HtetOfficialBot';
+  return jsonRes({
+    ok: true,
+    token: tok,
+    botUsername,
+    deepLink: `https://t.me/${botUsername}?start=login_${tok}`,
+    expiresInSec: 600
+  }, 200, req);
+}
+async function handleReaderLoginSessionPoll(req, url, env) {
+  if (!env.KV) return jsonRes({ ok: true, status: 'pending' }, 200, req);
+  const tok = String(url.searchParams.get('token') || '').replace(/[^A-Za-z0-9_-]/g, '');
+  if (tok.length < 12) return jsonRes({ ok: true, status: 'expired' }, 200, req);
+  const rec = await env.KV.get(`tg:login_sess:${tok}`, 'json');
+  if (!rec) return jsonRes({ ok: true, status: 'expired' }, 200, req);
+  if (rec.status !== 'confirmed' || !rec.user?.id) return jsonRes({ ok: true, status: 'pending' }, 200, req);
+  await env.KV.delete(`tg:login_sess:${tok}`);
+  const prof = await getOrCreateReaderProfile(env, rec.user);
+  const jwt = await signReaderJwt(rec.user.id, env);
+  return jsonRes({ ok: true, status: 'confirmed', profile: prof }, 200, req, { 'Set-Cookie': readerCookieHeader(jwt, new URL(req.url)) });
+}
+async function handleReaderCodeVerify(req, env) {
+  const b = await readJson(req);
+  const raw = String(b?.code || '').trim().toUpperCase().replace(/\s+/g, '');
+  if (!raw || !env.KV) return jsonRes({ error: 'Telegram Bot မှ Access Code ထည့်သွင်းပါ' }, 400, req);
+  let user = null;
+  if (/^\d{6}$/.test(raw)) {
+    user = await env.KV.get(`tg:reader_otp:${raw}`, 'json');
+    if (user) await env.KV.delete(`tg:reader_otp:${raw}`);
+  } else {
+    const hash = await sha256Hex(raw);
+    user = await env.KV.get(`tg:access_code:${hash}`, 'json');
+    if (user) await env.KV.delete(`tg:access_code:${hash}`);
+  }
+  if (!user || !user.id) return jsonRes({ error: 'Access Code မမှန်ပါ (သို့) သက်တမ်းကုန်ဆုံးသွားပါပြီ — Bot ထဲတွင် /code နှိပ်၍ Code အသစ်ယူပါ' }, 401, req);
+  const prof = await getOrCreateReaderProfile(env, user);
+  const tok = await signReaderJwt(user.id, env);
   return jsonRes({ ok: true, profile: prof }, 200, req, { 'Set-Cookie': readerCookieHeader(tok, new URL(req.url)) });
 }
 async function handleReaderOtpVerify(req, env) {
@@ -4331,7 +4505,8 @@ async function handleAdminTgSetWebhook(req, url, env, session) {
     }),
     tgApiCall(cfg.botToken, 'setMyCommands', {
       commands: [
-        { command: 'start', description: '🚀 Open Mini App & Bot Menu' },
+        { command: 'start', description: '🚀 Open Mini App & Get Login Code' },
+        { command: 'code', description: '🔑 Get Website Login Access Code' },
         { command: 'search', description: '🔍 Semantic Search Essays' },
         { command: 'ask', description: '🤖 RAG AI Question (Htet Writings)' },
         { command: 'listen', description: '🎧 Listen Audio Essay (MP3)' },
@@ -4339,8 +4514,7 @@ async function handleAdminTgSetWebhook(req, url, env, session) {
         { command: 'library', description: '🔖 My Bookmarks & Library' },
         { command: 'recommend', description: '✨ Personalized Recommendations' },
         { command: 'subscribe', description: '🔔 Smart Topic Notifications' },
-        { command: 'lang', description: '🌐 Switch Language (MM/EN/ZH/TH/JA)' },
-        { command: 'weblogin', description: '🔐 Login with Telegram to Website' }
+        { command: 'lang', description: '🌐 Switch Language (MM/EN/ZH/TH/JA)' }
       ]
     }),
     tgApiCall(cfg.botToken, 'setChatMenuButton', {
