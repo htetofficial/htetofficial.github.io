@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="my" data-lang="mm">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+
+  <!-- Critical Anti-FOUC & Anti-Flash Engine & Trusted Types Policy -->
+  <script src="js/theme-init.js?v=2.1"></script>
+  <style>
+    /* Critical zero-latency base paint to completely eliminate theme and language flash */
+    html { color-scheme: light dark; }
+    html[data-theme="amoled"], html[data-theme="amoled"].dark { background-color: #000000 !important; }
+    html[data-theme="amoled"] body, html[data-theme="amoled"].dark body { background-color: #000000 !important; color: #FFFFFF !important; }
+    html[data-theme="amoled"] header.sticky { background-color: rgba(0, 0, 0, 0.95) !important; }
+    html[data-theme="dark"], html.dark { background-color: #121110 !important; }
+    html[data-theme="dark"] body, html.dark body { background-color: #121110 !important; color: #F5EFE6 !important; }
+    html[data-theme="dark"] .bg-cream, html.dark .bg-cream { background-color: #221F1C !important; }
+    html[data-theme="dark"] header.sticky, html.dark header.sticky { background-color: rgba(18, 17, 16, 0.85) !important; }
+    html[data-theme="sepia"] { background-color: #F5EEDB !important; }
+    html[data-theme="sepia"] body, html.sepia body { background-color: #F5EEDB !important; color: #342A1E !important; }
+    html[data-theme="light"] { background-color: #FAF8F5; }
+    html[data-theme="light"] body { background-color: #FAF8F5; color: #252321; }
+
+    #mobile-menu-drawer {
+      visibility: hidden !important;
+      transform: translateX(-100%) !important;
+      -webkit-transform: translateX(-100%) !important;
+      pointer-events: none !important;
+    }
+    #mobile-menu-drawer.is-open {
+      visibility: visible !important;
+      transform: translateX(0) !important;
+      -webkit-transform: translateX(0) !important;
+      pointer-events: auto !important;
+      transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.28s !important;
+    }
+    #mobile-menu-overlay { display: none !important; opacity: 0 !important; pointer-events: none !important; }
+    #mobile-menu-overlay.is-open { display: block !important; opacity: 1 !important; pointer-events: auto !important; }
+    [hidden], #lang-dropdown-menu:not(.is-open), #reading-list-badge.hidden { display: none !important; }
+    #lang-dropdown-menu.is-open { display: block !important; opacity: 1 !important; visibility: visible !important; pointer-events: auto !important; z-index: 9999 !important; }
+  </style>
+
+  <title data-mm="ကိုယ်ရေးလုံခြုံမှု မူဝါဒ (Privacy Policy) — ထက် (Htet Official)" data-en="Privacy Policy (Bilingual) — Htet Official">ကိုယ်ရေးလုံခြုံမှု မူဝါဒ (Privacy Policy) — ထက် (Htet Official)</title>
+  <meta name="description" content="Htet Official (htet.uk) နှင့် @HtetOfficialBot ၏ မြန်မာ၊ အင်္ဂလိပ် နှစ်ဘာသာ ကိုယ်ရေးလုံခြုံမှု မူဝါဒ (Bilingual Privacy Policy) — Privacy-preserving Analytics, Telegram Login, Outreach Attribution နှင့် စာဖတ်သူအခွင့်အရေးများ။">
+  <meta name="author" content="Htet Myat Ekri (ထက်မြတ်ဧကရီ)">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://htet.uk/privacy.html">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Htet Official (ထက်)">
+  <meta property="og:title" content="Privacy Policy (မြန်မာ · English) | Htet Official">
+  <meta property="og:description" content="Bilingual Burmese & English Privacy Policy for Htet Official (htet.uk) & @HtetOfficialBot.">
+  <meta property="og:url" content="https://htet.uk/privacy.html">
+
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="assets/favicon-16x16.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
+  <link rel="mask-icon" href="assets/seal-stamp.svg" color="#B83A2D">
+  <script>
+    if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+      var _ml = document.createElement('link');
+      _ml.rel = 'manifest';
+      _ml.href = 'manifest.webmanifest';
+      document.head.appendChild(_ml);
+    }
+  </script>
+  <meta name="theme-color" content="#FAF8F5">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="css/bootstrap.min.css">
+  <link rel="stylesheet" href="css/bootstrap-icons.min.css">
+  <link rel="stylesheet" href="css/remixicon.css">
+  <link rel="stylesheet" href="css/aos.css">
+
+  <script src="js/tailwind.min.js"></script>
+  <script src="js/tailwind-config.js?v=4.2"></script>
+  <link rel="stylesheet" href="css/custom.css?v=10.0">
+  <script src="js/theme.js"></script>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="js/telegram-webapp.js?v=9.8"></script>
+  <link rel="alternate" type="application/rss+xml" title="Htet Official — RSS Feed" href="https://htet.uk/rss.xml">
+</head>
+<body class="bg-ivory text-charcoal min-h-screen flex flex-col font-sans">
+  <a href="#main-content" class="skip-link">Skip to main content</a>
+
+  <!-- Top Announcement Bar -->
+  <div class="bg-cream border-b border-hairline py-2 px-4 text-center text-xs text-muted flex items-center justify-center space-x-2 font-sans-ui">
+    <span class="inline-block w-2 h-2 rounded-full bg-vermilion animate-pulse"></span>
+    <i class="ri-shield-star-line text-vermilion text-sm"></i>
+    <span data-mm="ကျား၊ မ တရားမျှတမှု၊ လူမှုတန်းတူညီမျှရေးနှင့် လွတ်လပ်မှုအတွက် ရပ်တည်ချက်" data-en="Standing for gender justice, social equality, and collective liberation.">ကျား၊ မ တရားမျှတမှု၊ လူမှုတန်းတူညီမျှရေးနှင့် လွတ်လပ်မှုအတွက် ရပ်တည်ချက်</span>
+  </div>
+
+  <!-- Master Minimalist Header -->
+  <header class="sticky top-0 z-40 bg-ivory/85 dark:bg-[#121110]/85 backdrop-blur-md border-b border-hairline transition-colors duration-300 w-full max-w-full overflow-x-clip left-0 right-0">
+    <div class="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-4 xl:px-6 2xl:px-8 h-16 flex items-center justify-between gap-1.5 sm:gap-3 w-full">
+      <a href="index.html" class="flex items-center space-x-2 sm:space-x-2.5 group shrink-0" aria-label="Htet — Home">
+        <div class="nav-brand-glass-icon w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center shrink-0" title="ထက် (Htet)">
+          <img src="assets/favicon.svg" alt="ထက်" class="w-full h-full object-contain">
+        </div>
+        <div class="flex flex-col">
+          <span class="font-serif-editorial text-lg sm:text-xl font-bold tracking-tight text-charcoal group-hover:text-vermilion transition-colors leading-none">HTET</span>
+          <span class="nav-brand-subtitle text-[9px] tracking-wider text-muted uppercase font-sans-ui mt-0.5 leading-none hidden xs:inline sm:inline truncate max-w-[130px]" data-mm="စာရေးဆရာမ • သုတေသီ" data-en="WRITER • RESEARCHER">စာရေးဆရာမ • သုတေသီ</span>
+        </div>
+      </a>
+
+      <div class="hidden lg:flex flex-1 justify-center items-center min-w-0 px-1 sm:px-2">
+        <nav class="flex items-center p-1 rounded-full border border-hairline/80 bg-cream/70 dark:bg-stone-900/60 nav-capsule font-sans-ui text-xs 2xl:text-[13px] shadow-xs max-w-full overflow-x-auto">
+          <a href="index.html" class="nav-link-pill px-2.5 2xl:px-3 py-1 2xl:py-1.5 rounded-full text-charcoal/80 dark:text-[#D1C9BE] hover:text-vermilion hover:bg-cream/80 dark:hover:bg-stone-800/80 font-medium transition-all" data-mm="ပင်မ" data-en="Home">ပင်မ</a>
+          <a href="articles.html" class="nav-link-pill px-2.5 2xl:px-3 py-1 2xl:py-1.5 rounded-full text-charcoal/80 dark:text-[#D1C9BE] hover:text-vermilion hover:bg-cream/80 dark:hover:bg-stone-800/80 font-medium transition-all" data-mm="ဆောင်းပါးများ" data-en="Articles">ဆောင်းပါးများ</a>
+          <a href="publications.html" class="nav-link-pill px-2.5 2xl:px-3 py-1 2xl:py-1.5 rounded-full text-charcoal/80 dark:text-[#D1C9BE] hover:text-vermilion hover:bg-cream/80 dark:hover:bg-stone-800/80 font-medium transition-all" data-mm="ထုတ်ဝေမှုများ" data-en="Publications">ထုတ်ဝေမှုများ</a>
+          <a href="journal.html" class="nav-link-pill px-2.5 2xl:px-3 py-1 2xl:py-1.5 rounded-full text-charcoal/80 dark:text-[#D1C9BE] hover:text-vermilion hover:bg-cream/80 dark:hover:bg-stone-800/80 font-medium transition-all" data-mm="မှတ်စုနှင့် ပို့စ်များ" data-en="Posts">မှတ်စုနှင့် ပို့စ်များ</a>
+          <a href="glossary.html" class="nav-link-pill px-2.5 2xl:px-3 py-1 2xl:py-1.5 rounded-full text-charcoal/80 dark:text-[#D1C9BE] hover:text-vermilion hover:bg-cream/80 dark:hover:bg-stone-800/80 font-medium transition-all" data-mm="ဝေါဟာရအဘိဓာန်" data-en="Glossary">ဝေါဟာရအဘိဓာန်</a>
+          <a href="about.html" class="nav-link-pill px-2.5 2xl:px-3 py-1 2xl:py-1.5 rounded-full text-charcoal/80 dark:text-[#D1C9BE] hover:text-vermilion hover:bg-cream/80 dark:hover:bg-stone-800/80 font-medium transition-all" data-mm="စာရေးသူအကြောင်း" data-en="About">စာရေးသူအကြောင်း</a>
+          <a href="contact.html" class="nav-link-pill px-2.5 2xl:px-3 py-1 2xl:py-1.5 rounded-full text-charcoal/80 dark:text-[#D1C9BE] hover:text-vermilion hover:bg-cream/80 dark:hover:bg-stone-800/80 font-medium transition-all" data-mm="ဆက်သွယ်ရန်" data-en="Contact">ဆက်သွယ်ရန်</a>
+        </nav>
+      </div>
+
+      <div class="flex items-center space-x-1.5 sm:space-x-2 shrink-0">
+        <button id="spotlight-search-trigger" class="nav-util-btn w-8 h-8 rounded-full border border-hairline/80 bg-cream/60 dark:bg-stone-900/50 text-charcoal hover:text-vermilion hover:border-vermilion/50 transition-all flex items-center justify-center shadow-xs" title="Global Search (⌘K)" aria-label="Search">
+          <i class="ri-search-2-line text-sm"></i>
+        </button>
+        <button id="reading-list-trigger" class="nav-util-btn w-8 h-8 rounded-full border border-hairline/80 bg-cream/60 dark:bg-stone-900/50 text-charcoal hover:text-vermilion hover:border-vermilion/50 transition-all flex items-center justify-center shadow-xs relative" title="Saved Reading List" aria-label="Reading List">
+          <i class="ri-bookmark-3-line text-sm"></i>
+          <span id="reading-list-badge" class="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-vermilion text-white text-[9px] font-bold flex items-center justify-center hidden">0</span>
+        </button>
+        <div class="hidden lg:flex items-center p-0.5 rounded-full border border-hairline/80 bg-cream/60 dark:bg-stone-900/50 shadow-xs theme-segmented-glass">
+          <button data-set-theme="palette" title="Theme Studio (18 Themes)" class="w-7 h-7 rounded-full flex items-center justify-center text-xs text-charcoal hover:text-vermilion hover:bg-vermilion/10 transition-all cursor-pointer btn-palette-glow active:scale-90 relative" aria-label="Open Theme Palette Studio">
+            <i class="ri-palette-line text-xs"></i>
+            <span class="absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full theme-active-dot ring-1 ring-white/60"></span>
+          </button>
+        </div>
+        <div class="relative lang-switcher-container">
+          <button id="lang-dropdown-btn" class="nav-lang-btn flex items-center space-x-1 sm:space-x-1.5 px-2 sm:px-2.5 py-1 rounded-full border border-hairline/80 bg-cream/60 dark:bg-stone-900/50 hover:border-vermilion/50 text-charcoal text-xs font-semibold shadow-xs transition-all cursor-pointer active:scale-95" aria-label="Select Language" aria-haspopup="true" aria-expanded="false">
+            <span id="current-lang-flag" class="text-sm">🇲🇲</span>
+            <span id="current-lang-label" class="font-mono text-xs font-bold">MM</span>
+            <i class="ri-arrow-down-s-line text-[11px] opacity-60 lang-chevron transition-transform duration-200"></i>
+          </button>
+          <div id="lang-dropdown-menu" class="absolute right-0 mt-2 w-52 py-2 rounded-2xl shadow-2xl z-50 hidden transition-all font-sans-ui text-xs border border-hairline lang-dropdown-glass" role="menu">
+            <button data-switch-lang="mm" class="w-full text-left px-3 py-2 hover:bg-vermilion/10 flex items-center justify-between rounded-xl cursor-pointer"><span>🇲🇲 မြန်မာ</span><i class="ri-check-line text-xs text-vermilion opacity-0 lang-check-mm"></i></button>
+            <button data-switch-lang="en" class="w-full text-left px-3 py-2 hover:bg-vermilion/10 flex items-center justify-between rounded-xl cursor-pointer"><span>🇬🇧 English</span><i class="ri-check-line text-xs text-vermilion opacity-0 lang-check-en"></i></button>
+            <button data-switch-lang="zh" class="w-full text-left px-3 py-2 hover:bg-vermilion/10 flex items-center justify-between rounded-xl cursor-pointer"><span>🇨🇳 中文</span><i class="ri-check-line text-xs text-vermilion opacity-0 lang-check-zh"></i></button>
+            <button data-switch-lang="th" class="w-full text-left px-3 py-2 hover:bg-vermilion/10 flex items-center justify-between rounded-xl cursor-pointer"><span>🇹🇭 ภาษาไทย</span><i class="ri-check-line text-xs text-vermilion opacity-0 lang-check-th"></i></button>
+            <button data-switch-lang="ja" class="w-full text-left px-3 py-2 hover:bg-vermilion/10 flex items-center justify-between rounded-xl cursor-pointer"><span>🇯🇵 日本語</span><i class="ri-check-line text-xs text-vermilion opacity-0 lang-check-ja"></i></button>
+          </div>
+        </div>
+        <button id="mobile-menu-toggle" class="lg:hidden nav-util-btn w-8 h-8 rounded-full border border-hairline/80 bg-cream/60 dark:bg-stone-900/50 flex items-center justify-center text-charcoal hover:text-vermilion transition-colors" aria-label="Open Navigation">
+          <i class="ri-menu-3-line text-base"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Mobile Menu Overlay & Drawer -->
+  <div id="mobile-menu-overlay" style="display: none;" class="fixed inset-0 bg-charcoal/40 dark:bg-black/60 backdrop-blur-sm z-40 hidden opacity-0 transition-opacity duration-300"></div>
+  <div id="mobile-menu-drawer" style="visibility: hidden; transform: translateX(-100%); -webkit-transform: translateX(-100%); pointer-events: none;" class="fixed top-0 left-0 bottom-0 w-80 max-w-[88vw] bg-ivory dark:bg-[#141312] z-50 border-r border-hairline p-4 sm:p-5 flex flex-col justify-between shadow-2xl overflow-y-auto overscroll-contain">
+    <div>
+      <div class="flex items-center justify-between pb-4 border-b border-hairline">
+        <a href="index.html" class="flex items-center space-x-3">
+          <img src="assets/favicon.svg" alt="ထက်" class="w-8 h-8 rounded-xl">
+          <span class="font-serif-editorial text-xl font-bold text-charcoal">HTET</span>
+        </a>
+        <button id="mobile-menu-close" class="w-8 h-8 rounded-full border border-hairline flex items-center justify-center text-muted cursor-pointer" aria-label="Close Navigation"><i class="ri-close-line text-lg"></i></button>
+      </div>
+      <nav class="flex flex-col space-y-1 py-3 font-sans-ui text-sm">
+        <a href="index.html" class="drawer-nav-item px-3 py-2 rounded-2xl text-charcoal/80 hover:text-vermilion hover:bg-cream/70" data-mm="ပင်မ" data-en="Home">ပင်မ</a>
+        <a href="articles.html" class="drawer-nav-item px-3 py-2 rounded-2xl text-charcoal/80 hover:text-vermilion hover:bg-cream/70" data-mm="ဆောင်းပါးများ" data-en="Articles">ဆောင်းပါးများ</a>
+        <a href="publications.html" class="drawer-nav-item px-3 py-2 rounded-2xl text-charcoal/80 hover:text-vermilion hover:bg-cream/70" data-mm="ထုတ်ဝေမှုများ" data-en="Publications">ထုတ်ဝေမှုများ</a>
+        <a href="journal.html" class="drawer-nav-item px-3 py-2 rounded-2xl text-charcoal/80 hover:text-vermilion hover:bg-cream/70" data-mm="မှတ်စုနှင့် ပို့စ်များ" data-en="Journal & Posts">မှတ်စုနှင့် ပို့စ်များ</a>
+        <a href="glossary.html" class="drawer-nav-item px-3 py-2 rounded-2xl text-charcoal/80 hover:text-vermilion hover:bg-cream/70" data-mm="ဝေါဟာရအဘိဓာန်" data-en="Glossary">ဝေါဟာရအဘိဓာန်</a>
+        <a href="about.html" class="drawer-nav-item px-3 py-2 rounded-2xl text-charcoal/80 hover:text-vermilion hover:bg-cream/70" data-mm="စာရေးသူအကြောင်း" data-en="About">စာရေးသူအကြောင်း</a>
+        <a href="contact.html" class="drawer-nav-item px-3 py-2 rounded-2xl text-charcoal/80 hover:text-vermilion hover:bg-cream/70" data-mm="ဆက်သွယ်ရန်" data-en="Contact">ဆက်သွယ်ရန်</a>
+        <a href="privacy.html" class="drawer-nav-item active px-3 py-2 rounded-2xl font-semibold text-vermilion bg-vermilion/10 border border-vermilion/30" data-mm="ကိုယ်ရေးလုံခြုံမှု မူဝါဒ" data-en="Privacy Policy">ကိုယ်ရေးလုံခြုံမှု မူဝါဒ</a>
+      </nav>
+    </div>
+  </div>
+
+  <!-- Main Content -->
+  <main id="main-content" class="flex-grow">
+    <section class="max-w-5xl mx-auto px-4 sm:px-6 pt-10 md:pt-14 pb-16 space-y-8" data-aos="fade-up">
+
+      <!-- Hero Header -->
+      <div class="text-center space-y-4">
+        <div class="inline-flex items-center space-x-2 px-4 py-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs font-sans-ui font-semibold">
+          <i class="ri-shield-check-fill text-sm"></i>
+          <span>Zero Commercial Tracking · Bilingual Transparency Charter (MM / EN)</span>
+        </div>
+
+        <h1 class="font-serif-editorial text-3xl sm:text-4xl md:text-5xl font-bold text-charcoal tracking-tight leading-tight">
+          ကိုယ်ရေးလုံခြုံမှု မူဝါဒ <span class="text-vermilion">/ Privacy Policy</span>
+        </h1>
+
+        <p class="max-w-2xl mx-auto text-sm text-muted font-sans-ui leading-relaxed">
+          <span class="policy-mm block">Htet Official (<code class="font-mono text-vermilion">htet.uk</code>) နှင့် <code class="font-mono">@HtetOfficialBot</code> တို့တွင် စာဖတ်သူများ၏ ကိုယ်ရေးအချက်အလက် လုံခြုံမှုကို မည်သို့ ကာကွယ်စီမံကြောင်း မြန်မာ-အင်္ဂလိပ် နှစ်ဘာသာဖြင့် ပွင့်လင်းမြင်သာစွာ ထုတ်ပြန်ချက်။</span>
+          <span class="policy-en block mt-1.5">Transparent bilingual privacy charter governing how reader information is protected, minimized, and managed across Htet Official (<code class="font-mono text-vermilion">htet.uk</code>) and <code class="font-mono">@HtetOfficialBot</code>.</span>
+        </p>
+
+        <!-- Meta Pills & View Switcher -->
+        <div class="flex flex-wrap items-center justify-center gap-2 pt-2 text-xs font-sans-ui">
+          <span class="px-3 py-1 rounded-full bg-cream border border-hairline font-mono text-muted">Effective: December 13, 2026</span>
+          <span class="px-3 py-1 rounded-full bg-cream border border-hairline font-mono text-muted">Version 2.0 (Bilingual)</span>
+        </div>
+
+        <div class="inline-flex items-center p-1 rounded-full border border-hairline bg-cream shadow-2xs text-xs font-sans-ui" role="group" aria-label="Policy Reading Language">
+          <button type="button" data-policy-view="both" class="policy-view-btn px-3.5 py-1.5 rounded-full bg-vermilion text-white font-bold cursor-pointer transition-all">🌐 Both (နှစ်ဘာသာ)</button>
+          <button type="button" data-policy-view="mm" class="policy-view-btn px-3.5 py-1.5 rounded-full text-charcoal hover:text-vermilion font-semibold cursor-pointer transition-all">🇲🇲 မြန်မာသီးသန့်</button>
+          <button type="button" data-policy-view="en" class="policy-view-btn px-3.5 py-1.5 rounded-full text-charcoal hover:text-vermilion font-semibold cursor-pointer transition-all">🇬🇧 English Only</button>
+        </div>
+      </div>
+
+      <!-- Highlight Commitments Banner -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs font-sans-ui">
+        <div class="p-4 rounded-2xl bg-card border border-hairline space-y-1.5">
+          <div class="font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5 text-sm"><i class="ri-advertisement-line"></i> ကြော်ငြာနှင့် Data ရောင်းချမှု လုံးဝမရှိ</div>
+          <p class="policy-mm text-muted leading-relaxed">Google AdSense, Meta Pixel နှင့် တတိယအဖွဲ့အစည်း Tracking Networks များ လုံးဝအသုံးမပြုပါ။</p>
+          <p class="policy-en text-muted leading-relaxed"><strong>Zero Ad Trackers or Data Sales:</strong> No AdSense, Meta Pixel, behavioral ad brokers, or commercial resale of reader data.</p>
+        </div>
+        <div class="p-4 rounded-2xl bg-card border border-hairline space-y-1.5">
+          <div class="font-bold text-sky-700 dark:text-sky-300 flex items-center gap-1.5 text-sm"><i class="ri-lock-password-line"></i> IP ဖုံးကွယ်မှုနှင့် Token ဖျက်သိမ်းစနစ်</div>
+          <p class="policy-mm text-muted leading-relaxed">လုံခြုံရေး Log များတွင် IP လိပ်စာကို Mask + Salted Hash ပြုလုပ်၍ Sensitive Tokens များကို အလိုအလျောက် ဖယ်ရှားသည်။</p>
+          <p class="policy-en text-muted leading-relaxed"><strong>Privacy Hygiene:</strong> IP addresses are masked &amp; hashed; OWASP redaction strips sensitive query tokens before logging.</p>
+        </div>
+        <div class="p-4 rounded-2xl bg-card border border-hairline space-y-1.5">
+          <div class="font-bold text-vermilion flex items-center gap-1.5 text-sm"><i class="ri-user-settings-line"></i> စာဖတ်သူ ထိန်းချုပ်ခွင့်</div>
+          <p class="policy-mm text-muted leading-relaxed">Telegram Profile မှ အချိန်မရွေး Sign Out လုပ်နိုင်ပြီး သိမ်းထားသော အချက်အလက်များ ဖျက်သိမ်းပေးရန် တောင်းဆိုနိုင်သည်။</p>
+          <p class="policy-en text-muted leading-relaxed"><strong>Reader Control:</strong> Sign out anytime, clear local bookmarks, manage Bot alerts, or request deletion of stored records.</p>
+        </div>
+      </div>
+
+      <!-- Policy Sections -->
+      <div id="policy-sections" class="space-y-5">
+
+        <!-- Section 1 -->
+        <article class="bg-card border border-hairline rounded-3xl p-5 sm:p-7 space-y-4">
+          <h2 class="font-serif-editorial text-xl sm:text-2xl font-bold text-charcoal flex items-center gap-2.5">
+            <span class="w-7 h-7 rounded-full bg-vermilion/15 text-vermilion text-xs font-mono font-bold flex items-center justify-center shrink-0">01</span>
+            <span>နိဒါန်းနှင့် တာဝန်ရှိသူ / Introduction &amp; Data Controller</span>
+          </h2>
+          <div class="policy-grid grid grid-cols-1 md:grid-cols-2 gap-5 text-sm leading-relaxed">
+            <div class="policy-mm p-4 rounded-2xl bg-cream/70 border border-hairline/70 space-y-2">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-vermilion">🇲🇲 မြန်မာဘာသာ</div>
+              <p><strong>Htet Official (<code class="font-mono">https://htet.uk</code>)</strong> နှင့် ဆက်စပ်ဝန်ဆောင်မှုများဖြစ်သော <strong><code class="font-mono">@HtetOfficialBot</code></strong>၊ Mirror Domain များ (<code class="font-mono">htetofficial.github.io</code>, <code class="font-mono">htetofficialgithubio.vercel.app</code>, Cloudflare Workers) ကို စာရေးဆရာမနှင့် သုတေသီ <strong>ထက် (Htet Myat Ekri)</strong> က လွတ်လပ်စွာ တာဝန်ယူ စီမံခန့်ခွဲပါသည်။</p>
+              <p>ဤမူဝါဒသည် ကျွန်မ၏ ဆောင်းပါးများ၊ သုတေသနစာတမ်းများ၊ ဘာသာပြန်ကိရိယာများ၊ Telegram Bot နှင့် Website Reader စနစ်များကို အသုံးပြုစဉ် သင့်ကိုယ်ရေးအချက်အလက်များကို မည်သို့ကိုင်တွယ်ကြောင်း ရှင်းပြထားခြင်း ဖြစ်ပါသည်။</p>
+            </div>
+            <div class="policy-en p-4 rounded-2xl bg-cream/70 border border-hairline/70 space-y-2">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-vermilion">🇬🇧 English</div>
+              <p><strong>Htet Official (<code class="font-mono">https://htet.uk</code>)</strong>, its companion Telegram service <strong><code class="font-mono">@HtetOfficialBot</code></strong>, and official mirrors (<code class="font-mono">htetofficial.github.io</code>, <code class="font-mono">htetofficialgithubio.vercel.app</code>, Cloudflare Workers) are independently operated and maintained by author and researcher <strong>Htet Myat Ekri</strong>.</p>
+              <p>This Privacy Policy explains clearly what limited technical and voluntary data is processed when you read essays, use research tools, contact the author, or sign in with Telegram—and how it is protected.</p>
+            </div>
+          </div>
+        </article>
+
+        <!-- Section 2 -->
+        <article class="bg-card border border-hairline rounded-3xl p-5 sm:p-7 space-y-4">
+          <h2 class="font-serif-editorial text-xl sm:text-2xl font-bold text-charcoal flex items-center gap-2.5">
+            <span class="w-7 h-7 rounded-full bg-vermilion/15 text-vermilion text-xs font-mono font-bold flex items-center justify-center shrink-0">02</span>
+            <span>ကောက်ယူသော အချက်အလက်များ / Information We Process</span>
+          </h2>
+          <div class="policy-grid grid grid-cols-1 md:grid-cols-2 gap-5 text-sm leading-relaxed">
+            <div class="policy-mm p-4 rounded-2xl bg-cream/70 border border-hairline/70 space-y-2.5">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-vermilion">🇲🇲 မြန်မာဘာသာ</div>
+              <ul class="space-y-2 list-disc pl-4">
+                <li><strong>စုပေါင်းစာဖတ်မှု မှတ်တမ်း (Visitor Analytics):</strong> ဝင်ရောက်ကြည့်ရှုသည့် စာမျက်နှာ، နိုင်ငံ/ဒေသ၊ Browser/စက်အမျိုးအစား၊ ဘာသာစကား၊ စာဖတ်ကြာချိန်နှင့် Scroll ရာခိုင်နှုန်းတို့ကို စာပေရောက်ရှိမှု တိုင်းတာရန်သာ စုပေါင်းမှတ်တမ်းတင်ပါသည်။</li>
+                <li><strong>Outreach Campaign Links (<code class="font-mono">utm_*</code> / <code class="font-mono">?oc=</code>):</strong> တက္ကသိုလ်၊ Fellowship Program နှင့် အယ်ဒီတာများထံ ပေးပို့သော လင့်ခ်များ ဖွင့်ကြည့်မှု ရှိ/မရှိကို Campaign အမည်၊ စာမျက်နှာ၊ နိုင်ငံနှင့် အချိန် (MMT) ဖြင့်သာ တိုင်းတာပါသည်။</li>
+                <li><strong>Login with Telegram &amp; Bot (မိမိဆန္ဒအလျောက်သာ):</strong> Telegram Account ဖြင့် ချိတ်ဆက်မှသာ Telegram ID၊ Username/First Name၊ ရွေးချယ်ထားသော ဘာသာစကား၊ Saved Bookmarks နှင့် Topic Notifications များကို သိမ်းဆည်းပါသည်။ ဖုန်းနံပါတ်နှင့် စကားဝှက် လုံးဝမကောက်ယူပါ။</li>
+                <li><strong>ဆက်သွယ်ရန် ဖောင် (<code class="font-mono">contact.html</code>):</strong> စာဖတ်သူက မက်ဆေ့ချ်ပို့သည့်အခါ ထည့်သွင်းသော အမည်၊ အီးမေးလ်၊ ခေါင်းစဉ်နှင့် စာသားကို ပြန်ကြားရန်နှင့် Spam ကာကွယ်ရန်အတွက်သာ အသုံးပြုပါသည်။</li>
+              </ul>
+            </div>
+            <div class="policy-en p-4 rounded-2xl bg-cream/70 border border-hairline/70 space-y-2.5">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-vermilion">🇬🇧 English</div>
+              <ul class="space-y-2 list-disc pl-4">
+                <li><strong>Privacy-Preserving Visitor Analytics:</strong> Requested page path, approximate country/region (via Cloudflare edge metadata), browser/OS label, language selection, and anonymized reading engagement (seconds &amp; scroll percentage) solely to understand readership reach.</li>
+                <li><strong>Outreach Campaign Attribution (<code class="font-mono">utm_*</code> / <code class="font-mono">?oc=</code>):</strong> When institutional, fellowship, or editorial links shared by the author are opened, we record campaign name, landing page, country, source label, and timestamp (MMT) without cross-site ad profiling.</li>
+                <li><strong>Optional Login with Telegram &amp; Bot:</strong> Only when you choose to interact with <code class="font-mono">@HtetOfficialBot</code> or sign in via Telegram do we store your Telegram user ID, public display name/username, saved bookmarks, preferred language, and subscribed topics in Cloudflare D1 (<code class="font-mono">reader_profiles</code>). We never receive your phone number or Telegram password.</li>
+                <li><strong>Contact Messages (<code class="font-mono">contact.html</code>):</strong> Name, email address, subject, and message text submitted voluntarily are used strictly to respond to you and prevent automated abuse.</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <!-- Section 3 -->
+        <article class="bg-card border border-hairline rounded-3xl p-5 sm:p-7 space-y-4">
+          <h2 class="font-serif-editorial text-xl sm:text-2xl font-bold text-charcoal flex items-center gap-2.5">
+            <span class="w-7 h-7 rounded-full bg-vermilion/15 text-vermilion text-xs font-mono font-bold flex items-center justify-center shrink-0">03</span>
+            <span>Browser Storage, Cookies နှင့် Offline PWA / Local Storage, Cookies &amp; Offline PWA</span>
+          </h2>
+          <div class="policy-grid grid grid-cols-1 md:grid-cols-2 gap-5 text-sm leading-relaxed">
+            <div class="policy-mm p-4 rounded-2xl bg-cream/70 border border-hairline/70 space-y-2">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-vermilion">🇲🇲 မြန်မာဘာသာ</div>
+              <p><strong>ကြော်ငြာ Tracking Cookies မရှိပါ။</strong> Browser အတွင်း <code class="font-mono">localStorage</code> နှင့် Service Worker Cache တို့ကို သင်ရွေးချယ်ထားသော Reading Theme (အလင်း/အမှောင်/Sepia)၊ ဘာသာစကား၊ စာသားအရွယ်အစား၊ Bookmark များနှင့် အင်တာနက်မရှိချိန် Offline ဖတ်ရှုနိုင်ရန်သာ သိမ်းဆည်းပါသည်။</p>
+              <p>Telegram ဖြင့် Website တွင် Login ဝင်ထားပါက သင့် Reading Profile ကို ချိတ်ဆက်ပေးရန် လုံခြုံသော <code class="font-mono">HttpOnly; SameSite=Lax; Secure</code> <strong><code class="font-mono">htet_reader</code></strong> Session Cookie တစ်ခုတည်းကိုသာ အသုံးပြုပါသည်။</p>
+            </div>
+            <div class="policy-en p-4 rounded-2xl bg-cream/70 border border-hairline/70 space-y-2">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-vermilion">🇬🇧 English</div>
+              <p><strong>No Advertising Cookies:</strong> Browser <code class="font-mono">localStorage</code>, <code class="font-mono">sessionStorage</code>, and Service Worker caches store only functional preferences (selected reading theme, language, font scale, local bookmarks, and offline reading shell assets).</p>
+              <p>If you choose to sign in via Telegram on the website, a single strictly scoped <code class="font-mono">HttpOnly; SameSite=Lax; Secure</code> session cookie (<code class="font-mono">htet_reader</code>) is issued solely to synchronize your Reading Profile and bookmarks across devices.</p>
+            </div>
+          </div>
+        </article>
+
+        <!-- Section 4 -->
+        <article class="bg-card border border-hairline rounded-3xl p-5 sm:p-7 space-y-4">
+          <h2 class="font-serif-editorial text-xl sm:text-2xl font-bold text-charcoal flex items-center gap-2.5">
+            <span class="w-7 h-7 rounded-full bg-vermilion/15 text-vermilion text-xs font-mono font-bold flex items-center justify-center shrink-0">04</span>
+            <span>လုံခြုံရေး၊ သိမ်းဆည်းကာလနှင့် ပြင်ပဝန်ဆောင်မှုများ / Security, Retention &amp; Infrastructure</span>
+          </h2>
+          <div class="policy-grid grid grid-cols-1 md:grid-cols-2 gap-5 text-sm leading-relaxed">
+            <div class="policy-mm p-4 rounded-2xl bg-cream/70 border border-hairline/70 space-y-2">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-vermilion">🇲🇲 မြန်မာဘာသာ</div>
+              <p>Website နှင့် API အားလုံးကို <strong>HTTPS / HSTS TLS Encryption</strong> ဖြင့် ကာကွယ်ထားပြီး <strong>GitHub Pages</strong> (Static Delivery) နှင့် <strong>Cloudflare Workers / D1 / R2 / KV</strong> တို့ပေါ်တွင် လည်ပတ်ပါသည်။ AI/Voice ဘာသာပြန်ကိရိယာများစွာသည် Browser/စက်တွင်း၌သာ Local Run လုပ်နိုင်ရန် တည်ဆောက်ထားပါသည်။</p>
+              <p><strong>IP Masking &amp; Retention:</strong> Live Visitor Feed နှင့် KV Session Tokens (Login Access Code / Session Tokens) များကို သတ်မှတ်သက်တမ်းကုန်ဆုံးသည်နှင့် အလိုအလျောက် ဖျက်သိမ်းပါသည်။ Raw IP အပြည့်အစုံကို Public Analytics တွင် သိမ်းဆည်းခြင်း မပြုပါ။</p>
+            </div>
+            <div class="policy-en p-4 rounded-2xl bg-cream/70 border border-hairline/70 space-y-2">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-vermilion">🇬🇧 English</div>
+              <p>All traffic is protected by mandatory <strong>HTTPS / HSTS encryption</strong> on infrastructure hosted via <strong>GitHub Pages</strong> and <strong>Cloudflare Workers (D1, R2, KV)</strong>. Many reading tools—including client-side dictionary lookup and offline PWA reading—run directly on your device.</p>
+              <p><strong>Minimized Retention &amp; IP Protection:</strong> Short-lived Telegram login session tokens (10 minutes) and Access Codes (24 hours) expire automatically in Cloudflare KV. Client IPs are masked (e.g., <code class="font-mono">203.0.*.*</code>) and hashed for rate-limiting and security radar defense against unauthorized access or DDoS abuse.</p>
+            </div>
+          </div>
+        </article>
+
+        <!-- Section 5 -->
+        <article class="bg-card border border-hairline rounded-3xl p-5 sm:p-7 space-y-4">
+          <h2 class="font-serif-editorial text-xl sm:text-2xl font-bold text-charcoal flex items-center gap-2.5">
+            <span class="w-7 h-7 rounded-full bg-vermilion/15 text-vermilion text-xs font-mono font-bold flex items-center justify-center shrink-0">05</span>
+            <span>သင့်အခွင့်အရေးများနှင့် ဆက်သွယ်ရန် / Your Rights &amp; Contact</span>
+          </h2>
+          <div class="policy-grid grid grid-cols-1 md:grid-cols-2 gap-5 text-sm leading-relaxed">
+            <div class="policy-mm p-4 rounded-2xl bg-cream/70 border border-hairline/70 space-y-2">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-vermilion">🇲🇲 မြန်မာဘာသာ</div>
+              <p>စာဖတ်သူများအနေဖြင့် မိမိ၏ Telegram Reading Profile ကို Profile Modal မှ <strong>Sign Out</strong> ပြုလုပ်ခြင်း၊ Bot တွင် <strong><code class="font-mono">/subscribe</code></strong> ဖြင့် အကြောင်းကြားချက် ပိတ်ခြင်းနှင့် Browser Storage ရှင်းလင်းခြင်းတို့ကို ကိုယ်တိုင် ချက်ချင်းပြုလုပ်နိုင်ပါသည်။</p>
+              <p>သိမ်းဆည်းထားသော Reader Profile သို့မဟုတ် Contact Message များကို အပြီးတိုင် ဖျက်သိမ်း/စစ်ဆေးလိုပါက <a href="mailto:htetmyatekri@icloud.com" class="text-vermilion underline font-semibold">htetmyatekri@icloud.com</a>၊ <a href="mailto:htethtet2025ideahub@gmail.com" class="text-vermilion underline font-semibold">htethtet2025ideahub@gmail.com</a> သို့မဟုတ် <a href="contact.html" class="text-vermilion underline font-semibold">Contact Page</a> မှတစ်ဆင့် တောင်းဆိုနိုင်ပါသည်။</p>
+            </div>
+            <div class="policy-en p-4 rounded-2xl bg-cream/70 border border-hairline/70 space-y-2">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-vermilion">🇬🇧 English</div>
+              <p>You may sign out of your Telegram Reading Profile anytime, toggle Bot alerts off via <code class="font-mono">/subscribe</code>, or clear local bookmarks and preferences directly from your browser settings.</p>
+              <p>To request access to, correction of, or permanent deletion of your Telegram <code class="font-mono">reader_profiles</code> record or past contact correspondence, please write to <a href="mailto:htetmyatekri@icloud.com" class="text-vermilion underline font-semibold">htetmyatekri@icloud.com</a>, <a href="mailto:htethtet2025ideahub@gmail.com" class="text-vermilion underline font-semibold">htethtet2025ideahub@gmail.com</a>, or reach out via the <a href="contact.html" class="text-vermilion underline font-semibold">Contact Page</a>.</p>
+            </div>
+          </div>
+        </article>
+
+      </div>
+    </section>
+  </main>
+
+  <!-- Editorial Footer -->
+  <footer class="border-t border-hairline bg-cream py-12 text-xs text-muted font-sans-ui transition-colors">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 md:grid-cols-4 gap-8">
+      <div class="space-y-3">
+        <div class="flex items-center space-x-2">
+          <div class="nav-brand-glass-icon w-8 h-8 rounded-xl flex items-center justify-center shrink-0" title="ထက် (Htet)">
+            <img src="assets/favicon.svg" alt="ထက်" class="w-full h-full object-contain">
+          </div>
+          <span class="font-serif-editorial text-lg font-semibold text-charcoal">Htet Official</span>
+        </div>
+        <p class="leading-relaxed text-muted" data-mm="မြန်မာ Transgirl စာရေးဆရာမ၊ နိုင်ငံရေးဒဿနိကဗေဒ သုတေသီနှင့် လူမှုတက်ကြွလှုပ်ရှားသူ ထက်၏ တရားဝင် ဝက်ဘ်စာမျက်နှာ။" data-en="Official platform of Htet — Burmese trans writer, political philosophy researcher, and activist.">
+          မြန်မာ Transgirl စာရေးဆရာမ၊ နိုင်ငံရေးဒဿနိကဗေဒ သုတေသီနှင့် လူမှုတက်ကြွလှုပ်ရှားသူ ထက်၏ တရားဝင် ဝက်ဘ်စာမျက်နှာ။
+        </p>
+      </div>
+
+      <div>
+        <h4 class="font-semibold text-charcoal uppercase tracking-wider mb-3 text-[11px]" data-mm="စာမျက်နှာများ" data-en="Navigation">စာမျက်နှာများ</h4>
+        <ul class="space-y-2">
+          <li><a href="index.html" class="hover:text-vermilion transition-colors flex items-center space-x-2" data-mm="ပင်မ" data-en="Home"><i class="ri-home-5-line text-vermilion/70"></i> <span>ပင်မ</span></a></li>
+          <li><a href="articles.html" class="hover:text-vermilion transition-colors flex items-center space-x-2" data-mm="ဆောင်းပါးများ" data-en="Articles"><i class="ri-article-line text-vermilion/70"></i> <span>ဆောင်းပါးများ</span></a></li>
+          <li><a href="publications.html" class="hover:text-vermilion transition-colors flex items-center space-x-2" data-mm="ထုတ်ဝေမှုများ" data-en="Publications"><i class="ri-file-paper-2-line text-vermilion/70"></i> <span>ထုတ်ဝေမှုများ</span></a></li>
+          <li><a href="journal.html" class="hover:text-vermilion transition-colors flex items-center space-x-2" data-mm="မှတ်စုနှင့် ပို့စ်များ" data-en="Journal &amp; Posts"><i class="ri-booklet-line text-vermilion/70"></i> <span>မှတ်စုနှင့် ပို့စ်များ</span></a></li>
+          <li><a href="about.html" class="hover:text-vermilion transition-colors flex items-center space-x-2" data-mm="စာရေးသူအကြောင်း" data-en="About"><i class="ri-user-star-line text-vermilion/70"></i> <span>စာရေးသူအကြောင်း</span></a></li>
+          <li><a href="contact.html" class="hover:text-vermilion transition-colors flex items-center space-x-2" data-mm="ဆက်သွယ်ရန်" data-en="Contact"><i class="ri-send-plane-2-line text-vermilion/70"></i> <span>ဆက်သွယ်ရန်</span></a></li>
+          <li><a href="privacy.html" class="text-vermilion font-semibold flex items-center space-x-2" data-mm="ကိုယ်ရေးလုံခြုံမှု မူဝါဒ" data-en="Privacy Policy"><i class="ri-shield-check-line text-vermilion"></i> <span>ကိုယ်ရေးလုံခြုံမှု မူဝါဒ (Privacy)</span></a></li>
+        </ul>
+      </div>
+
+      <div>
+        <h4 class="font-semibold text-charcoal uppercase tracking-wider mb-3 text-[11px]" data-mm="တိုက်ရိုက်လိုင်းများ" data-en="Direct Channels">တိုက်ရိုက်လိုင်းများ</h4>
+        <ul class="space-y-2">
+          <li><a href="https://t.me/HtetOfficialBot" target="_blank" rel="noopener noreferrer" class="hover:text-vermilion transition-colors flex items-center space-x-1.5"><i class="ri-robot-2-line text-[#2AABEE]"></i> <span>Bot: @HtetOfficialBot</span></a></li>
+          <li><a href="https://t.me/htetmmofficial" target="_blank" rel="noopener noreferrer" class="hover:text-vermilion transition-colors flex items-center space-x-1.5"><i class="ri-telegram-fill text-[#2AABEE]"></i> <span>Telegram: @htetmmofficial</span></a></li>
+          <li><a href="mailto:htethtet2025ideahub@gmail.com" class="hover:text-vermilion transition-colors flex items-center space-x-1.5"><i class="ri-mail-line text-vermilion"></i> <span>htethtet2025ideahub@gmail.com</span></a></li>
+          <li><a href="mailto:htetmyatekri@icloud.com" class="hover:text-vermilion transition-colors flex items-center space-x-1.5"><i class="ri-mail-send-line text-vermilion"></i> <span>htetmyatekri@icloud.com</span></a></li>
+        </ul>
+      </div>
+
+      <div class="space-y-3">
+        <h4 class="font-semibold text-charcoal uppercase tracking-wider mb-3 text-[11px]" data-mm="တန်ဖိုးထားမှု" data-en="Commitment">တန်ဖိုးထားမှု</h4>
+        <p class="leading-relaxed text-muted" data-mm="ခွဲခြားဆက်ဆံမှု ကင်းမဲ့သော၊ ကျား၊ မ တန်းတူညီမျှပြီး တရားမျှတသော လူ့ဘောင် တည်ဆောက်ရေး။" data-en="Committed to an egalitarian, anti-oppressive society rooted in absolute justice.">
+          ခွဲခြားဆက်ဆံမှု ကင်းမဲ့သော၊ ကျား၊ မ တန်းတူညီမျှပြီး တရားမျှတသော လူ့ဘောင် တည်ဆောက်ရေး။
+        </p>
+        <div class="pt-2 space-x-2">
+          <span class="text-[11px] text-faint">© 2026 Htet (ထက်). All Rights Reserved.</span>
+          <span class="text-faint">·</span>
+          <a href="privacy.html" class="text-[11px] text-vermilion hover:underline font-medium" data-mm="Privacy Policy" data-en="Privacy Policy">Privacy Policy</a>
+        </div>
+      </div>
+
+      <div class="col-span-1 md:col-span-4 mt-4 pt-6 border-t border-hairline/80">
+        <div class="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-start gap-3 text-xs leading-relaxed text-amber-900 dark:text-amber-200">
+          <i class="ri-shield-keyhole-line text-base text-amber-600 dark:text-amber-400 shrink-0 mt-0.5"></i>
+          <div>
+            <span class="font-semibold" data-mm="လုံခြုံရေးနှင့် ဒစ်ဂျစ်တယ် လွတ်လပ်ခွင့် အကြံပြုချက် — " data-en="Security &amp; Digital Privacy Advisory — ">လုံခြုံရေးနှင့် ဒစ်ဂျစ်တယ် လွတ်လပ်ခွင့် အကြံပြုချက် — </span>
+            <span data-mm="မြန်မာနိုင်ငံတွင်းရှိ စာဖတ်သူများအနေဖြင့် Privacy နှင့် ဆက်သွယ်ရေးလုံခြုံမှုအတွက် မည်သည့်လင့်ခ်ကိုမဆို ဝင်ရောက်သည့်အခါ ယုံကြည်စိတ်ချရသော VPN ချိတ်ဆက်၍ အသုံးပြုရန် အကြံပြုအပ်ပါသည်။" data-en="Readers in restricted network environments are strongly advised to use a trusted VPN for digital privacy and communications safety.">မြန်မာနိုင်ငံတွင်းရှိ စာဖတ်သူများအနေဖြင့် Privacy နှင့် ဆက်သွယ်ရေးလုံခြုံမှုအတွက် မည်သည့်လင့်ခ်ကိုမဆို ဝင်ရောက်သည့်အခါ ယုံကြည်စိတ်ချရသော VPN ချိတ်ဆက်၍ အသုံးပြုရန် အကြံပြုအပ်ပါသည်။</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <script src="js/bootstrap.bundle.min.js"></script>
+  <script src="js/aos.js"></script>
+  <script src="js/confetti.browser.min.js"></script>
+  <script src="js/i18n.js"></script>
+  <script src="js/pwa.js"></script>
+  <script src="js/data-loader.js?v=10.1"></script>
+  <script src="js/burmesenlp.js"></script>
+  <script src="js/main.js?v=10.0"></script>
+  <script>
+    (function () {
+      var btns = document.querySelectorAll('.policy-view-btn');
+      function applyView(mode) {
+        var mmEls = document.querySelectorAll('.policy-mm');
+        var enEls = document.querySelectorAll('.policy-en');
+        var grids = document.querySelectorAll('.policy-grid');
+        mmEls.forEach(function (el) { el.classList.toggle('hidden', mode === 'en'); });
+        enEls.forEach(function (el) { el.classList.toggle('hidden', mode === 'mm'); });
+        grids.forEach(function (g) {
+          g.classList.toggle('md:grid-cols-2', mode === 'both');
+          g.classList.toggle('md:grid-cols-1', mode !== 'both');
+        });
+        btns.forEach(function (b) {
+          var act = b.getAttribute('data-policy-view') === mode;
+          b.className = act
+            ? 'policy-view-btn px-3.5 py-1.5 rounded-full bg-vermilion text-white font-bold cursor-pointer transition-all'
+            : 'policy-view-btn px-3.5 py-1.5 rounded-full text-charcoal hover:text-vermilion font-semibold cursor-pointer transition-all';
+        });
+      }
+      btns.forEach(function (b) {
+        b.addEventListener('click', function () { applyView(b.getAttribute('data-policy-view') || 'both'); });
+      });
+    })();
+  </script>
+</body>
+</html>
