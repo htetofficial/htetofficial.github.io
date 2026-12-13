@@ -123,6 +123,8 @@ async function runTests() {
   const sitePageRows = new Map();
   const contactMsgRows = new Map();
   const countryRows = new Map();
+  const outreachCampRows = new Map();
+  const outreachVisitRows = [];
   const mockEnv = {
     SESSION_SECRET: 'unit-test-session-secret-0123456789',
     KV: {
@@ -147,6 +149,9 @@ async function runTests() {
             if (sql.includes("'session_version'")) return authCfg.has('session_version') ? { value: authCfg.get('session_version') } : null;
             if (sql.includes("key = 'visitor_alert_mode'")) return authCfg.has('visitor_alert_mode') ? { value: authCfg.get('visitor_alert_mode') } : null;
             if (sql.includes('FROM reader_profiles WHERE tg_id = ?')) return readerProfiles.get(String(params[0])) || null;
+            if (sql.includes('FROM outreach_campaigns WHERE slug = ?')) {
+              return Array.from(outreachCampRows.values()).find(c => c.slug === params[0] || c.id === params[1]) || null;
+            }
             if (sql.includes('FROM auth_config WHERE key =')) return authCfg.has(params[0]) ? { value: authCfg.get(params[0]) } : null;
             if (sql.includes('FROM articles WHERE id =')) return params[0] === 'draft-1' ? { payload: draftPayload } : null;
             if (sql.includes('COUNT(*)')) return { cnt: 0 };
@@ -164,10 +169,39 @@ async function runTests() {
             if (sql.includes('FROM site_pages')) return { results: Array.from(sitePageRows.values()) };
             if (sql.includes('FROM contact_messages')) return { results: Array.from(contactMsgRows.values()) };
             if (sql.includes('FROM analytics_countries')) return { results: Array.from(countryRows.values()) };
+            if (sql.includes('FROM outreach_campaigns')) return { results: Array.from(outreachCampRows.values()) };
+            if (sql.includes('FROM outreach_visits')) return { results: outreachVisitRows.slice() };
             return { results: [] };
           },
           run: async () => {
             if (sql.includes('INSERT OR REPLACE INTO auth_config')) authCfg.set(params[0], params[1]);
+            if (sql.includes('INSERT OR REPLACE INTO outreach_campaigns')) {
+              outreachCampRows.set(params[0], {
+                id: params[0], slug: params[1], campaign_name: params[2], category: params[3],
+                recipient: params[4], target_path: params[5], utm_source: params[6],
+                utm_medium: params[7], utm_content: params[8], notify: params[9],
+                clicks: 0, last_visit_at: 0, created_at: params[13] || Date.now()
+              });
+            }
+            if (sql.includes('UPDATE outreach_campaigns SET clicks = clicks + 1')) {
+              const cur = outreachCampRows.get(params[1]);
+              if (cur) { cur.clicks = Number(cur.clicks || 0) + 1; cur.last_visit_at = params[0]; }
+            }
+            if (sql.includes('DELETE FROM outreach_campaigns')) {
+              for (const [k, v] of outreachCampRows.entries()) {
+                if (v.id === params[0] || v.slug === params[1]) outreachCampRows.delete(k);
+              }
+            }
+            if (sql.includes('INSERT INTO outreach_visits')) {
+              outreachVisitRows.unshift({
+                id: params[0], campaign_slug: params[1], campaign_name: params[2], category: params[3],
+                recipient: params[4], utm_source: params[5], utm_medium: params[6], utm_content: params[7],
+                path: params[8], item_id: params[9], country: params[10], city: params[11], region: params[12],
+                location: params[13], ip_masked: params[14], ip_hash: params[15], device: params[16],
+                as_org: params[17], engaged_sec: params[18], scroll_pct: params[19], is_foreign: params[20],
+                created_at: params[21]
+              });
+            }
             if (sql.includes('INSERT INTO reader_profiles')) {
               readerProfiles.set(String(params[0]), {
                 tg_id: String(params[0]),
@@ -540,6 +574,76 @@ async function runTests() {
     }
   } finally {
     globalThis.fetch = origFetch;
+  }
+
+  // 13. Outreach Analytics (UTM Campaign Builder, Real-Time Htet Outreach Centre Notification, Security Isolation)
+  authCfg.set('alert_tg_token', testBotToken);
+  authCfg.set('alert_tg_chat_id', '999999');
+
+  const createCampRes = await worker.fetch(new Request('https://htet.uk/api/admin/outreach/campaign', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'HtetStudio', Cookie: freshCookie },
+    body: JSON.stringify({
+      campaignName: 'Fellowship Application',
+      category: 'fellowship',
+      recipient: 'Kyoto University Fellowship',
+      targetPath: '/about.html',
+      utmSource: 'Email Outreach'
+    })
+  }), mockEnv, mockCtx);
+  assert.equal(createCampRes.status, 200);
+  const createCampJson = await createCampRes.json();
+  assert.ok(createCampJson.utmUrl.includes('utm_campaign=fellowship-application'));
+  assert.ok(createCampJson.shortUrl.includes('?oc=fellowship-application'));
+
+  const outreachAlertsSent = [];
+  const origFetch2 = globalThis.fetch;
+  globalThis.fetch = async (u, opts) => {
+    if (String(u).includes('api.telegram.org/')) {
+      outreachAlertsSent.push(JSON.parse(opts?.body || '{}'));
+      return new Response(JSON.stringify({ ok: true, result: { message_id: outreachAlertsSent.length } }), { status: 200 });
+    }
+    return origFetch2(u, opts);
+  };
+  try {
+    const outPending = [];
+    const outCtx = { waitUntil: (p) => outPending.push(p) };
+    const visitOutReq = new Request('https://htet.uk/api/analytics/visit', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'CF-IPCountry': 'JP', 'CF-Connecting-IP': '198.51.100.77', 'User-Agent': 'Mozilla/5.0 Macintosh Mac OS X Chrome/131.0' },
+      body: JSON.stringify({
+        path: '/about.html',
+        utm_campaign: 'fellowship-application',
+        utm_source: 'Email Outreach',
+        utm_medium: 'outreach',
+        lang: 'en'
+      })
+    });
+    const visitOutRes = await worker.fetch(visitOutReq, mockEnv, outCtx);
+    assert.equal(visitOutRes.status, 200);
+    await Promise.all(outPending.splice(0));
+
+    assert.equal(outreachAlertsSent.length, 1);
+    const msgTxt = outreachAlertsSent[0].text || '';
+    assert.ok(msgTxt.includes('Htet Outreach Centre'));
+    assert.ok(msgTxt.includes('📨 Outreach Link Visit'));
+    assert.ok(msgTxt.includes('Campaign: Fellowship Application'));
+    assert.ok(msgTxt.includes('Page: About'));
+    assert.ok(msgTxt.includes('Country: Japan'));
+    assert.ok(msgTxt.includes('Source: Email Outreach'));
+    assert.ok(/\b\d{2}:\d{2} MMT\b/.test(msgTxt));
+    assert.ok(!msgTxt.includes('Htet Security Centre'), 'Outreach hits must NOT trigger Security Centre notifications');
+
+    const outGetRes = await worker.fetch(new Request('https://htet.uk/api/admin/outreach', {
+      headers: { Cookie: freshCookie }
+    }), mockEnv, mockCtx);
+    assert.equal(outGetRes.status, 200);
+    const outGetJson = await outGetRes.json();
+    assert.equal(outGetJson.summary.totalVisits, 1);
+    assert.equal(outGetJson.visits[0].countryName, 'Japan');
+    assert.equal(outGetJson.visits[0].campaignName, 'Fellowship Application');
+  } finally {
+    globalThis.fetch = origFetch2;
   }
 
   console.log('ALL_SECURITY_REGRESSION_TESTS_PASSED');

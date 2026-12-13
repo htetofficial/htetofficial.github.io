@@ -2456,6 +2456,126 @@
         ? data.keywords.map(r => `<div class="flex justify-between py-1.5 border-b border-hairline/60"><span>#${escapeHtml(r.keyword)}</span><strong>${r.views}</strong></div>`).join('')
         : '<p class="text-muted">Search keyword မှတ်တမ်း မရှိသေးပါ။</p>';
     } catch {}
+    refreshOutreachTab();
+  }
+
+  function switchMonitoringPillar(pillar = 'visitors') {
+    if (pillar === 'security') {
+      switchTab('security');
+      return;
+    }
+    const showOutreach = pillar === 'outreach';
+    $('#mon-pane-visitors')?.classList.toggle('hidden', showOutreach);
+    $('#mon-pane-outreach')?.classList.toggle('hidden', !showOutreach);
+    $$('.mon-pillar-btn').forEach(btn => {
+      const target = btn.getAttribute('data-monitoring-pillar');
+      const isAct = target === pillar;
+      btn.className = isAct
+        ? `mon-pillar-btn text-left p-4 rounded-3xl border-2 ${showOutreach ? 'border-emerald-600' : 'border-vermilion'} bg-card shadow-sm transition-all cursor-pointer`
+        : 'mon-pillar-btn text-left p-4 rounded-3xl border border-hairline bg-card hover:border-vermilion/40 transition-all cursor-pointer';
+    });
+    if (showOutreach) refreshOutreachTab();
+  }
+
+  function renderOutreachVisitsFeed() {
+    const feedEl = $('#out-visits-feed');
+    if (!feedEl) return;
+    const filterSlug = $('#out-visit-filter')?.value || 'all';
+    const all = Array.isArray(state.outreachData?.visits) ? state.outreachData.visits : [];
+    const list = filterSlug === 'all' ? all : all.filter(v => (v.campaignSlug || v.campaignName) === filterSlug);
+    if (!list.length) {
+      feedEl.innerHTML = '<div class="p-4 rounded-2xl bg-cream border border-hairline text-muted text-xs">Outreach Link ဝင်ရောက်မှု မှတ်တမ်း မရှိသေးပါ — Campaign Link ဖန်တီးပြီး မိတ်ဆက်ပေးပို့လိုက်ပါ။</div>';
+      return;
+    }
+    feedEl.innerHTML = list.map(v => {
+      const mmt = v.createdAt ? new Date(v.createdAt).toLocaleTimeString('en-GB', { timeZone: 'Asia/Yangon', hour: '2-digit', minute: '2-digit', hour12: false }) : '';
+      const dateStr = v.createdAt ? new Date(v.createdAt).toLocaleDateString('en-GB', { timeZone: 'Asia/Yangon' }) : '';
+      const badgeCls = v.isForeign
+        ? 'bg-emerald-600 text-white'
+        : 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/25';
+      const engMeta = (v.engagedSec > 0 || v.scrollPct > 0) ? ` · ⏱️ ${v.engagedSec || 0}s (${v.scrollPct || 0}% scroll)` : '';
+      return `
+        <div class="p-3.5 rounded-2xl bg-cream border ${v.isForeign ? 'border-emerald-500/35' : 'border-hairline'} space-y-1.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${badgeCls}">${escapeHtml(v.flag || '🌍')} ${escapeHtml(v.countryName || v.country || 'International')}</span>
+              <span class="font-bold text-charcoal">📨 ${escapeHtml(v.campaignName || v.campaignSlug || 'Outreach')}</span>
+              <span class="px-2 py-0.5 rounded-md bg-card border border-hairline font-mono text-[10px] text-vermilion font-bold">${escapeHtml(v.pageLabel || v.path || '/')}</span>
+            </div>
+            <time class="text-[10px] font-mono text-muted shrink-0">${escapeHtml(mmt)} MMT · ${escapeHtml(dateStr)}</time>
+          </div>
+          <div class="text-[11px] text-muted flex flex-wrap items-center gap-x-3 gap-y-0.5">
+            <span>🔗 Source: <b class="text-charcoal">${escapeHtml(v.utmSource || 'Email Outreach')}</b></span>
+            ${v.recipient ? `<span>🏛️ ${escapeHtml(v.recipient)}</span>` : ''}
+            <span>💻 ${escapeHtml(v.device || 'Browser')}${escapeHtml(engMeta)}</span>
+          </div>
+        </div>`;
+    }).join('');
+  }
+
+  async function refreshOutreachTab() {
+    try {
+      const data = await apiFetch('/api/admin/outreach');
+      state.outreachData = data;
+      const sum = data.summary || {};
+      if ($('#out-total-visits')) $('#out-total-visits').textContent = String(sum.totalVisits || 0);
+      if ($('#out-active-campaigns')) $('#out-active-campaigns').textContent = String(sum.activeCampaigns || 0);
+      if ($('#out-foreign-visits')) $('#out-foreign-visits').textContent = String(sum.foreignVisits || 0);
+      if ($('#out-top-campaign')) $('#out-top-campaign').textContent = String(sum.topCampaign || '—');
+      if ($('#out-tab-badge')) $('#out-tab-badge').textContent = `${sum.totalVisits || 0} visits`;
+      if ($('#out-alert-mode') && data.alertMode) $('#out-alert-mode').value = data.alertMode;
+
+      const filterEl = $('#out-visit-filter');
+      if (filterEl) {
+        const curVal = filterEl.value || 'all';
+        filterEl.innerHTML = '<option value="all">All Campaigns</option>' + (data.campaigns || []).map(c =>
+          `<option value="${escapeAttr(c.slug)}">${escapeHtml(c.campaignName)} (${c.clicks || 0})</option>`
+        ).join('');
+        filterEl.value = curVal;
+      }
+
+      const listEl = $('#out-campaigns-list');
+      if (listEl) {
+        const camps = data.campaigns || [];
+        listEl.innerHTML = camps.length ? camps.map(c => {
+          const qs = new URLSearchParams({ utm_source: c.utmSource || 'Email Outreach', utm_medium: c.utmMedium || 'outreach', utm_campaign: c.slug }).toString();
+          const fullUrl = `https://htet.uk${c.targetPath || '/about.html'}?${qs}`;
+          const lastMmt = c.lastVisitAt ? new Date(c.lastVisitAt).toLocaleString('en-GB', { timeZone: 'Asia/Yangon', hour12: false }) + ' MMT' : 'No visits yet';
+          return `
+            <div class="p-3 rounded-2xl bg-cream border border-hairline space-y-1.5">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="font-bold text-charcoal truncate">${escapeHtml(c.campaignName)}</div>
+                  <div class="text-[10px] text-muted">${escapeHtml(c.utmSource)} · ${escapeHtml(c.targetPath)}${c.recipient ? ` · ${escapeHtml(c.recipient)}` : ''}</div>
+                </div>
+                <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-mono text-[10px] font-bold shrink-0">${c.clicks || 0} hits</span>
+              </div>
+              <div class="flex flex-wrap items-center justify-between gap-1.5 pt-1 text-[10px]">
+                <span class="text-muted font-mono">${escapeHtml(lastMmt)}</span>
+                <div class="flex items-center gap-1.5">
+                  <button type="button" data-copy-out-url="${escapeAttr(fullUrl)}" class="px-2 py-1 rounded-lg bg-card border border-hairline font-bold cursor-pointer hover:border-emerald-500/40">📋 Copy Link</button>
+                  <button type="button" data-del-out-camp="${escapeAttr(c.id)}" class="px-2 py-1 rounded-lg bg-rose-500/10 text-rose-700 border border-rose-500/20 font-bold cursor-pointer">🗑</button>
+                </div>
+              </div>
+            </div>`;
+        }).join('') : '<p class="text-muted">Campaign မရှိသေးပါ — ဘယ်/အပေါ် Form မှ ဖန်တီးနိုင်ပါသည်။</p>';
+
+        listEl.querySelectorAll('[data-copy-out-url]').forEach(btn => {
+          btn.addEventListener('click', () => copyText(btn.getAttribute('data-copy-out-url'), 'Outreach UTM Link copied ✓'));
+        });
+        listEl.querySelectorAll('[data-del-out-camp]').forEach(btn => {
+          btn.addEventListener('click', async () => {
+            if (!window.confirm('Delete this Outreach campaign?')) return;
+            try {
+              await apiFetch(`/api/admin/outreach/campaign/${encodeURIComponent(btn.getAttribute('data-del-out-camp'))}`, { method: 'DELETE' });
+              toast('🗑 Deleted outreach campaign', 'ok');
+              refreshOutreachTab();
+            } catch (err) { toast(err.message, 'error'); }
+          });
+        });
+      }
+      renderOutreachVisitsFeed();
+    } catch {}
   }
 
   function populatePageCmsForm(slug) {
@@ -4395,6 +4515,63 @@
       } catch (err) { toast(err.message, 'error'); }
     });
     $('#btn-refresh-visitors')?.addEventListener('click', refreshAnalyticsTab);
+
+    // 3-Pillar Monitoring Switcher & Outreach Analytics Events
+    $$('.mon-pillar-btn').forEach(btn => {
+      btn.addEventListener('click', () => switchMonitoringPillar(btn.getAttribute('data-monitoring-pillar') || 'visitors'));
+    });
+    $$('[data-jump-monitoring]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const p = btn.getAttribute('data-jump-monitoring') || 'visitors';
+        switchTab('analytics');
+        switchMonitoringPillar(p);
+      });
+    });
+    $('#out-visit-filter')?.addEventListener('change', renderOutreachVisitsFeed);
+    $('#btn-refresh-outreach')?.addEventListener('click', refreshOutreachTab);
+    $('#out-alert-mode')?.addEventListener('change', async (e) => {
+      try {
+        await apiFetch('/api/admin/outreach/alert-mode', { method: 'POST', body: JSON.stringify({ mode: e.target.value }) });
+        toast(`📨 Outreach Alert Mode: ${e.target.value} ✓`, 'ok');
+      } catch (err) { toast(err.message, 'error'); }
+    });
+    $('#btn-outreach-test-alert')?.addEventListener('click', async () => {
+      try {
+        const camp = $('#out-camp-name')?.value.trim() || 'Fellowship Application';
+        const src = $('#out-utm-source')?.value || 'Email Outreach';
+        const pg = ($('#out-target-path')?.selectedOptions?.[0]?.textContent || 'About').split('(')[0].replace(/^[^\w]+/, '').trim() || 'About';
+        await apiFetch('/api/admin/outreach/alert-mode', {
+          method: 'POST',
+          body: JSON.stringify({ sendTest: true, campaignName: camp, page: pg, source: src, country: 'JP', countryName: 'Japan' })
+        });
+        toast('📨 Test Outreach Notification sent to Telegram ✓', 'ok');
+      } catch (err) { toast(err.message, 'error'); }
+    });
+    $('#btn-create-outreach-link')?.addEventListener('click', async () => {
+      const campaignName = $('#out-camp-name')?.value.trim() || '';
+      if (!campaignName) return toast('Campaign Name ထည့်သွင်းပါ (ဥပမာ Fellowship Application)', 'error');
+      try {
+        const res = await apiFetch('/api/admin/outreach/campaign', {
+          method: 'POST',
+          body: JSON.stringify({
+            campaignName,
+            category: $('#out-category')?.value || 'fellowship',
+            targetPath: $('#out-target-path')?.value || '/about.html',
+            utmSource: $('#out-utm-source')?.value || 'Email Outreach',
+            recipient: $('#out-recipient')?.value.trim() || '',
+            slug: $('#out-slug')?.value.trim() || '',
+            notify: Boolean($('#out-notify-chk')?.checked)
+          })
+        });
+        $('#out-generated-box')?.classList.remove('hidden');
+        if ($('#out-generated-utm')) $('#out-generated-utm').value = res.utmUrl || '';
+        if ($('#out-generated-short')) $('#out-generated-short').value = res.shortUrl || '';
+        toast('✓ Outreach Campaign Link ဖန်တီးပြီး D1 ထဲ သိမ်းဆည်းပြီးပါပြီ!', 'ok');
+        await refreshOutreachTab();
+      } catch (err) { toast(err.message, 'error'); }
+    });
+    $('#btn-copy-out-utm')?.addEventListener('click', () => copyText($('#out-generated-utm')?.value || '', 'Full UTM Link copied ✓'));
+    $('#btn-copy-out-short')?.addEventListener('click', () => copyText($('#out-generated-short')?.value || '', 'Short Outreach Link copied ✓'));
     $('#page-cms-slug')?.addEventListener('change', (e) => populatePageCmsForm(e.target.value));
     $('#btn-save-page-cms')?.addEventListener('click', saveCurrentPageCms);
     $('#btn-refresh-pages-cms')?.addEventListener('click', refreshPagesAndInbox);

@@ -242,17 +242,43 @@
       try {
         const rawPath = window.location.pathname || '/';
         if (rawPath.includes('/studio')) return;
-        const key = `htet_v_${rawPath}_${itemId || ''}`;
+        const params = new URLSearchParams(window.location.search || '');
+        const urlUtmCamp = (params.get('utm_campaign') || params.get('campaign') || '').trim();
+        const urlUtmSrc = (params.get('utm_source') || '').trim();
+        const urlUtmMed = (params.get('utm_medium') || '').trim();
+        const urlUtmCont = (params.get('utm_content') || '').trim();
+        const urlOc = (params.get('oc') || params.get('outreach') || '').trim();
+
+        if (urlUtmCamp || urlOc || urlUtmMed.toLowerCase() === 'outreach') {
+          try {
+            sessionStorage.setItem('htet_active_outreach', JSON.stringify({
+              utm_campaign: urlUtmCamp,
+              utm_source: urlUtmSrc,
+              utm_medium: urlUtmMed || 'outreach',
+              utm_content: urlUtmCont,
+              oc: urlOc
+            }));
+          } catch {}
+        }
+
+        let activeOutreach = {};
+        try {
+          const saved = sessionStorage.getItem('htet_active_outreach');
+          if (saved) activeOutreach = JSON.parse(saved) || {};
+        } catch {}
+
+        const outreachKey = urlOc || urlUtmCamp || activeOutreach.oc || activeOutreach.utm_campaign || '';
+        const key = `htet_v_${rawPath}_${itemId || ''}_${outreachKey}`;
         if (!extra.force && !extra.engagementOnly && sessionStorage.getItem(key)) return;
         if (!extra.engagementOnly) sessionStorage.setItem(key, '1');
-        let source = extra.source || 'direct';
-        if (!extra.source && typeof document !== 'undefined' && document.referrer) {
+
+        let source = extra.source || urlUtmSrc || activeOutreach.utm_source || 'direct';
+        if (source === 'direct' && typeof document !== 'undefined' && document.referrer) {
           try {
             const refHost = new URL(document.referrer).hostname.toLowerCase();
             if (refHost && refHost !== window.location.hostname.toLowerCase()) source = refHost;
           } catch {}
         }
-        const params = new URLSearchParams(window.location.search || '');
         const keyword = extra.keyword || params.get('q') || '';
         const lang = (() => { try { return localStorage.getItem('htet_lang') || localStorage.getItem('lang') || document.documentElement?.lang || 'mm'; } catch { return 'mm'; } })();
         fetch(`${this.getApiBase()}/api/analytics/visit`, {
@@ -264,6 +290,11 @@
             source,
             keyword,
             lang,
+            utm_source: urlUtmSrc || activeOutreach.utm_source || '',
+            utm_medium: urlUtmMed || activeOutreach.utm_medium || '',
+            utm_campaign: urlUtmCamp || activeOutreach.utm_campaign || '',
+            utm_content: urlUtmCont || activeOutreach.utm_content || '',
+            oc: urlOc || activeOutreach.oc || '',
             engagedSec: extra.engagedSec || 0,
             scrollPct: extra.scrollPct || 0,
             engagementOnly: Boolean(extra.engagementOnly)

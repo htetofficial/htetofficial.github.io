@@ -415,6 +415,12 @@ async function handleApi(request, url, env, ctx) {
   if (path === '/api/admin/analytics' && method === 'GET') return handleGetAnalytics(request, env);
   if (path === '/api/admin/visitors' && method === 'GET') return handleGetVisitors(request, env);
   if (path === '/api/admin/security/visitor-alert-mode' && method === 'POST') return handleSetVisitorAlertMode(request, env);
+  if (path === '/api/admin/outreach' && method === 'GET') return handleGetOutreachAnalytics(request, env);
+  if (path === '/api/admin/outreach/campaign' && method === 'POST') return handleSaveOutreachCampaign(request, env);
+  if (path.startsWith('/api/admin/outreach/campaign/') && method === 'DELETE') {
+    return handleDeleteOutreachCampaign(request, env, decodeURIComponent(path.slice(29)));
+  }
+  if (path === '/api/admin/outreach/alert-mode' && method === 'POST') return handleSetOutreachAlertMode(request, env);
   if (path === '/api/admin/pages' && method === 'GET') return handleGetAdminPages(request, env);
   if (path.startsWith('/api/admin/pages/') && method === 'POST') {
     return handleSaveSitePage(request, env, decodeURIComponent(path.slice(17)));
@@ -639,7 +645,7 @@ async function extractClientForensics(req) {
   const cf = req.cf || {};
   const city = String(cf.city || '');
   const region = String(cf.region || cf.regionCode || '');
-  const country = String(cf.country || '');
+  const country = String(cf.country || req.headers.get('CF-IPCountry') || '').trim();
   const location = [city, region, country].filter(Boolean).join(', ') || (cf.colo ? `Edge ${cf.colo}` : 'Direct');
   return {
     ip: ip.slice(0, 64),
@@ -2665,8 +2671,110 @@ async function ensureSiteBackendTables(env) {
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS site_pages (slug TEXT PRIMARY KEY, payload TEXT NOT NULL, updated_at INTEGER)`).run().catch(() => {}),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS contact_messages (id TEXT PRIMARY KEY, name TEXT, email TEXT, subject TEXT, message TEXT, page TEXT, country TEXT, city TEXT, region TEXT, ip_masked TEXT, ip_hash TEXT, device TEXT, as_org TEXT, status TEXT DEFAULT 'unread', created_at INTEGER)`).run().catch(() => {}),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS analytics_countries (day TEXT NOT NULL, country TEXT NOT NULL, path TEXT NOT NULL, views INTEGER DEFAULT 1, PRIMARY KEY (day, country, path))`).run().catch(() => {}),
-    env.DB.prepare(`CREATE TABLE IF NOT EXISTS reader_profiles (tg_id TEXT PRIMARY KEY, username TEXT, first_name TEXT, photo_url TEXT, lang TEXT DEFAULT 'mm', interests_json TEXT DEFAULT '[]', bookmarks_json TEXT DEFAULT '[]', history_json TEXT DEFAULT '[]', subscriptions_json TEXT DEFAULT '[]', created_at INTEGER, updated_at INTEGER)`).run().catch(() => {})
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS reader_profiles (tg_id TEXT PRIMARY KEY, username TEXT, first_name TEXT, photo_url TEXT, lang TEXT DEFAULT 'mm', interests_json TEXT DEFAULT '[]', bookmarks_json TEXT DEFAULT '[]', history_json TEXT DEFAULT '[]', subscriptions_json TEXT DEFAULT '[]', created_at INTEGER, updated_at INTEGER)`).run().catch(() => {}),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS outreach_campaigns (id TEXT PRIMARY KEY, slug TEXT UNIQUE, campaign_name TEXT NOT NULL, category TEXT DEFAULT 'fellowship', recipient TEXT DEFAULT '', target_path TEXT DEFAULT '/about.html', utm_source TEXT DEFAULT 'email_outreach', utm_medium TEXT DEFAULT 'outreach', utm_content TEXT DEFAULT '', notify INTEGER DEFAULT 1, clicks INTEGER DEFAULT 0, last_visit_at INTEGER DEFAULT 0, created_at INTEGER)`).run().catch(() => {}),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS outreach_visits (id TEXT PRIMARY KEY, campaign_slug TEXT, campaign_name TEXT, category TEXT, recipient TEXT, utm_source TEXT, utm_medium TEXT, utm_content TEXT, path TEXT, item_id TEXT, country TEXT, city TEXT, region TEXT, location TEXT, ip_masked TEXT, ip_hash TEXT, device TEXT, as_org TEXT, engaged_sec INTEGER DEFAULT 0, scroll_pct INTEGER DEFAULT 0, is_foreign INTEGER DEFAULT 0, created_at INTEGER)`).run().catch(() => {})
   ]);
+}
+function slugifyOutreachCode(raw = '') {
+  return String(raw || '').trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64);
+}
+function sanitizeOutreachField(raw = '') {
+  return String(raw || '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 120);
+}
+function formatOutreachLabel(raw = '') {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  if (/[A-Z\u1000-\u109F]/.test(s) && !s.includes('_')) return s;
+  return s.replace(/[-_]+/g, ' ').replace(/\b\w/g, ch => ch.toUpperCase());
+}
+function describeOutreachShortPage(normPath = '/') {
+  const map = {
+    '/index.html': 'Home',
+    '/about.html': 'About',
+    '/contact.html': 'Contact',
+    '/articles.html': 'Articles',
+    '/article.html': 'Article',
+    '/publications.html': 'Publications',
+    '/journal.html': 'Journal',
+    '/glossary.html': 'Glossary',
+    '/dictionary.html': 'Dictionary',
+    '/translate.html': 'Translate',
+    '/technology.html': 'Technology'
+  };
+  return map[normPath] || normPath.replace(/^\/|\.html$/g, '') || 'Home';
+}
+function countryDisplayName(cc = '') {
+  const c = String(cc || '').trim().toUpperCase();
+  if (!/^[A-Z]{2}$/.test(c) || c === 'XX') return 'International';
+  try {
+    if (typeof Intl !== 'undefined' && Intl.DisplayNames) {
+      const name = new Intl.DisplayNames(['en'], { type: 'region' }).of(c);
+      if (name) return name;
+    }
+  } catch {}
+  return c;
+}
+async function getOutreachAlertMode(env) {
+  let mode = 'all';
+  if (env.DB) {
+    try {
+      const r = await env.DB.prepare("SELECT value FROM auth_config WHERE key = 'outreach_alert_mode'").first();
+      if (r?.value && ['all', 'foreign', 'off'].includes(r.value)) mode = r.value;
+    } catch {}
+  }
+  return mode;
+}
+async function getOutreachVisitsKv(env) {
+  if (!env.KV) return [];
+  try {
+    const list = await env.KV.get('site:outreach:visits', 'json');
+    return Array.isArray(list) ? list : [];
+  } catch { return []; }
+}
+async function dispatchOutreachNotification(env, info) {
+  try {
+    const cfg = await getAlertConfigInternal(env);
+    if (!cfg.tgToken && !cfg.webhookUrl) return;
+    const mmtTime = new Date(info.timestamp || Date.now()).toLocaleTimeString('en-GB', {
+      timeZone: 'Asia/Yangon',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false
+    });
+    const lines = [
+      'Htet Outreach Centre',
+      '📨 Outreach Link Visit',
+      '',
+      `Campaign: ${redactTextSecrets(info.campaignLabel || 'Outreach Link')}`,
+      `Page: ${redactTextSecrets(info.pageLabel || 'Home')}`,
+      `Country: ${redactTextSecrets(info.countryName || 'International')}`,
+      `Source: ${redactTextSecrets(info.sourceLabel || 'Email Outreach')}`,
+      `Time: ${mmtTime} MMT`
+    ];
+    if (info.recipient) lines.push(`Recipient: ${redactTextSecrets(info.recipient)}`);
+    if (info.device || info.location) {
+      const extra = [info.location, info.device].filter(Boolean).join(' · ');
+      if (extra) lines.push(`Client: ${redactTextSecrets(extra)}`);
+    }
+    const textBody = lines.join('\n');
+    const tasks = [];
+    if (cfg.tgToken && cfg.tgChatId) {
+      tasks.push(fetch(`https://api.telegram.org/bot${cfg.tgToken}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chat_id: cfg.tgChatId, text: textBody, disable_web_page_preview: true })
+      }).catch(() => {}));
+    }
+    if (cfg.webhookUrl) {
+      tasks.push(fetch(cfg.webhookUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'User-Agent': 'HtetStudio-OutreachMonitor/1.0' },
+        body: JSON.stringify({ content: textBody, text: textBody, outreach: info })
+      }).catch(() => {}));
+    }
+    await Promise.all(tasks);
+  } catch {}
 }
 async function getVisitorAlertMode(env) {
   let mode = 'foreign';
@@ -2720,6 +2828,12 @@ async function handleAnalyticsVisit(req, env, ctx) {
   const scrollPct = Math.min(100, Math.max(0, Math.round(Number(b.scrollPct || 0))));
   const engagementOnly = Boolean(b.engagementOnly);
   const lang = String(b.lang || '').slice(0, 10);
+  const utmCampaign = sanitizeOutreachField(b.utm_campaign || b.campaign || '');
+  const utmSource = sanitizeOutreachField(b.utm_source || '');
+  const utmMedium = sanitizeOutreachField(b.utm_medium || '').toLowerCase();
+  const utmContent = sanitizeOutreachField(b.utm_content || '');
+  const outreachCode = slugifyOutreachCode(b.oc || b.outreach || '');
+  const isOutreach = Boolean(utmCampaign || outreachCode || utmMedium === 'outreach');
   const day = new Date().toISOString().slice(0, 10);
 
   const work = async () => {
@@ -2728,6 +2842,108 @@ async function handleAnalyticsVisit(req, env, ctx) {
     const country = String(f.country || '').toUpperCase() || 'XX';
     const isForeign = Boolean(country && country !== 'MM' && country !== 'XX');
     const isBotUA = /bot|crawl|spider|slurp|facebookexternalhit|telegrambot|whatsapp|preview|curl|wget|uptime|monitor|headless/i.test(f.ua);
+
+    if (isOutreach && !isBotUA) {
+      const lookupSlug = outreachCode || slugifyOutreachCode(utmCampaign) || slugifyOutreachCode(utmSource) || 'outreach';
+      let matchedCamp = null;
+      if (env.DB) {
+        matchedCamp = await env.DB.prepare('SELECT * FROM outreach_campaigns WHERE slug = ? OR id = ?').bind(lookupSlug, outreachCode || utmCampaign).first().catch(() => null);
+      }
+      if (engagementOnly) {
+        if (env.DB) {
+          await env.DB.prepare('UPDATE outreach_visits SET engaged_sec = MAX(engaged_sec, ?), scroll_pct = MAX(scroll_pct, ?) WHERE ip_hash = ? AND campaign_slug = ? AND path = ?')
+            .bind(engagedSec, scrollPct, f.ipHash, matchedCamp?.slug || lookupSlug, normPath).run().catch(() => {});
+        }
+        if (env.KV) {
+          const kvList = await getOutreachVisitsKv(env);
+          const kvHit = kvList.find(x => x.ipHash === f.ipHash && x.campaignSlug === (matchedCamp?.slug || lookupSlug) && x.path === normPath);
+          if (kvHit) {
+            kvHit.engagedSec = Math.max(Number(kvHit.engagedSec || 0), engagedSec);
+            kvHit.scrollPct = Math.max(Number(kvHit.scrollPct || 0), scrollPct);
+            await env.KV.put('site:outreach:visits', JSON.stringify(kvList.slice(0, 150)), { expirationTtl: 90 * 86400 });
+          }
+        }
+      } else {
+        const nowTs = Date.now();
+        const campaignLabel = matchedCamp?.campaign_name || formatOutreachLabel(utmCampaign || outreachCode || 'Outreach Link');
+        const sourceLabel = formatOutreachLabel(utmSource || matchedCamp?.utm_source || (source !== 'direct' ? source : 'Email Outreach'));
+        const mediumLabel = utmMedium || matchedCamp?.utm_medium || 'outreach';
+        const contentLabel = utmContent || matchedCamp?.utm_content || '';
+        const countryName = countryDisplayName(country);
+        const pageLabel = describeOutreachShortPage(normPath);
+        const visitRec = {
+          id: `ov-${nowTs.toString(36)}-${crypto.randomUUID().slice(0, 6)}`,
+          campaignSlug: matchedCamp?.slug || lookupSlug,
+          campaignName: campaignLabel,
+          category: matchedCamp?.category || 'outreach',
+          recipient: matchedCamp?.recipient || '',
+          utmSource: sourceLabel,
+          utmMedium: mediumLabel,
+          utmContent: contentLabel,
+          path: normPath,
+          pageLabel,
+          itemId,
+          country,
+          countryName,
+          flag: countryCodeToFlag(country),
+          city: f.city,
+          region: f.region,
+          location: f.location,
+          ipMasked: f.ipMasked,
+          ipHash: f.ipHash,
+          device: f.device,
+          asOrganization: f.asOrganization,
+          engagedSec,
+          scrollPct,
+          isForeign,
+          createdAt: nowTs
+        };
+        if (env.DB) {
+          const jobs = [
+            env.DB.prepare(
+              'INSERT INTO outreach_visits (id, campaign_slug, campaign_name, category, recipient, utm_source, utm_medium, utm_content, path, item_id, country, city, region, location, ip_masked, ip_hash, device, as_org, engaged_sec, scroll_pct, is_foreign, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+            ).bind(
+              visitRec.id, visitRec.campaignSlug, visitRec.campaignName, visitRec.category, visitRec.recipient,
+              visitRec.utmSource, visitRec.utmMedium, visitRec.utmContent, normPath, itemId,
+              country, f.city, f.region, f.location, f.ipMasked, f.ipHash, f.device, f.asOrganization,
+              engagedSec, scrollPct, isForeign ? 1 : 0, nowTs
+            ).run().catch(() => {})
+          ];
+          if (matchedCamp?.id) {
+            jobs.push(env.DB.prepare('UPDATE outreach_campaigns SET clicks = clicks + 1, last_visit_at = ? WHERE id = ?').bind(nowTs, matchedCamp.id).run().catch(() => {}));
+          }
+          await Promise.all(jobs);
+        }
+        if (env.KV) {
+          const kvList = await getOutreachVisitsKv(env);
+          kvList.unshift(visitRec);
+          await env.KV.put('site:outreach:visits', JSON.stringify(kvList.slice(0, 150)), { expirationTtl: 90 * 86400 });
+        }
+        const outMode = await getOutreachAlertMode(env);
+        const campNotify = matchedCamp ? Number(matchedCamp.notify) !== 0 : true;
+        const shouldPushOutreach = campNotify && (outMode === 'all' || (outMode === 'foreign' && isForeign));
+        if (shouldPushOutreach) {
+          const dedupeKey = `outreach:alert:${f.ipHash}:${visitRec.campaignSlug}:${normPath}`;
+          const seen = env.KV ? await env.KV.get(dedupeKey) : null;
+          if (!seen) {
+            if (env.KV) await env.KV.put(dedupeKey, '1', { expirationTtl: 600 });
+            await dispatchOutreachNotification(env, {
+              timestamp: nowTs,
+              campaignSlug: visitRec.campaignSlug,
+              campaignLabel,
+              pageLabel,
+              path: normPath,
+              country,
+              countryName,
+              sourceLabel,
+              recipient: visitRec.recipient,
+              location: f.location,
+              device: f.device
+            });
+          }
+        }
+      }
+    }
 
     if (env.DB) {
       if (engagementOnly) {
@@ -2796,7 +3012,7 @@ async function handleAnalyticsVisit(req, env, ctx) {
       } catch {}
     }
 
-    if (engagementOnly || isBotUA) return;
+    if (engagementOnly || isBotUA || isOutreach) return;
 
     const mode = await getVisitorAlertMode(env);
     if (mode === 'off') return;
@@ -2901,6 +3117,160 @@ async function handleGetAnalytics(req, env) {
       avgScrollPct: vCnt > 0 ? Math.round(Number(eng.scr || 0) / vCnt) : 0
     }
   }, 200, req);
+}
+
+/* ==========================================================================
+ * Outreach Analytics (Campaign UTM Tracking & Htet Outreach Centre Alerts)
+ * ======================================================================== */
+async function handleGetOutreachAnalytics(req, env) {
+  await ensureSiteBackendTables(env);
+  const [campsRes, visitsDbRes, visitsKv, alertMode] = await Promise.all([
+    env.DB ? env.DB.prepare('SELECT * FROM outreach_campaigns ORDER BY created_at DESC LIMIT 100').all().catch(() => ({ results: [] })) : Promise.resolve({ results: [] }),
+    env.DB ? env.DB.prepare('SELECT * FROM outreach_visits ORDER BY created_at DESC LIMIT 150').all().catch(() => ({ results: [] })) : Promise.resolve({ results: [] }),
+    getOutreachVisitsKv(env),
+    getOutreachAlertMode(env)
+  ]);
+  const campaigns = (campsRes.results || []).map(c => ({
+    id: c.id,
+    slug: c.slug,
+    campaignName: c.campaign_name,
+    category: c.category || 'fellowship',
+    recipient: c.recipient || '',
+    targetPath: c.target_path || '/about.html',
+    utmSource: c.utm_source || 'email_outreach',
+    utmMedium: c.utm_medium || 'outreach',
+    utmContent: c.utm_content || '',
+    notify: Number(c.notify) !== 0,
+    clicks: Number(c.clicks || 0),
+    lastVisitAt: Number(c.last_visit_at || 0),
+    createdAt: Number(c.created_at || 0)
+  }));
+  const dbVisits = (visitsDbRes.results || []).map(v => ({
+    id: v.id,
+    campaignSlug: v.campaign_slug,
+    campaignName: v.campaign_name,
+    category: v.category || 'outreach',
+    recipient: v.recipient || '',
+    utmSource: v.utm_source || 'Email Outreach',
+    utmMedium: v.utm_medium || 'outreach',
+    utmContent: v.utm_content || '',
+    path: v.path || '/about.html',
+    pageLabel: describeOutreachShortPage(v.path || '/about.html'),
+    itemId: v.item_id || '',
+    country: v.country || 'XX',
+    countryName: countryDisplayName(v.country || 'XX'),
+    flag: countryCodeToFlag(v.country),
+    location: v.location || '',
+    device: v.device || '',
+    engagedSec: Number(v.engaged_sec || 0),
+    scrollPct: Number(v.scroll_pct || 0),
+    isForeign: Boolean(v.is_foreign),
+    createdAt: Number(v.created_at || 0)
+  }));
+  const seen = new Set(dbVisits.map(v => v.id));
+  const visits = [...dbVisits, ...visitsKv.filter(v => v && v.id && !seen.has(v.id))]
+    .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0))
+    .slice(0, 120);
+
+  const countryMap = new Map();
+  const campCountMap = new Map();
+  for (const v of visits) {
+    const cc = v.country || 'XX';
+    countryMap.set(cc, (countryMap.get(cc) || 0) + 1);
+    const cName = v.campaignName || v.campaignSlug || 'Outreach';
+    campCountMap.set(cName, (campCountMap.get(cName) || 0) + 1);
+  }
+  const countries = Array.from(countryMap.entries())
+    .map(([country, views]) => ({ country, countryName: countryDisplayName(country), flag: countryCodeToFlag(country), views, isForeign: country !== 'MM' && country !== 'XX' }))
+    .sort((a, b) => b.views - a.views);
+  const topEntry = Array.from(campCountMap.entries()).sort((a, b) => b[1] - a[1])[0];
+
+  return jsonRes({
+    ok: true,
+    campaigns,
+    visits,
+    countries,
+    alertMode,
+    summary: {
+      totalVisits: Math.max(visits.length, campaigns.reduce((acc, c) => acc + c.clicks, 0)),
+      activeCampaigns: campaigns.length,
+      foreignVisits: visits.filter(v => v.isForeign).length,
+      uniqueCountries: countries.filter(c => c.country !== 'XX').length,
+      topCampaign: topEntry ? `${topEntry[0]} (${topEntry[1]})` : '—'
+    }
+  }, 200, req);
+}
+
+async function handleSaveOutreachCampaign(req, env) {
+  if (!env.DB) return jsonRes({ error: 'DB missing' }, 500, req);
+  await ensureSiteBackendTables(env);
+  const b = await readJson(req);
+  const campaignName = sanitizeOutreachField(b?.campaignName || '');
+  if (!campaignName) return jsonRes({ error: 'Campaign name required' }, 400, req);
+  const slug = slugifyOutreachCode(b?.slug || campaignName) || `camp-${Date.now().toString(36)}`;
+  const id = String(b?.id || `oc-${Date.now().toString(36)}-${crypto.randomUUID().slice(0, 5)}`).slice(0, 64);
+  const category = sanitizeOutreachField(b?.category || 'fellowship').toLowerCase() || 'fellowship';
+  const recipient = sanitizeOutreachField(b?.recipient || '');
+  const targetPath = normalizePublicPagePath(b?.targetPath || '/about.html');
+  const utmSource = sanitizeOutreachField(b?.utmSource || 'email_outreach');
+  const utmMedium = sanitizeOutreachField(b?.utmMedium || 'outreach');
+  const utmContent = sanitizeOutreachField(b?.utmContent || '');
+  const notify = b?.notify === false ? 0 : 1;
+  const now = Date.now();
+
+  await env.DB.prepare(
+    'INSERT OR REPLACE INTO outreach_campaigns (id, slug, campaign_name, category, recipient, target_path, utm_source, utm_medium, utm_content, notify, clicks, last_visit_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE((SELECT clicks FROM outreach_campaigns WHERE id = ?), 0), COALESCE((SELECT last_visit_at FROM outreach_campaigns WHERE id = ?), 0), COALESCE((SELECT created_at FROM outreach_campaigns WHERE id = ?), ?))'
+  ).bind(id, slug, campaignName, category, recipient, targetPath, utmSource, utmMedium, utmContent, notify, id, id, id, now).run();
+
+  const qs = new URLSearchParams({
+    utm_source: utmSource,
+    utm_medium: utmMedium,
+    utm_campaign: slug,
+    ...(utmContent ? { utm_content: utmContent } : {})
+  }).toString();
+  const utmUrl = `https://htet.uk${targetPath}?${qs}`;
+  const shortUrl = `https://htet.uk${targetPath}?oc=${encodeURIComponent(slug)}`;
+  await logAudit(req, env, 'OUTREACH_CAMPAIGN_SAVED', `Saved outreach campaign "${campaignName}" (${slug}) -> ${targetPath}`);
+  return jsonRes({
+    ok: true,
+    campaign: { id, slug, campaignName, category, recipient, targetPath, utmSource, utmMedium, utmContent, notify: Boolean(notify) },
+    utmUrl,
+    shortUrl
+  }, 200, req);
+}
+
+async function handleDeleteOutreachCampaign(req, env, id) {
+  if (!env.DB) return jsonRes({ error: 'DB missing' }, 500, req);
+  await ensureSiteBackendTables(env);
+  await env.DB.prepare('DELETE FROM outreach_campaigns WHERE id = ? OR slug = ?').bind(id, id).run();
+  await logAudit(req, env, 'OUTREACH_CAMPAIGN_DELETED', `Deleted outreach campaign ${id}`);
+  return jsonRes({ ok: true }, 200, req);
+}
+
+async function handleSetOutreachAlertMode(req, env) {
+  if (!env.DB) return jsonRes({ error: 'DB missing' }, 500, req);
+  await ensureSiteBackendTables(env);
+  const b = await readJson(req);
+  if (b?.mode && ['all', 'foreign', 'off'].includes(b.mode)) {
+    await env.DB.prepare('INSERT OR REPLACE INTO auth_config (key, value, updated_at) VALUES (?, ?, ?)').bind('outreach_alert_mode', b.mode, Date.now()).run();
+    await logAudit(req, env, 'OUTREACH_ALERT_MODE_UPDATED', `Set outreach alert mode to ${b.mode}`);
+  }
+  if (b?.sendTest) {
+    const f = await extractClientForensics(req);
+    await dispatchOutreachNotification(env, {
+      timestamp: Date.now(),
+      campaignSlug: slugifyOutreachCode(b?.campaignName || 'fellowship-application'),
+      campaignLabel: sanitizeOutreachField(b?.campaignName || 'Fellowship Application'),
+      pageLabel: sanitizeOutreachField(b?.page || 'About'),
+      country: b?.country || f.country || 'JP',
+      countryName: b?.countryName || countryDisplayName(b?.country || f.country || 'JP'),
+      sourceLabel: sanitizeOutreachField(b?.source || 'Email Outreach'),
+      recipient: sanitizeOutreachField(b?.recipient || ''),
+      location: f.location,
+      device: f.device
+    });
+  }
+  return jsonRes({ ok: true, alertMode: await getOutreachAlertMode(env) }, 200, req);
 }
 
 /* ==========================================================================

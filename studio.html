@@ -378,7 +378,7 @@
         </button>
         <button type="button" data-studio-tab="analytics" class="studio-tab-btn px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 text-muted hover:text-charcoal hover:bg-cream cursor-pointer">
           <i class="ri-bar-chart-grouped-line" aria-hidden="true"></i>
-          <span>Analytics</span>
+          <span>Monitoring &amp; Outreach</span>
         </button>
         <button type="button" data-studio-tab="pages" class="studio-tab-btn px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 text-muted hover:text-charcoal hover:bg-cream cursor-pointer">
           <i class="ri-pages-line" aria-hidden="true"></i>
@@ -409,7 +409,7 @@
         </button>
         <button type="button" data-studio-tab="security" class="studio-tab-btn px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 text-muted hover:text-charcoal hover:bg-cream cursor-pointer">
           <i class="ri-shield-user-line" aria-hidden="true"></i>
-          <span>Security</span>
+          <span>Security Radar</span>
         </button>
       </nav>
 
@@ -1424,6 +1424,32 @@
          TAB 5: ADVANCED PRIVACY ANALYTICS DASHBOARD
          ==================================================================== -->
     <section id="tab-analytics" class="studio-tab-panel hidden space-y-5">
+      <!-- 3-Pillar Monitoring Switcher: Security Radar | Visitor Analytics | Outreach Analytics -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <button type="button" data-monitoring-pillar="visitors" class="mon-pillar-btn text-left p-4 rounded-3xl border-2 border-vermilion bg-card shadow-sm transition-all cursor-pointer">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-serif-editorial text-base font-bold text-charcoal">📊 Visitor Analytics</span>
+            <span class="px-2 py-0.5 rounded-full bg-vermilion/10 text-vermilion text-[10px] font-bold">Readers</span>
+          </div>
+          <p class="text-[11px] text-muted mt-1 leading-relaxed">ပုံမှန်စာဖတ်သူများ၏ စုစုပေါင်းကြည့်ရှုမှု၊ စာပေရောက်ရှိမှု နှင့် နိုင်ငံအလိုက် Engagement</p>
+        </button>
+        <button type="button" data-monitoring-pillar="outreach" class="mon-pillar-btn text-left p-4 rounded-3xl border border-hairline bg-card hover:border-emerald-500/50 transition-all cursor-pointer">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-serif-editorial text-base font-bold text-charcoal">📨 Outreach Analytics</span>
+            <span id="out-tab-badge" class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">UTM Tracking</span>
+          </div>
+          <p class="text-[11px] text-muted mt-1 leading-relaxed">တက္ကသိုလ်၊ Fellowship၊ အယ်ဒီတာများထံ ပေးပို့ထားသော Campaign Link ဝင်ရောက်မှု</p>
+        </button>
+        <button type="button" data-monitoring-pillar="security" class="mon-pillar-btn text-left p-4 rounded-3xl border border-hairline bg-card hover:border-rose-500/50 transition-all cursor-pointer">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-serif-editorial text-base font-bold text-charcoal">🛡️ Security Radar</span>
+            <span class="px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-700 dark:text-rose-300 text-[10px] font-bold">Intrusion</span>
+          </div>
+          <p class="text-[11px] text-muted mt-1 leading-relaxed">Website တိုက်ခိုက်မှု၊ ခွင့်ပြုချက်မရှိသော /studio ဝင်ရောက်မှုနှင့် Audit Radar</p>
+        </button>
+      </div>
+
+      <div id="mon-pane-visitors" class="space-y-5">
       <div class="grid grid-cols-2 lg:grid-cols-6 gap-3.5">
         <div class="bg-card border border-hairline rounded-3xl p-4 sm:p-5">
           <span class="text-xs text-muted">စုစုပေါင်း ကြည့်ရှုမှု</span>
@@ -1503,6 +1529,143 @@
           <div id="ana-keywords-list" class="space-y-2 text-xs pt-2 border-t border-hairline/70"></div>
         </div>
       </div>
+      </div><!-- /mon-pane-visitors -->
+
+      <!-- Pillar 3: Outreach Analytics (UTM Campaign Builder & Htet Outreach Centre Feed) -->
+      <div id="mon-pane-outreach" class="hidden space-y-5">
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <div class="bg-card border border-hairline rounded-3xl p-4 sm:p-5">
+            <span class="text-xs text-muted">📨 Outreach Link Visits</span>
+            <div id="out-total-visits" class="text-2xl sm:text-3xl font-serif-editorial font-bold text-emerald-600 mt-1">0</div>
+          </div>
+          <div class="bg-card border border-hairline rounded-3xl p-4 sm:p-5">
+            <span class="text-xs text-muted">🎯 Active Campaigns</span>
+            <div id="out-active-campaigns" class="text-2xl sm:text-3xl font-serif-editorial font-bold text-charcoal mt-1">0</div>
+          </div>
+          <div class="bg-card border border-hairline rounded-3xl p-4 sm:p-5">
+            <span class="text-xs text-muted">🌍 International / Foreign</span>
+            <div id="out-foreign-visits" class="text-2xl sm:text-3xl font-serif-editorial font-bold text-sky-600 dark:text-sky-400 mt-1">0</div>
+          </div>
+          <div class="bg-card border border-hairline rounded-3xl p-4 sm:p-5">
+            <span class="text-xs text-muted">🏆 Top Campaign</span>
+            <div id="out-top-campaign" class="text-sm sm:text-base font-serif-editorial font-bold text-vermilion mt-2 truncate">—</div>
+          </div>
+        </div>
+
+        <!-- Htet Outreach Centre Controls + Sample Preview -->
+        <div class="bg-card border border-hairline rounded-3xl p-5 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 class="font-serif-editorial text-lg font-bold flex items-center gap-2">
+              <i class="ri-mail-send-line text-emerald-600" aria-hidden="true"></i>
+              <span>Htet Outreach Centre — Real-Time Campaign Alerting</span>
+            </h3>
+            <p class="text-xs text-muted mt-0.5">ပညာရေးအဖွဲ့အစည်း၊ Fellowship၊ တက္ကသိုလ်နှင့် အယ်ဒီတာများထံ ပေးပို့ထားသော UTM Link များ ဖွင့်ကြည့်သည့်အခါ Telegram မှတစ်ဆင့် ချက်ချင်း အကြောင်းကြားပေးပါမည်။</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <select id="out-alert-mode" aria-label="Outreach Push Alert Mode" class="studio-focusable px-3 py-1.5 rounded-xl bg-cream border border-hairline font-semibold text-charcoal cursor-pointer">
+              <option value="all">📨 All Outreach Visits (Push ON)</option>
+              <option value="foreign">🌍 Foreign Outreach Only (Push ON)</option>
+              <option value="off">🔕 Silent Log Only</option>
+            </select>
+            <button id="btn-outreach-test-alert" type="button" class="studio-focusable px-3 py-1.5 rounded-xl bg-emerald-600 text-white font-bold cursor-pointer hover:opacity-95">📨 Test Notification</button>
+            <button id="btn-refresh-outreach" type="button" class="studio-focusable px-3 py-1.5 rounded-xl bg-cream border border-hairline font-semibold cursor-pointer">↻ Refresh</button>
+          </div>
+        </div>
+
+        <!-- Campaign Link Builder (UTM + Short ?oc= Link) -->
+        <div class="bg-card border border-hairline rounded-3xl p-5 sm:p-6 space-y-4">
+          <div>
+            <h3 class="font-serif-editorial text-lg font-bold">🔗 Campaign UTM Link Builder (တက္ကသိုလ် / Fellowship / Editor)</h3>
+            <p class="text-xs text-muted mt-0.5">Email, CV PDF, Fellowship Portal သို့မဟုတ် မိတ်ဆက်စာတွင် ထည့်ပေးမည့် Trackable Link ဖန်တီးပါ</p>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+            <div>
+              <label for="out-category" class="block font-bold text-charcoal mb-1">Category</label>
+              <select id="out-category" class="studio-focusable w-full px-3 py-2 rounded-xl bg-cream border border-hairline font-semibold">
+                <option value="fellowship">🎓 Fellowship Program</option>
+                <option value="university">🏛️ University / Admissions</option>
+                <option value="editor">📰 Journal / Editor</option>
+                <option value="researcher">🔬 Researcher / Scholar</option>
+                <option value="custom">✉️ Custom Outreach</option>
+              </select>
+            </div>
+            <div>
+              <label for="out-camp-name" class="block font-bold text-charcoal mb-1">Campaign Name *</label>
+              <input id="out-camp-name" type="text" placeholder="e.g. Fellowship Application" class="studio-field studio-focusable w-full px-3 py-2 rounded-xl bg-cream border border-hairline">
+            </div>
+            <div>
+              <label for="out-target-path" class="block font-bold text-charcoal mb-1">Target Page</label>
+              <select id="out-target-path" class="studio-focusable w-full px-3 py-2 rounded-xl bg-cream border border-hairline font-semibold">
+                <option value="/about.html">👤 About (/about.html)</option>
+                <option value="/index.html">🏠 Home (/index.html)</option>
+                <option value="/publications.html">📚 Publications (/publications.html)</option>
+                <option value="/articles.html">📝 Articles (/articles.html)</option>
+                <option value="/contact.html">✉️ Contact (/contact.html)</option>
+                <option value="/glossary.html">📖 Glossary (/glossary.html)</option>
+              </select>
+            </div>
+            <div>
+              <label for="out-utm-source" class="block font-bold text-charcoal mb-1">Source (ပေးပို့ရာလမ်းကြောင်း)</label>
+              <select id="out-utm-source" class="studio-focusable w-full px-3 py-2 rounded-xl bg-cream border border-hairline font-semibold">
+                <option value="Email Outreach">📧 Email Outreach</option>
+                <option value="PDF CV / Portfolio">📄 PDF CV / Portfolio</option>
+                <option value="Application Portal">📝 Application Portal</option>
+                <option value="LinkedIn">💼 LinkedIn</option>
+                <option value="Academic Referral">🤝 Academic Referral</option>
+                <option value="Telegram Direct">✈️ Telegram Direct</option>
+              </select>
+            </div>
+            <div>
+              <label for="out-recipient" class="block font-bold text-charcoal mb-1">Recipient / Institution (Optional)</label>
+              <input id="out-recipient" type="text" placeholder="e.g. Kyoto University / Fulbright" class="studio-field studio-focusable w-full px-3 py-2 rounded-xl bg-cream border border-hairline">
+            </div>
+            <div>
+              <label for="out-slug" class="block font-bold text-charcoal mb-1">Campaign Slug (Auto if empty)</label>
+              <input id="out-slug" type="text" placeholder="e.g. fellowship-application" class="studio-field studio-focusable w-full px-3 py-2 rounded-xl bg-cream border border-hairline font-mono">
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <label class="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
+              <input id="out-notify-chk" type="checkbox" checked class="accent-emerald-600">
+              <span>Telegram &amp; Webhook မှ ချက်ချင်း Push Alert ပို့ရန်</span>
+            </label>
+            <button id="btn-create-outreach-link" type="button" class="studio-focusable px-5 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold cursor-pointer hover:opacity-95 shadow-sm">+ Generate &amp; Save Outreach Link</button>
+          </div>
+
+          <div id="out-generated-box" class="hidden p-4 rounded-2xl bg-cream border border-emerald-500/35 space-y-2.5 text-xs">
+            <div class="font-bold text-emerald-700 dark:text-emerald-300">✓ Outreach Campaign Links Ready</div>
+            <div class="flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
+              <input id="out-generated-utm" type="text" readonly aria-label="Full UTM URL" class="flex-1 px-3 py-2 rounded-xl bg-card border border-hairline font-mono text-[11px]">
+              <button id="btn-copy-out-utm" type="button" class="px-3.5 py-2 rounded-xl bg-vermilion text-white font-bold cursor-pointer shrink-0">📋 Copy Full UTM</button>
+            </div>
+            <div class="flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
+              <input id="out-generated-short" type="text" readonly aria-label="Short Outreach URL" class="flex-1 px-3 py-2 rounded-xl bg-card border border-hairline font-mono text-[11px]">
+              <button id="btn-copy-out-short" type="button" class="px-3.5 py-2 rounded-xl bg-charcoal text-ivory font-bold cursor-pointer shrink-0">📋 Copy Short Link (?oc=)</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Saved Campaigns & Live Outreach Visits Feed -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div class="lg:col-span-5 bg-card border border-hairline rounded-3xl p-5 space-y-3">
+            <h3 class="font-serif-editorial text-lg font-bold">🎯 Saved Outreach Campaigns</h3>
+            <div id="out-campaigns-list" class="space-y-2.5 max-h-[28rem] overflow-y-auto studio-scroll text-xs">
+              <p class="text-muted">Campaign မရှိသေးပါ — အပေါ်တွင် အသစ်ဖန်တီးနိုင်ပါသည်။</p>
+            </div>
+          </div>
+          <div class="lg:col-span-7 bg-card border border-hairline rounded-3xl p-5 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="font-serif-editorial text-lg font-bold">📨 Live Outreach Link Visits</h3>
+              <select id="out-visit-filter" aria-label="Filter Outreach Visits" class="studio-focusable px-3 py-1.5 rounded-xl bg-cream border border-hairline text-xs font-semibold cursor-pointer">
+                <option value="all">All Campaigns</option>
+              </select>
+            </div>
+            <div id="out-visits-feed" class="space-y-2.5 max-h-[28rem] overflow-y-auto studio-scroll text-xs">
+              <p class="text-muted">Outreach Link ဝင်ရောက်မှု မှတ်တမ်း မရှိသေးပါ။</p>
+            </div>
+          </div>
+        </div>
+      </div><!-- /mon-pane-outreach -->
     </section>
 
     <!-- ======================================================================
@@ -1835,6 +1998,19 @@
          TAB 6: HTET SECURITY CENTRE (AUDIT, THREAT RADAR, LOCKDOWN & BACKUP)
          ==================================================================== -->
     <section id="tab-security" class="studio-tab-panel hidden space-y-5">
+      <div class="bg-card border border-hairline rounded-3xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="font-serif-editorial text-lg font-bold flex items-center gap-2 text-rose-700 dark:text-rose-300">
+            <i class="ri-radar-line" aria-hidden="true"></i>
+            <span>🛡️ Security Radar — Intrusion, Attacks &amp; Access Control</span>
+          </h2>
+          <p class="text-xs text-muted mt-0.5">Website တိုက်ခိုက်မှု၊ ခွင့်ပြုချက်မရှိသော ဝင်ရောက်မှုနှင့် Audit Log များ (Visitor &amp; Outreach Analytics တို့နှင့် သီးခြားခွဲထားသည်)</p>
+        </div>
+        <div class="flex flex-wrap gap-2 text-xs">
+          <button type="button" data-jump-monitoring="visitors" class="studio-focusable px-3 py-1.5 rounded-xl bg-cream border border-hairline font-semibold hover:border-vermilion/40 cursor-pointer">📊 Visitor Analytics</button>
+          <button type="button" data-jump-monitoring="outreach" class="studio-focusable px-3 py-1.5 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 font-bold cursor-pointer">📨 Outreach Analytics</button>
+        </div>
+      </div>
 
       <!-- P0 Domain, Backend & Security Audit + Cloud Backup/Restore Row -->
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
@@ -2707,7 +2883,7 @@
       <span class="flex items-center gap-2"><i class="ri-calendar-event-line text-vermilion" aria-hidden="true"></i>Calendar</span>
     </button>
     <button type="button" role="menuitem" data-menu-tab="analytics" class="studio-tb-menu-item font-semibold">
-      <span class="flex items-center gap-2"><i class="ri-bar-chart-grouped-line text-vermilion" aria-hidden="true"></i>Analytics &amp; Visitors</span>
+      <span class="flex items-center gap-2"><i class="ri-bar-chart-grouped-line text-vermilion" aria-hidden="true"></i>Monitoring (Visitors &amp; Outreach)</span>
     </button>
     <button type="button" role="menuitem" data-menu-tab="pages" class="studio-tb-menu-item font-semibold">
       <span class="flex items-center gap-2"><i class="ri-pages-line text-vermilion" aria-hidden="true"></i>Pages CMS &amp; Inbox</span>
@@ -2730,7 +2906,7 @@
       <span class="flex items-center gap-2"><i class="ri-telegram-fill text-[#2AABEE]" aria-hidden="true"></i>Bot &amp; Readers</span>
     </button>
     <button type="button" role="menuitem" data-menu-tab="security" class="studio-tb-menu-item font-semibold">
-      <span class="flex items-center gap-2"><i class="ri-shield-user-line text-vermilion" aria-hidden="true"></i>Security Centre</span>
+      <span class="flex items-center gap-2"><i class="ri-shield-user-line text-vermilion" aria-hidden="true"></i>Security Radar</span>
     </button>
   </div>
 
@@ -2820,7 +2996,7 @@
   </div>
 
   <script src="js/theme.js"></script>
-  <script src="js/data-loader.js?v=9.7"></script>
+  <script src="js/data-loader.js?v=10.1"></script>
   <script src="js/nara-g2p.js?v=2.0"></script>
   <script src="js/nara-tts.js?v=8.2"></script>
   <script src="js/studio-progress.js?v=9.6"></script>
@@ -2831,6 +3007,6 @@
   <script src="js/studio-export.js?v=9.0"></script>
   <script src="js/studio-local.js?v=9.6" defer></script>
   <script src="js/studio-voice.js?v=9.6" defer></script>
-  <script src="js/studio.js?v=9.8" defer></script>
+  <script src="js/studio.js?v=10.1" defer></script>
 </body>
 </html>
