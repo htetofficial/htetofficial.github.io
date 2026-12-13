@@ -42,7 +42,11 @@
     vaultPassphrase: '',
     vaultItems: [],
     vaultAutoLockTimer: 0,
-    lastRecoveryCodes: []
+    lastRecoveryCodes: [],
+    visitorFilter: 'all',
+    lastVisitors: [],
+    sitePages: {},
+    contactMessages: []
   };
 
   const $ = (sel) => document.querySelector(sel);
@@ -235,6 +239,7 @@
       media: 'Media',
       calendar: 'Calendar',
       analytics: 'Analytics',
+      pages: 'Pages & Inbox',
       vault: 'Vault',
       local: 'Local + AI',
       voice: 'Voice & Models',
@@ -2058,6 +2063,7 @@
       loadLibraryAndSiteItems(),
       refreshMediaLibrary(),
       refreshAnalyticsTab(),
+      refreshPagesAndInbox(),
       refreshSecurityTab(true),
       refreshCloudDrafts()
     ]);
@@ -2363,16 +2369,78 @@
   /* ========================================================================
    * Analytics, Security Self-Audit & Backup/Restore
    * ====================================================================== */
+  function renderVisitorsFeed() {
+    const feedEl = $('#ana-visitors-feed');
+    if (!feedEl) return;
+    const all = Array.isArray(state.lastVisitors) ? state.lastVisitors : [];
+    const list = all.filter(v => {
+      if (state.visitorFilter === 'foreign') return Boolean(v.isForeign);
+      if (state.visitorFilter === 'about') return v.path === '/about.html' || v.path === '/contact.html';
+      return true;
+    });
+    if (!list.length) {
+      feedEl.innerHTML = `<div class="p-4 rounded-2xl bg-cream border border-hairline text-muted text-xs">${
+        state.visitorFilter === 'foreign'
+          ? 'နိုင်ငံခြား (Foreign) မှ ဝင်ရောက်သူ မှတ်တမ်း မရှိသေးပါ (သို့) စတင်မှတ်တမ်းတင်နေဆဲဖြစ်ပါသည်။'
+          : 'Public page ဝင်ရောက်သူ မှတ်တမ်း မရှိသေးပါ။'
+      }</div>`;
+      return;
+    }
+    feedEl.innerHTML = list.map(v => {
+      const dt = v.timestamp ? new Date(v.timestamp).toLocaleString('en-GB', { timeZone: 'Asia/Yangon', hour12: false }) : '';
+      const badgeCls = v.isForeign
+        ? 'bg-sky-600 text-white'
+        : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25';
+      const engMeta = (v.engagedSec > 0 || v.scrollPct > 0) ? ` · ⏱️ ${v.engagedSec || 0}s (${v.scrollPct || 0}% scroll)` : '';
+      return `
+        <div class="p-3 rounded-2xl bg-cream border ${v.isForeign ? 'border-sky-500/35' : 'border-hairline'} flex flex-wrap items-start justify-between gap-2">
+          <div class="space-y-1 min-w-0 flex-1">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${badgeCls}">${escapeHtml(v.flag || '🌐')} ${escapeHtml(v.country || 'XX')}${v.isForeign ? ' FOREIGN' : ' MM'}</span>
+              <span class="font-bold text-charcoal">${escapeHtml(v.location || 'Unknown Location')}</span>
+              <span class="px-2 py-0.5 rounded-md bg-card border border-hairline font-mono text-[10px] text-vermilion font-bold">${escapeHtml(v.path || '/')}</span>
+              ${v.itemId ? `<span class="text-[10px] font-mono text-muted truncate max-w-[160px]">· ${escapeHtml(v.itemId)}</span>` : ''}
+            </div>
+            <div class="text-[11px] text-muted flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span>💻 ${escapeHtml(v.device || 'Browser')}</span>
+              <span>🌐 ${escapeHtml(v.asOrganization || (v.asn ? `AS${v.asn}` : 'Unknown ISP'))}</span>
+              <span>🔗 ${escapeHtml(v.source || 'direct')}</span>
+              <span>${escapeHtml(v.ipMasked || 'hidden')}${escapeHtml(engMeta)}</span>
+            </div>
+          </div>
+          <time class="text-[10px] font-mono text-muted shrink-0">${escapeHtml(dt)} MMT</time>
+        </div>`;
+    }).join('');
+  }
+
   async function refreshAnalyticsTab() {
     try {
       const data = await apiFetch('/api/admin/analytics');
       state.viewCounts = {};
       (data.top || []).forEach(r => { if (r.item_id) state.viewCounts[r.item_id] = r.views; });
+      state.lastVisitors = Array.isArray(data.visitors) ? data.visitors : [];
       $('#ana-total-views').textContent = String(data.totalViews || 0);
+      if ($('#ana-foreign-views')) $('#ana-foreign-views').textContent = String(data.foreignViewsTotal || 0);
+      if ($('#ana-about-views')) $('#ana-about-views').textContent = String(data.aboutViewsTotal || 0);
+      if ($('#ana-visitor-alert-mode') && data.visitorAlertMode) {
+        $('#ana-visitor-alert-mode').value = data.visitorAlertMode;
+      }
       const totalCloud = (state.adminItems.articles?.length || 0) + (state.adminItems.posts?.length || 0) + (state.adminItems.publications?.length || 0);
       $('#ana-cloud-items').textContent = String(totalCloud);
       const eng = data.engagement || {};
       if ($('#ana-engagement')) $('#ana-engagement').textContent = `${eng.avgEngagedSec || 0}s · ${eng.avgScrollPct || 0}%`;
+
+      if ($('#ana-countries-list')) {
+        const cList = data.countries || [];
+        $('#ana-countries-list').innerHTML = cList.length
+          ? cList.map(c => `<div class="flex items-center justify-between py-1.5 border-b border-hairline/60">
+              <span class="flex items-center gap-2 font-medium">${escapeHtml(c.flag || '🌐')} <span class="font-mono font-bold">${escapeHtml(c.country)}</span> ${c.isForeign ? '<span class="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-700 dark:text-sky-300 text-[9px] font-bold">FOREIGN</span>' : ''}</span>
+              <strong>${c.views} views</strong>
+            </div>`).join('')
+          : '<p class="text-muted">နိုင်ငံအလိုက် မှတ်တမ်းမရှိသေးပါ။</p>';
+      }
+
+      renderVisitorsFeed();
 
       $('#ana-top-list').innerHTML = (data.top || []).length
         ? data.top.map(r => `<div class="flex justify-between py-1.5 border-b border-hairline/60"><span class="font-mono truncate pr-3">${escapeHtml(r.path)}${r.item_id ? ` · ${escapeHtml(r.item_id)}` : ''}</span><strong>${r.views}</strong></div>`).join('')
@@ -2387,6 +2455,151 @@
         ? data.keywords.map(r => `<div class="flex justify-between py-1.5 border-b border-hairline/60"><span>#${escapeHtml(r.keyword)}</span><strong>${r.views}</strong></div>`).join('')
         : '<p class="text-muted">Search keyword မှတ်တမ်း မရှိသေးပါ။</p>';
     } catch {}
+  }
+
+  function populatePageCmsForm(slug) {
+    const data = state.sitePages?.[slug] || {};
+    $('#cms-pane-about')?.classList.toggle('hidden', slug !== 'about');
+    $('#cms-pane-banner')?.classList.toggle('hidden', !['home', 'contact', 'global'].includes(slug));
+    $('#cms-pane-glossary')?.classList.toggle('hidden', slug !== 'glossary');
+    $('#pg-banner-active-wrap')?.classList.toggle('hidden', slug !== 'global');
+
+    if (slug === 'about') {
+      if ($('#pg-about-status-mm')) $('#pg-about-status-mm').value = data.status_mm || '';
+      if ($('#pg-about-status-en')) $('#pg-about-status-en').value = data.status_en || '';
+      if ($('#pg-about-p1-mm')) $('#pg-about-p1-mm').value = data.bio_p1_mm || '';
+      if ($('#pg-about-p1-en')) $('#pg-about-p1-en').value = data.bio_p1_en || '';
+      if ($('#pg-about-notice-mm')) $('#pg-about-notice-mm').value = data.notice_mm || '';
+      if ($('#pg-about-notice-en')) $('#pg-about-notice-en').value = data.notice_en || '';
+    } else if (slug === 'glossary') {
+      if ($('#pg-glossary-json')) $('#pg-glossary-json').value = JSON.stringify(Array.isArray(data.extra_terms) ? data.extra_terms : [], null, 2);
+    } else if (slug === 'contact') {
+      if ($('#pg-banner-mm')) $('#pg-banner-mm').value = data.sla_mm || '';
+      if ($('#pg-banner-en')) $('#pg-banner-en').value = data.sla_en || '';
+      if ($('#pg-banner-link')) $('#pg-banner-link').value = '';
+    } else {
+      if ($('#pg-banner-active')) $('#pg-banner-active').checked = Boolean(data.banner_active);
+      if ($('#pg-banner-mm')) $('#pg-banner-mm').value = data.banner_mm || '';
+      if ($('#pg-banner-en')) $('#pg-banner-en').value = data.banner_en || '';
+      if ($('#pg-banner-link')) $('#pg-banner-link').value = data.banner_link || '';
+    }
+  }
+
+  function renderContactInbox() {
+    const listEl = $('#pages-contact-inbox-list');
+    const msgs = Array.isArray(state.contactMessages) ? state.contactMessages : [];
+    const unread = msgs.filter(m => m.status !== 'read').length;
+    if ($('#pages-inbox-count')) $('#pages-inbox-count').textContent = `${unread} Unread / ${msgs.length}`;
+    [$('#tab-inbox-badge'), $('#menu-inbox-badge')].forEach(b => {
+      if (!b) return;
+      b.classList.toggle('hidden', unread === 0);
+      b.textContent = String(unread);
+    });
+    if (!listEl) return;
+    if (!msgs.length) {
+      listEl.innerHTML = '<div class="p-4 rounded-2xl bg-cream border border-hairline text-muted text-xs">contact.html မှ ပေးပို့ထားသော စာလွှာ မရှိသေးပါ။</div>';
+      return;
+    }
+    listEl.innerHTML = '';
+    msgs.forEach(m => {
+      const isUnread = m.status !== 'read';
+      const dt = m.created_at ? new Date(Number(m.created_at)).toLocaleString('en-GB', { timeZone: 'Asia/Yangon', hour12: false }) : '';
+      const card = document.createElement('article');
+      card.className = `p-3.5 rounded-2xl border ${isUnread ? 'border-vermilion/50 bg-vermilion/5' : 'border-hairline bg-cream'} space-y-2`;
+      card.innerHTML = `
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <div class="min-w-0">
+            <div class="font-bold text-charcoal flex items-center gap-1.5 flex-wrap">
+              ${isUnread ? '<span class="px-1.5 py-0.5 rounded bg-vermilion text-white text-[9px] font-bold">NEW</span>' : ''}
+              <span>${escapeHtml(m.name || 'Visitor')}</span>
+              <span class="px-1.5 py-0.5 rounded bg-card border border-hairline text-[10px] font-mono">${escapeHtml(m.country || 'XX')}${m.city ? ` · ${escapeHtml(m.city)}` : ''}</span>
+            </div>
+            <div class="text-[11px] font-mono text-muted truncate">${escapeHtml(m.email || 'No email')} · Topic: ${escapeHtml(m.subject || 'general')}</div>
+          </div>
+          <time class="text-[10px] font-mono text-muted shrink-0">${escapeHtml(dt)}</time>
+        </div>
+        <p class="text-xs text-charcoal whitespace-pre-wrap leading-relaxed bg-card p-2.5 rounded-xl border border-hairline/70">${escapeHtml(m.message || '')}</p>
+        <div class="flex flex-wrap items-center justify-between gap-2 text-[10px] text-muted">
+          <span class="truncate">${escapeHtml(m.device || 'Device')} · ${escapeHtml(m.as_org || m.ip_masked || '')}</span>
+          <div class="flex items-center gap-1.5 shrink-0">
+            ${m.email ? `<a href="mailto:${encodeURIComponent(m.email)}?subject=${encodeURIComponent('Re: ' + (m.subject || 'Htet Official'))}" class="px-2 py-1 rounded-lg bg-card border border-hairline font-bold text-charcoal hover:border-vermilion">↩ Reply</a>` : ''}
+            <button type="button" class="msg-toggle-btn px-2 py-1 rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 font-bold cursor-pointer">${isUnread ? '✓ Mark Read' : '↺ Mark Unread'}</button>
+            <button type="button" class="msg-del-btn px-2 py-1 rounded-lg bg-rose-500/10 text-rose-700 border border-rose-500/25 font-bold cursor-pointer">🗑 Delete</button>
+          </div>
+        </div>`;
+      card.querySelector('.msg-toggle-btn').addEventListener('click', async () => {
+        try {
+          await apiFetch(`/api/admin/messages/${encodeURIComponent(m.id)}/read`, {
+            method: 'POST',
+            body: JSON.stringify({ status: isUnread ? 'read' : 'unread' })
+          });
+          await refreshPagesAndInbox();
+        } catch (err) { toast(err.message, 'error'); }
+      });
+      card.querySelector('.msg-del-btn').addEventListener('click', async () => {
+        if (!window.confirm('ဤစာလွှာကို ဖျက်သိမ်းမည်လား?')) return;
+        try {
+          await apiFetch(`/api/admin/messages/${encodeURIComponent(m.id)}`, { method: 'DELETE' });
+          await refreshPagesAndInbox();
+        } catch (err) { toast(err.message, 'error'); }
+      });
+      listEl.appendChild(card);
+    });
+  }
+
+  async function refreshPagesAndInbox() {
+    try {
+      const res = await apiFetch('/api/admin/pages');
+      state.sitePages = res.pages || {};
+      state.contactMessages = res.messages || [];
+      populatePageCmsForm($('#page-cms-slug')?.value || 'about');
+      renderContactInbox();
+    } catch {}
+  }
+
+  async function saveCurrentPageCms() {
+    const slug = $('#page-cms-slug')?.value || 'about';
+    let payload = {};
+    if (slug === 'about') {
+      payload = {
+        status_mm: $('#pg-about-status-mm')?.value.trim() || '',
+        status_en: $('#pg-about-status-en')?.value.trim() || '',
+        bio_p1_mm: $('#pg-about-p1-mm')?.value.trim() || '',
+        bio_p1_en: $('#pg-about-p1-en')?.value.trim() || '',
+        notice_mm: $('#pg-about-notice-mm')?.value.trim() || '',
+        notice_en: $('#pg-about-notice-en')?.value.trim() || ''
+      };
+    } else if (slug === 'glossary') {
+      let parsed = [];
+      const raw = ($('#pg-glossary-json')?.value || '').trim();
+      if (raw) {
+        try { parsed = JSON.parse(raw); } catch { return toast('Glossary JSON format မှားယွင်းနေပါသည်', 'error'); }
+        if (!Array.isArray(parsed)) return toast('Glossary JSON သည် Array `[...]` ဖြစ်ရပါမည်', 'error');
+      }
+      payload = { extra_terms: parsed };
+    } else if (slug === 'contact') {
+      payload = {
+        sla_mm: $('#pg-banner-mm')?.value.trim() || '',
+        sla_en: $('#pg-banner-en')?.value.trim() || ''
+      };
+    } else {
+      payload = {
+        banner_active: Boolean($('#pg-banner-active')?.checked),
+        banner_mm: $('#pg-banner-mm')?.value.trim() || '',
+        banner_en: $('#pg-banner-en')?.value.trim() || '',
+        banner_link: $('#pg-banner-link')?.value.trim() || ''
+      };
+    }
+    try {
+      await apiFetch(`/api/admin/pages/${encodeURIComponent(slug)}`, {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      });
+      state.sitePages[slug] = payload;
+      toast(`☁️ Saved "${slug}" Live Backend config to Cloudflare D1 ✓`, 'ok');
+    } catch (err) {
+      toast(err.message, 'error');
+    }
   }
 
   async function refreshR2Backups() {
@@ -2712,6 +2925,7 @@
     if (tabName === 'media') refreshMediaLibrary();
     if (tabName === 'calendar') renderCalendar();
     if (tabName === 'analytics') refreshAnalyticsTab();
+    if (tabName === 'pages') refreshPagesAndInbox();
     if (tabName === 'local') localController?.refreshStatusAndFiles?.();
     if (tabName === 'voice') voiceController?.syncPreferencesFromMac?.();
     if (tabName === 'downloads') global.HtetStudioProgress?.refreshRemoteJobs?.();
@@ -4093,6 +4307,42 @@
         await refreshSecurityTab(false);
       } catch (err) { toast(err.message, 'error'); }
     });
+
+    // Global & Foreign Visitor Monitor Controls + Public Pages CMS
+    document.querySelectorAll('[data-visitor-filter]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.visitorFilter = btn.getAttribute('data-visitor-filter') || 'all';
+        document.querySelectorAll('.vis-filter-btn').forEach(b => {
+          const on = b === btn;
+          b.className = on
+            ? 'vis-filter-btn px-3 py-1 rounded-full bg-vermilion text-white font-bold cursor-pointer'
+            : 'vis-filter-btn px-3 py-1 rounded-full bg-cream border border-hairline text-charcoal font-semibold cursor-pointer';
+        });
+        renderVisitorsFeed();
+      });
+    });
+    $('#ana-visitor-alert-mode')?.addEventListener('change', async (e) => {
+      try {
+        await apiFetch('/api/admin/security/visitor-alert-mode', {
+          method: 'POST',
+          body: JSON.stringify({ mode: e.target.value })
+        });
+        toast(`🌍 Visitor Alert Mode updated: ${e.target.value} ✓`, 'ok');
+      } catch (err) { toast(err.message, 'error'); }
+    });
+    $('#btn-ana-test-foreign-alert')?.addEventListener('click', async () => {
+      try {
+        await apiFetch('/api/admin/security/visitor-alert-mode', {
+          method: 'POST',
+          body: JSON.stringify({ sendTest: true })
+        });
+        toast('🔔 Test Foreign Visitor Alert sent ✓', 'ok');
+      } catch (err) { toast(err.message, 'error'); }
+    });
+    $('#btn-refresh-visitors')?.addEventListener('click', refreshAnalyticsTab);
+    $('#page-cms-slug')?.addEventListener('change', (e) => populatePageCmsForm(e.target.value));
+    $('#btn-save-page-cms')?.addEventListener('click', saveCurrentPageCms);
+    $('#btn-refresh-pages-cms')?.addEventListener('click', refreshPagesAndInbox);
 
     // Recovery Code Login & Emergency Lockdown Deactivate on Lock Gate
     $('#btn-toggle-recovery-login')?.addEventListener('click', () => {

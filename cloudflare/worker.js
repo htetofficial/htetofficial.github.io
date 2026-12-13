@@ -154,6 +154,10 @@ async function handleApi(request, url, env, ctx) {
     return jsonRes(await getPublicFeed(env), 200, request);
   }
 
+  if (path === '/api/public/pages' && (method === 'GET' || method === 'HEAD')) {
+    return jsonRes(await getPublicPagesPayload(env), 200, request);
+  }
+
   if (path === '/api/public/preview' && method === 'GET') {
     return handlePublicPreview(request, url, env);
   }
@@ -164,6 +168,17 @@ async function handleApi(request, url, env, ctx) {
 
   if (path === '/api/analytics/visit' && method === 'POST') {
     return handleAnalyticsVisit(request, env, ctx);
+  }
+
+  if (path === '/api/contact/submit' && method === 'POST') {
+    if ((request.headers.get('Sec-Fetch-Site') || '').toLowerCase() === 'cross-site') {
+      return jsonRes({ error: 'Blocked cross-site request' }, 403, request);
+    }
+    const origin = request.headers.get('Origin');
+    if (origin && origin !== url.origin && !isOriginAllowed(origin)) {
+      return jsonRes({ error: 'Untrusted origin' }, 403, request);
+    }
+    return handleContactSubmit(request, env, ctx);
   }
 
   if (method !== 'GET' && method !== 'HEAD') {
@@ -369,6 +384,20 @@ async function handleApi(request, url, env, ctx) {
   }
   if (path === '/api/admin/security/self-audit' && method === 'GET') return handleSecuritySelfAudit(request, url, env, session);
   if (path === '/api/admin/analytics' && method === 'GET') return handleGetAnalytics(request, env);
+  if (path === '/api/admin/visitors' && method === 'GET') return handleGetVisitors(request, env);
+  if (path === '/api/admin/security/visitor-alert-mode' && method === 'POST') return handleSetVisitorAlertMode(request, env);
+  if (path === '/api/admin/pages' && method === 'GET') return handleGetAdminPages(request, env);
+  if (path.startsWith('/api/admin/pages/') && method === 'POST') {
+    return handleSaveSitePage(request, env, decodeURIComponent(path.slice(17)));
+  }
+  if (path === '/api/admin/messages' && method === 'GET') return handleGetContactMessages(request, env);
+  if (path.startsWith('/api/admin/messages/') && path.endsWith('/read') && method === 'POST') {
+    const id = decodeURIComponent(path.slice(20, -5));
+    return handleMarkContactMessage(request, env, id);
+  }
+  if (path.startsWith('/api/admin/messages/') && method === 'DELETE') {
+    return handleDeleteContactMessage(request, env, decodeURIComponent(path.slice(20)));
+  }
 
   return jsonRes({ error: 'Endpoint not found' }, 404, request);
 }
@@ -2562,57 +2591,395 @@ async function handleSecuritySelfAudit(req, url, env, session) {
 }
 
 /* ==========================================================================
- * Privacy-Preserving Analytics
+ * Privacy-Preserving Analytics, Foreign Visitor Radar & Public Pages Backend
  * ======================================================================== */
+function countryCodeToFlag(cc = '') {
+  const c = String(cc || '').trim().toUpperCase();
+  if (!/^[A-Z]{2}$/.test(c) || c === 'XX') return '🌐';
+  return String.fromCodePoint(...[...c].map(ch => 0x1F1E6 + ch.charCodeAt(0) - 65));
+}
+function normalizePublicPagePath(rawPath = '') {
+  let p = String(rawPath || '/').split('?')[0].trim().slice(0, 160) || '/';
+  if (p === '/' || p === '') return '/index.html';
+  if (!p.startsWith('/')) p = `/${p}`;
+  if (!/\.[a-z0-9]+$/i.test(p) && !p.startsWith('/api/')) p = `${p.replace(/\/+$/, '')}.html`;
+  return p;
+}
+function describePublicPage(normPath) {
+  const map = {
+    '/index.html': 'Home Page',
+    '/about.html': 'About Author (/about.html)',
+    '/contact.html': 'Contact Page (/contact.html)',
+    '/articles.html': 'Articles Archive',
+    '/article.html': 'Article Reader',
+    '/publications.html': 'Publications & Books',
+    '/journal.html': 'Journal Feed',
+    '/glossary.html': 'Philosophy & Politics Glossary',
+    '/dictionary.html': 'Multilingual Dictionary',
+    '/translate.html': 'AI Translate Desk',
+    '/technology.html': 'Technology Stack'
+  };
+  return map[normPath] || normPath;
+}
+async function ensureSiteBackendTables(env) {
+  if (!env.DB) return;
+  await Promise.all([
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS site_pages (slug TEXT PRIMARY KEY, payload TEXT NOT NULL, updated_at INTEGER)`).run().catch(() => {}),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS contact_messages (id TEXT PRIMARY KEY, name TEXT, email TEXT, subject TEXT, message TEXT, page TEXT, country TEXT, city TEXT, region TEXT, ip_masked TEXT, ip_hash TEXT, device TEXT, as_org TEXT, status TEXT DEFAULT 'unread', created_at INTEGER)`).run().catch(() => {}),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS analytics_countries (day TEXT NOT NULL, country TEXT NOT NULL, path TEXT NOT NULL, views INTEGER DEFAULT 1, PRIMARY KEY (day, country, path))`).run().catch(() => {})
+  ]);
+}
+async function getVisitorAlertMode(env) {
+  let mode = 'foreign';
+  if (env.DB) {
+    try {
+      const r = await env.DB.prepare("SELECT value FROM auth_config WHERE key = 'visitor_alert_mode'").first();
+      if (r?.value && ['foreign', 'all', 'about_foreign', 'off'].includes(r.value)) mode = r.value;
+    } catch {}
+  }
+  return mode;
+}
+async function getVisitorsLogList(env) {
+  if (!env.KV) return [];
+  try {
+    const list = await env.KV.get('site:visitors:log', 'json');
+    return Array.isArray(list) ? list : [];
+  } catch { return []; }
+}
+async function handleSetVisitorAlertMode(req, env) {
+  if (!env.DB) return jsonRes({ error: 'DB missing' }, 500, req);
+  const b = await readJson(req);
+  if (b?.mode && ['foreign', 'all', 'about_foreign', 'off'].includes(b.mode)) {
+    await env.DB.prepare('INSERT OR REPLACE INTO auth_config (key, value, updated_at) VALUES (?, ?, ?)').bind('visitor_alert_mode', b.mode, Date.now()).run();
+    await logAudit(req, env, 'VISITOR_ALERT_MODE_UPDATED', `Set public visitor alert mode to ${b.mode}`);
+  }
+  if (b?.sendTest) {
+    const f = await extractClientForensics(req);
+    const flag = countryCodeToFlag(f.country || 'US');
+    await dispatchOutOfBandAlert(env, {
+      id: `test-vis-${Date.now().toString(36)}`,
+      timestamp: Date.now(),
+      severity: 'informational',
+      event: 'FOREIGN_PAGE_VISIT',
+      title: `${flag} Foreign Visitor Alert (Test · About Page)`,
+      details: `Page: /about.html | Country: ${f.country || 'International'}`,
+      path: '/about.html',
+      method: 'TEST',
+      ...f
+    });
+  }
+  return jsonRes({ ok: true, visitorAlertMode: await getVisitorAlertMode(env) }, 200, req);
+}
 async function handleAnalyticsVisit(req, env, ctx) {
   const b = await readJson(req);
-  if (b?.path && env.DB) {
-    const day = new Date().toISOString().slice(0, 10);
-    const p = String(b.path).slice(0, 160);
-    const itemId = String(b.itemId || '').slice(0, 120);
-    const source = String(b.source || 'direct').toLowerCase().slice(0, 80);
-    const keyword = String(b.keyword || '').trim().toLowerCase().slice(0, 80);
-    const engagedSec = Math.min(3600, Math.max(0, Math.round(Number(b.engagedSec || 0))));
-    const scrollPct = Math.min(100, Math.max(0, Math.round(Number(b.scrollPct || 0))));
-    const jobs = [
-      env.DB.prepare('INSERT INTO analytics_daily (day, path, item_id, views) VALUES (?, ?, ?, 1) ON CONFLICT(day, path, item_id) DO UPDATE SET views = views + 1')
-        .bind(day, p, itemId).run().catch(() => {}),
-      env.DB.prepare('INSERT INTO analytics_sources (day, metric_type, metric_key, views, engaged_sec_total, scroll_pct_total) VALUES (?, ?, ?, 1, ?, ?) ON CONFLICT(day, metric_type, metric_key) DO UPDATE SET views = views + 1, engaged_sec_total = engaged_sec_total + excluded.engaged_sec_total, scroll_pct_total = scroll_pct_total + excluded.scroll_pct_total')
-        .bind(day, 'source', source, engagedSec, scrollPct).run().catch(() => {})
-    ];
-    if (keyword) {
-      jobs.push(
-        env.DB.prepare('INSERT INTO analytics_sources (day, metric_type, metric_key, views, engaged_sec_total, scroll_pct_total) VALUES (?, ?, ?, 1, 0, 0) ON CONFLICT(day, metric_type, metric_key) DO UPDATE SET views = views + 1')
-          .bind(day, 'keyword', keyword).run().catch(() => {})
-      );
+  if (!b?.path) return jsonRes({ ok: true }, 200, req);
+  const normPath = normalizePublicPagePath(b.path);
+  const itemId = String(b.itemId || '').slice(0, 120);
+  const source = String(b.source || 'direct').toLowerCase().slice(0, 80);
+  const keyword = String(b.keyword || '').trim().toLowerCase().slice(0, 80);
+  const engagedSec = Math.min(3600, Math.max(0, Math.round(Number(b.engagedSec || 0))));
+  const scrollPct = Math.min(100, Math.max(0, Math.round(Number(b.scrollPct || 0))));
+  const engagementOnly = Boolean(b.engagementOnly);
+  const lang = String(b.lang || '').slice(0, 10);
+  const day = new Date().toISOString().slice(0, 10);
+
+  const work = async () => {
+    await ensureSiteBackendTables(env);
+    const f = await extractClientForensics(req);
+    const country = String(f.country || '').toUpperCase() || 'XX';
+    const isForeign = Boolean(country && country !== 'MM' && country !== 'XX');
+    const isBotUA = /bot|crawl|spider|slurp|facebookexternalhit|telegrambot|whatsapp|preview|curl|wget|uptime|monitor|headless/i.test(f.ua);
+
+    if (env.DB) {
+      if (engagementOnly) {
+        await env.DB.prepare('UPDATE analytics_sources SET engaged_sec_total = engaged_sec_total + ?, scroll_pct_total = scroll_pct_total + ? WHERE day = ? AND metric_type = ? AND metric_key = ?')
+          .bind(engagedSec, scrollPct, day, 'source', source).run().catch(() => {});
+      } else {
+        const dbJobs = [
+          env.DB.prepare('INSERT INTO analytics_daily (day, path, item_id, views) VALUES (?, ?, ?, 1) ON CONFLICT(day, path, item_id) DO UPDATE SET views = views + 1')
+            .bind(day, normPath, itemId).run().catch(() => {}),
+          env.DB.prepare('INSERT INTO analytics_sources (day, metric_type, metric_key, views, engaged_sec_total, scroll_pct_total) VALUES (?, ?, ?, 1, ?, ?) ON CONFLICT(day, metric_type, metric_key) DO UPDATE SET views = views + 1, engaged_sec_total = engaged_sec_total + excluded.engaged_sec_total, scroll_pct_total = scroll_pct_total + excluded.scroll_pct_total')
+            .bind(day, 'source', source, engagedSec, scrollPct).run().catch(() => {}),
+          env.DB.prepare('INSERT INTO analytics_countries (day, country, path, views) VALUES (?, ?, ?, 1) ON CONFLICT(day, country, path) DO UPDATE SET views = views + 1')
+            .bind(day, country, normPath).run().catch(() => {})
+        ];
+        if (keyword) {
+          dbJobs.push(
+            env.DB.prepare('INSERT INTO analytics_sources (day, metric_type, metric_key, views, engaged_sec_total, scroll_pct_total) VALUES (?, ?, ?, 1, 0, 0) ON CONFLICT(day, metric_type, metric_key) DO UPDATE SET views = views + 1')
+              .bind(day, 'keyword', keyword).run().catch(() => {})
+          );
+        }
+        await Promise.all(dbJobs);
+      }
     }
-    ctx.waitUntil(Promise.all(jobs));
-  }
+
+    if (env.KV) {
+      try {
+        const list = await getVisitorsLogList(env);
+        if (engagementOnly) {
+          const hit = list.find(v => v.ipHash === f.ipHash && v.path === normPath && (Date.now() - Number(v.timestamp || 0)) < 3600 * 1000);
+          if (hit) {
+            hit.engagedSec = Math.max(Number(hit.engagedSec || 0), engagedSec);
+            hit.scrollPct = Math.max(Number(hit.scrollPct || 0), scrollPct);
+            await env.KV.put('site:visitors:log', JSON.stringify(list.slice(0, 200)), { expirationTtl: 30 * 86400 });
+          }
+          return;
+        }
+        const entry = {
+          id: crypto.randomUUID().slice(0, 12),
+          timestamp: Date.now(),
+          path: normPath,
+          pageLabel: describePublicPage(normPath),
+          itemId,
+          source,
+          keyword,
+          lang,
+          country,
+          flag: countryCodeToFlag(country),
+          isForeign,
+          isBot: isBotUA,
+          city: f.city,
+          region: f.region,
+          location: f.location,
+          timezone: f.timezone,
+          ipMasked: f.ipMasked,
+          ipHash: f.ipHash,
+          asn: f.asn,
+          asOrganization: f.asOrganization,
+          device: f.device,
+          referer: redactTextSecrets(f.referer),
+          acceptLanguage: f.acceptLanguage,
+          engagedSec,
+          scrollPct
+        };
+        list.unshift(entry);
+        await env.KV.put('site:visitors:log', JSON.stringify(list.slice(0, 200)), { expirationTtl: 30 * 86400 });
+      } catch {}
+    }
+
+    if (engagementOnly || isBotUA) return;
+
+    const mode = await getVisitorAlertMode(env);
+    if (mode === 'off') return;
+    const isAboutOrContact = normPath === '/about.html' || normPath === '/contact.html';
+    const shouldAlert = (mode === 'all')
+      || (mode === 'foreign' && isForeign)
+      || (mode === 'about_foreign' && isForeign && isAboutOrContact);
+
+    if (shouldAlert && env.KV) {
+      const dedupeKey = `visitor:alert:${f.ipHash}:${normPath}`;
+      const seen = await env.KV.get(dedupeKey);
+      if (!seen) {
+        await env.KV.put(dedupeKey, '1', { expirationTtl: 600 });
+        const flag = countryCodeToFlag(country);
+        const pageTitle = describePublicPage(normPath);
+        const title = isForeign
+          ? `${flag} Foreign Visitor on ${pageTitle}`
+          : `👤 Visitor on ${pageTitle}`;
+        const details = `Page: ${normPath}${itemId ? ` (${itemId})` : ''} | Source: ${source} | Lang: ${lang || '-'}`;
+        await recordIntrusionAlert(req, env, {
+          severity: 'informational',
+          event: isForeign ? 'FOREIGN_PAGE_VISIT' : 'PUBLIC_PAGE_VISIT',
+          title,
+          details,
+          dedupePath: `vis:${normPath}`,
+          forceNotify: true
+        });
+      }
+    }
+  };
+
+  if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(work());
+  else await work();
   return jsonRes({ ok: true }, 200, req);
 }
 
+async function handleGetVisitors(req, env) {
+  await ensureSiteBackendTables(env);
+  const [visitors, countriesRes, mode] = await Promise.all([
+    getVisitorsLogList(env),
+    env.DB ? env.DB.prepare('SELECT country, SUM(views) AS views, MAX(day) AS last_day FROM analytics_countries GROUP BY country ORDER BY views DESC LIMIT 30').all().catch(() => ({ results: [] })) : Promise.resolve({ results: [] }),
+    getVisitorAlertMode(env)
+  ]);
+  const countries = (countriesRes.results || []).map(r => ({
+    country: r.country || 'XX',
+    flag: countryCodeToFlag(r.country),
+    isForeign: Boolean(r.country && r.country !== 'MM' && r.country !== 'XX'),
+    views: Number(r.views || 0),
+    lastDay: r.last_day || ''
+  }));
+  const foreignRecent = visitors.filter(v => v.isForeign).length;
+  const aboutRecent = visitors.filter(v => v.path === '/about.html').length;
+  return jsonRes({
+    visitors: visitors.slice(0, 120),
+    countries,
+    visitorAlertMode: mode,
+    summary: {
+      totalRecent: visitors.length,
+      foreignRecent,
+      aboutRecent,
+      uniqueCountries: countries.filter(c => c.country !== 'XX').length
+    }
+  }, 200, req);
+}
+
 async function handleGetAnalytics(req, env) {
-  const [daily, top, total, sources, keywords, eng] = await Promise.all([
+  await ensureSiteBackendTables(env);
+  const [daily, top, total, sources, keywords, eng, countriesRes, visitors, mode] = await Promise.all([
     env.DB.prepare('SELECT day, SUM(views) AS views FROM analytics_daily GROUP BY day ORDER BY day DESC LIMIT 30').all(),
     env.DB.prepare('SELECT path, item_id, SUM(views) AS views FROM analytics_daily GROUP BY path, item_id ORDER BY views DESC LIMIT 15').all(),
     env.DB.prepare('SELECT SUM(views) AS total FROM analytics_daily').first(),
     env.DB.prepare("SELECT metric_key AS source, SUM(views) AS views FROM analytics_sources WHERE metric_type = 'source' GROUP BY metric_key ORDER BY views DESC LIMIT 10").all().catch(() => ({ results: [] })),
     env.DB.prepare("SELECT metric_key AS keyword, SUM(views) AS views FROM analytics_sources WHERE metric_type = 'keyword' GROUP BY metric_key ORDER BY views DESC LIMIT 12").all().catch(() => ({ results: [] })),
-    env.DB.prepare("SELECT SUM(views) AS v, SUM(engaged_sec_total) AS sec, SUM(scroll_pct_total) AS scr FROM analytics_sources WHERE metric_type = 'source' AND engaged_sec_total > 0").first().catch(() => null)
+    env.DB.prepare("SELECT SUM(views) AS v, SUM(engaged_sec_total) AS sec, SUM(scroll_pct_total) AS scr FROM analytics_sources WHERE metric_type = 'source' AND engaged_sec_total > 0").first().catch(() => null),
+    env.DB.prepare('SELECT country, SUM(views) AS views FROM analytics_countries GROUP BY country ORDER BY views DESC LIMIT 25').all().catch(() => ({ results: [] })),
+    getVisitorsLogList(env),
+    getVisitorAlertMode(env)
   ]);
   const vCnt = Number(eng?.v || 0);
+  const countries = (countriesRes.results || []).map(r => ({
+    country: r.country || 'XX',
+    flag: countryCodeToFlag(r.country),
+    isForeign: Boolean(r.country && r.country !== 'MM' && r.country !== 'XX'),
+    views: Number(r.views || 0)
+  }));
+  const foreignViewsTotal = countries.filter(c => c.isForeign).reduce((acc, c) => acc + c.views, 0);
+  const aboutRow = (top.results || []).find(r => r.path === '/about.html');
   return jsonRes({
     totalViews: Number(total?.total || 0),
+    foreignViewsTotal,
+    aboutViewsTotal: Number(aboutRow?.views || 0),
     daily: daily.results || [],
     top: top.results || [],
     sources: sources.results || [],
     keywords: keywords.results || [],
+    countries,
+    visitors: visitors.slice(0, 80),
+    visitorAlertMode: mode,
     engagement: {
       samples: vCnt,
       avgEngagedSec: vCnt > 0 ? Math.round(Number(eng.sec || 0) / vCnt) : 0,
       avgScrollPct: vCnt > 0 ? Math.round(Number(eng.scr || 0) / vCnt) : 0
     }
   }, 200, req);
+}
+
+/* ==========================================================================
+ * Public Site Pages Backend (site_pages D1 CMS) & Contact Inbox (contact_messages)
+ * ======================================================================== */
+const ALLOWED_PAGE_SLUGS = new Set(['about', 'home', 'contact', 'glossary', 'global']);
+
+async function getPublicPagesPayload(env) {
+  await ensureSiteBackendTables(env);
+  const pages = {};
+  if (env.DB) {
+    try {
+      const r = await env.DB.prepare('SELECT slug, payload, updated_at FROM site_pages').all();
+      for (const row of r.results || []) {
+        const parsed = safeJson(row.payload);
+        if (parsed && typeof parsed === 'object') pages[row.slug] = { ...parsed, updatedAt: row.updated_at };
+      }
+    } catch {}
+  }
+  return { ok: true, pages, updatedAt: Date.now() };
+}
+
+async function handleGetAdminPages(req, env) {
+  await ensureSiteBackendTables(env);
+  const [pagesOut, msgsRes, mode] = await Promise.all([
+    getPublicPagesPayload(env),
+    env.DB ? env.DB.prepare('SELECT * FROM contact_messages ORDER BY created_at DESC LIMIT 100').all().catch(() => ({ results: [] })) : Promise.resolve({ results: [] }),
+    getVisitorAlertMode(env)
+  ]);
+  const messages = msgsRes.results || [];
+  return jsonRes({
+    ok: true,
+    pages: pagesOut.pages,
+    messages,
+    unreadMessages: messages.filter(m => m.status !== 'read').length,
+    visitorAlertMode: mode
+  }, 200, req);
+}
+
+async function handleSaveSitePage(req, env, slug) {
+  if (!ALLOWED_PAGE_SLUGS.has(slug)) return jsonRes({ error: 'Unsupported page slug' }, 400, req);
+  if (!env.DB) return jsonRes({ error: 'DB missing' }, 500, req);
+  await ensureSiteBackendTables(env);
+  const b = await readJson(req);
+  if (!b || typeof b !== 'object') return jsonRes({ error: 'Invalid page payload' }, 400, req);
+  const now = Date.now();
+  await env.DB.prepare('INSERT OR REPLACE INTO site_pages (slug, payload, updated_at) VALUES (?, ?, ?)').bind(slug, JSON.stringify(b), now).run();
+  await logAudit(req, env, 'SITE_PAGE_UPDATED', `Updated public page backend config: ${slug}`);
+  return jsonRes({ ok: true, slug, updatedAt: now }, 200, req);
+}
+
+async function handleContactSubmit(req, env, ctx) {
+  await ensureSiteBackendTables(env);
+  const ipHash = await ipHashOf(req);
+  if (env.KV) {
+    try {
+      const rlKey = `rl:contact:${ipHash}`;
+      const cnt = Number(await env.KV.get(rlKey) || 0);
+      if (cnt >= 5) return jsonRes({ error: 'Too many messages sent recently. Please wait a few minutes.' }, 429, req);
+      await env.KV.put(rlKey, String(cnt + 1), { expirationTtl: 600 });
+    } catch {}
+  }
+  const b = await readJson(req);
+  const name = String(b?.name || '').trim().slice(0, 120);
+  const email = String(b?.email || '').trim().slice(0, 160);
+  const subject = String(b?.subject || 'General Message').trim().slice(0, 180);
+  const message = String(b?.message || '').trim().slice(0, 4000);
+  const page = String(b?.page || '/contact.html').slice(0, 100);
+  if (!name || !message) return jsonRes({ error: 'Name and message are required' }, 400, req);
+
+  const f = await extractClientForensics(req);
+  const country = String(f.country || '').toUpperCase() || 'XX';
+  const id = `msg-${Date.now().toString(36)}-${crypto.randomUUID().slice(0, 6)}`;
+  const now = Date.now();
+
+  if (env.DB) {
+    await env.DB.prepare('INSERT INTO contact_messages (id, name, email, subject, message, page, country, city, region, ip_masked, ip_hash, device, as_org, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(id, name, email, subject, message, page, country, f.city, f.region, f.ipMasked, f.ipHash, f.device, f.asOrganization, 'unread', now).run();
+  }
+
+  const notifyJob = dispatchOutOfBandAlert(env, {
+    id,
+    timestamp: now,
+    severity: 'informational',
+    event: 'CONTACT_MESSAGE_RECEIVED',
+    title: `${countryCodeToFlag(country)} New Contact Message from ${name}`,
+    details: `Subject: ${subject} | Email: ${email || 'N/A'} | Msg: ${message.slice(0, 160)}`,
+    path: page,
+    method: 'POST',
+    ...f
+  });
+  if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(notifyJob);
+  else await notifyJob;
+
+  return jsonRes({ ok: true, id, savedAt: now }, 200, req);
+}
+
+async function handleGetContactMessages(req, env) {
+  await ensureSiteBackendTables(env);
+  const r = env.DB ? await env.DB.prepare('SELECT * FROM contact_messages ORDER BY created_at DESC LIMIT 120').all() : { results: [] };
+  const messages = r.results || [];
+  return jsonRes({ ok: true, messages, unreadCount: messages.filter(m => m.status !== 'read').length }, 200, req);
+}
+
+async function handleMarkContactMessage(req, env, id) {
+  if (!env.DB || !id) return jsonRes({ error: 'Invalid message id' }, 400, req);
+  await ensureSiteBackendTables(env);
+  const b = await readJson(req);
+  const nextStatus = b?.status === 'unread' ? 'unread' : 'read';
+  await env.DB.prepare('UPDATE contact_messages SET status = ? WHERE id = ?').bind(nextStatus, id).run();
+  return jsonRes({ ok: true, id, status: nextStatus }, 200, req);
+}
+
+async function handleDeleteContactMessage(req, env, id) {
+  if (!env.DB || !id) return jsonRes({ error: 'Invalid message id' }, 400, req);
+  await ensureSiteBackendTables(env);
+  await env.DB.prepare('DELETE FROM contact_messages WHERE id = ?').bind(id).run();
+  return jsonRes({ ok: true, deleted: id }, 200, req);
 }
 
 /* ==========================================================================

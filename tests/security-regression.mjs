@@ -113,6 +113,9 @@ async function runTests() {
   r2.set('private-media/images/allowed.png', Buffer.from('PNG_ALLOWED'));
   r2.set('private-media/images/forbidden.png', Buffer.from('PNG_FORBIDDEN'));
 
+  const sitePageRows = new Map();
+  const contactMsgRows = new Map();
+  const countryRows = new Map();
   const mockEnv = {
     SESSION_SECRET: 'unit-test-session-secret-0123456789',
     KV: {
@@ -135,6 +138,7 @@ async function runTests() {
             if (sql.includes("'recovery_codes_json'")) return authCfg.has('recovery_codes_json') ? { value: authCfg.get('recovery_codes_json') } : null;
             if (sql.includes("'passkey_only'")) return authCfg.has('passkey_only') ? { value: authCfg.get('passkey_only') } : null;
             if (sql.includes("'session_version'")) return authCfg.has('session_version') ? { value: authCfg.get('session_version') } : null;
+            if (sql.includes("key = 'visitor_alert_mode'")) return authCfg.has('visitor_alert_mode') ? { value: authCfg.get('visitor_alert_mode') } : null;
             if (sql.includes('FROM auth_config WHERE key =')) return authCfg.has(params[0]) ? { value: authCfg.get(params[0]) } : null;
             if (sql.includes('FROM articles WHERE id =')) return params[0] === 'draft-1' ? { payload: draftPayload } : null;
             if (sql.includes('COUNT(*)')) return { cnt: 0 };
@@ -148,6 +152,9 @@ async function runTests() {
               return { results: out };
             }
             if (sql.includes('FROM vault_items')) return { results: Array.from(vaultRows.values()) };
+            if (sql.includes('FROM site_pages')) return { results: Array.from(sitePageRows.values()) };
+            if (sql.includes('FROM contact_messages')) return { results: Array.from(contactMsgRows.values()) };
+            if (sql.includes('FROM analytics_countries')) return { results: Array.from(countryRows.values()) };
             return { results: [] };
           },
           run: async () => {
@@ -156,6 +163,18 @@ async function runTests() {
               vaultRows.set(params[0], { id: params[0], label: params[1], category: params[2], salt: params[3], iv: params[4], ciphertext: params[5], attachment_key: params[6], attachment_name: params[7], attachment_size: params[8], created_at: params[9], updated_at: params[10] });
             }
             if (sql.includes('DELETE FROM vault_items')) vaultRows.delete(params[0]);
+            if (sql.includes('INSERT OR REPLACE INTO site_pages')) {
+              sitePageRows.set(params[0], { slug: params[0], payload: params[1], updated_at: params[2] });
+            }
+            if (sql.includes('INSERT INTO contact_messages')) {
+              contactMsgRows.set(params[0], { id: params[0], name: params[1], email: params[2], subject: params[3], message: params[4], page: params[5], country: params[6], city: params[7], status: params[13], created_at: params[14] });
+            }
+            if (sql.includes('INSERT INTO analytics_countries')) {
+              const k = `${params[0]}|${params[1]}|${params[2]}`;
+              const cur = countryRows.get(k) || { country: params[1], views: 0, last_day: params[0] };
+              cur.views += 1;
+              countryRows.set(k, cur);
+            }
             return { meta: { changes: 1 } };
           }
         };
@@ -235,6 +254,72 @@ async function runTests() {
   const sanitizedCite = sanitizeHtml('<p>Text <a href="#cite-14" class="studio-inline-cite" data-cite-idx="14" onclick="evil()">Butler, 1990</a></p>');
   assert.ok(sanitizedCite.includes('data-cite-idx="14"'), 'Safe citation attribute must survive sanitization');
   assert.ok(!sanitizedCite.includes('onclick'), 'Event handler must still be stripped');
+
+  console.log('9. Testing Foreign Visitor Radar, Public Pages CMS & Contact Inbox Backend...');
+  const freshLogin = await worker.fetch(new Request('https://htet.uk/api/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'HtetStudio' },
+    body: JSON.stringify({ password: pw, passcode: '669366' })
+  }), mockEnv, mockCtx);
+  assert.equal(freshLogin.status, 200);
+  const freshCookie = (freshLogin.headers.get('Set-Cookie') || '').split(';')[0];
+  const pendingWaitUntil = [];
+  const asyncCtx = { waitUntil: (p) => pendingWaitUntil.push(Promise.resolve(p)) };
+  const usVisitReq = new Request('https://htet.uk/api/analytics/visit', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36', 'CF-Connecting-IP': '198.51.100.42' },
+    body: JSON.stringify({ path: '/about.html', source: 'google.com', lang: 'en' })
+  });
+  Object.defineProperty(usVisitReq, 'cf', { value: { country: 'US', city: 'New York', region: 'New York', asn: 15169, asOrganization: 'Google Fiber' } });
+  const usVisRes = await worker.fetch(usVisitReq, mockEnv, asyncCtx);
+  assert.equal(usVisRes.status, 200);
+  await Promise.all(pendingWaitUntil);
+
+  const visCheck = await worker.fetch(new Request('https://htet.uk/api/admin/visitors', {
+    method: 'GET',
+    headers: { Cookie: freshCookie }
+  }), mockEnv, mockCtx);
+  assert.equal(visCheck.status, 200);
+  const visJson = await visCheck.json();
+  assert.equal(visJson.visitors.length, 1);
+  assert.equal(visJson.visitors[0].country, 'US');
+  assert.equal(visJson.visitors[0].isForeign, true);
+  assert.equal(visJson.visitors[0].path, '/about.html');
+
+  const alertsAfterVisit = await worker.fetch(new Request('https://htet.uk/api/admin/security/alerts', {
+    method: 'GET',
+    headers: { Cookie: freshCookie }
+  }), mockEnv, mockCtx);
+  const alertsJson = await alertsAfterVisit.json();
+  assert.ok(alertsJson.items.some(a => a.event === 'FOREIGN_PAGE_VISIT' && a.country === 'US'), 'Foreign visitor on /about.html must record FOREIGN_PAGE_VISIT alert');
+
+  const pageSave = await worker.fetch(new Request('https://htet.uk/api/admin/pages/about', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'HtetStudio', Cookie: freshCookie },
+    body: JSON.stringify({ status_mm: 'စာမူသစ် စစ်ဆေးပြီး', status_en: 'Live D1 About Status' })
+  }), mockEnv, mockCtx);
+  assert.equal(pageSave.status, 200);
+
+  const publicPages = await worker.fetch(new Request('https://htet.uk/api/public/pages'), mockEnv, mockCtx);
+  const publicPagesJson = await publicPages.json();
+  assert.equal(publicPagesJson.pages?.about?.status_en, 'Live D1 About Status');
+
+  const contactReq = new Request('https://htet.uk/api/contact/submit', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://htet.uk', 'CF-Connecting-IP': '203.0.113.9' },
+    body: JSON.stringify({ name: 'Dr. Elena', email: 'elena@example.edu', subject: 'research', message: 'Hello from London regarding your manuscript!' })
+  });
+  Object.defineProperty(contactReq, 'cf', { value: { country: 'GB', city: 'London', region: 'England' } });
+  const contactRes = await worker.fetch(contactReq, mockEnv, mockCtx);
+  assert.equal(contactRes.status, 200);
+
+  const adminPages = await worker.fetch(new Request('https://htet.uk/api/admin/pages', {
+    method: 'GET',
+    headers: { Cookie: freshCookie }
+  }), mockEnv, mockCtx);
+  const adminPagesJson = await adminPages.json();
+  assert.equal(adminPagesJson.messages.length, 1);
+  assert.equal(adminPagesJson.messages[0].country, 'GB');
 
   console.log('ALL_SECURITY_REGRESSION_TESTS_PASSED');
 }

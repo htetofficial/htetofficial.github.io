@@ -5661,24 +5661,41 @@
     window.addEventListener('langchange', () => updateQuote(currentIndex));
   }
 
-  // 16. Contact Form with Confetti Celebration
+  // 16. Contact Form with Live Cloud D1 + Telegram Backend & Confetti Celebration
   function initContactForm() {
     const form = document.getElementById('contact-form');
     if (!form) return;
 
-    form.addEventListener('submit', (e) => {
+    form.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const name = document.getElementById('contact-name')?.value;
-      const email = document.getElementById('contact-email')?.value;
-      const subject = document.getElementById('contact-subject')?.value;
-      const message = document.getElementById('contact-message')?.value;
+      const name = document.getElementById('contact-name')?.value?.trim() || '';
+      const email = document.getElementById('contact-email')?.value?.trim() || '';
+      const subject = document.getElementById('contact-subject')?.value?.trim() || 'general';
+      const message = document.getElementById('contact-message')?.value?.trim() || '';
+      if (!name || !message) return;
+
+      const submitBtn = form.querySelector('button[type="submit"]');
+      if (submitBtn) submitBtn.disabled = true;
 
       const record = { name, email, subject, message, date: new Date().toISOString() };
-      const saved = JSON.parse(localStorage.getItem('htet_messages') || '[]');
-      saved.push(record);
-      localStorage.setItem('htet_messages', JSON.stringify(saved));
+      let cloudSent = false;
+      try {
+        if (window.HtetData?.submitContactMessage) {
+          await window.HtetData.submitContactMessage(record);
+          cloudSent = true;
+        }
+      } catch (err) {
+        console.warn('[Contact] Cloud submit failed, saving locally:', err);
+      }
 
-      // Trigger Confetti Celebration
+      if (!cloudSent) {
+        try {
+          const saved = JSON.parse(localStorage.getItem('htet_messages') || '[]');
+          saved.push(record);
+          localStorage.setItem('htet_messages', JSON.stringify(saved));
+        } catch {}
+      }
+
       if (window.confetti) {
         window.confetti({
           particleCount: 80,
@@ -5689,13 +5706,109 @@
       }
 
       const lang = window.I18n ? window.I18n.getLang() : 'mm';
-      const successMsg = (lang === 'mm') 
-        ? 'ကျေးဇူးတင်ပါသည်။ သင်၏ စာလွှာကို အောင်မြင်စွာ မှတ်သားထားပြီး ဖြစ်ပါသည်။' 
-        : 'Thank you! Your solidarity message has been recorded.';
+      const successMsg = cloudSent
+        ? (lang === 'mm'
+            ? 'ကျေးဇူးတင်ပါသည်။ သင့်စာလွှာကို စာရေးသူထံ တိုက်ရိုက်ပေးပို့ပြီးပါပြီ ✓'
+            : 'Thank you! Your message has been delivered directly to the author ✓')
+        : (lang === 'mm'
+            ? 'ကျေးဇူးတင်ပါသည်။ သင်၏ စာလွှာကို မှတ်သားထားပြီး ဖြစ်ပါသည်။'
+            : 'Thank you! Your solidarity message has been recorded.');
       showToast(successMsg);
-
       form.reset();
+      if (submitBtn) submitBtn.disabled = false;
     });
+  }
+
+  // 16b. Global Public Page Visitor Radar & D1 Page Backend Hydration
+  async function initPublicPageBackend() {
+    try { window.HtetData?.trackPageAuto?.(); } catch {}
+    if (!window.HtetData?.getPublicPages) return;
+    try {
+      const data = await window.HtetData.getPublicPages();
+      const pages = data?.pages || {};
+      const lang = window.I18n ? window.I18n.getLang() : 'mm';
+      const mainEl = document.getElementById('main-content');
+
+      // 1. Global site announcement banner
+      const g = pages.global;
+      if (g?.banner_active && (g.banner_mm || g.banner_en) && mainEl && !document.getElementById('htet-global-backend-banner')) {
+        const bar = document.createElement('div');
+        bar.id = 'htet-global-backend-banner';
+        bar.className = 'max-w-5xl mx-auto px-3.5 sm:px-6 pt-3';
+        const inner = document.createElement('div');
+        inner.className = 'px-4 py-2 rounded-2xl bg-vermilion/10 border border-vermilion/25 text-xs text-charcoal flex items-center justify-between gap-3';
+        const span = document.createElement('span');
+        span.setAttribute('data-mm', g.banner_mm || g.banner_en || '');
+        span.setAttribute('data-en', g.banner_en || g.banner_mm || '');
+        span.textContent = (lang === 'en' ? (g.banner_en || g.banner_mm) : (g.banner_mm || g.banner_en)) || '';
+        inner.appendChild(span);
+        if (g.banner_link) {
+          const a = document.createElement('a');
+          a.href = g.banner_link;
+          a.className = 'text-vermilion font-bold underline shrink-0';
+          a.textContent = lang === 'en' ? 'Open →' : 'ကြည့်ရန် →';
+          inner.appendChild(a);
+        }
+        bar.appendChild(inner);
+        mainEl.prepend(bar);
+      }
+
+      const path = (window.location.pathname || '/').toLowerCase();
+      // 2. About Page backend hydration
+      if (path.endsWith('/about.html') || path.endsWith('/about')) {
+        const ab = pages.about;
+        if (ab) {
+          const applyBilingual = (el, mmVal, enVal) => {
+            if (!el || (!mmVal && !enVal)) return;
+            if (mmVal) el.setAttribute('data-mm', mmVal);
+            if (enVal) el.setAttribute('data-en', enVal);
+            el.textContent = lang === 'en' ? (enVal || mmVal) : (mmVal || enVal);
+          };
+          applyBilingual(document.getElementById('about-live-status-text'), ab.status_mm, ab.status_en);
+          applyBilingual(document.getElementById('about-bio-p1'), ab.bio_p1_mm, ab.bio_p1_en);
+          applyBilingual(document.getElementById('about-bio-p2'), ab.bio_p2_mm, ab.bio_p2_en);
+          const nEl = document.getElementById('about-backend-notice');
+          if (nEl && (ab.notice_mm || ab.notice_en)) {
+            nEl.classList.remove('hidden');
+            applyBilingual(nEl, ab.notice_mm, ab.notice_en);
+          }
+        }
+      }
+
+      // 3. Home Page backend announcement / hero override
+      if (path === '/' || path.endsWith('/index.html')) {
+        const hm = pages.home;
+        if (hm && (hm.banner_mm || hm.banner_en) && mainEl && !document.getElementById('htet-home-backend-card')) {
+          const card = document.createElement('div');
+          card.id = 'htet-home-backend-card';
+          card.className = 'max-w-5xl mx-auto px-3.5 sm:px-6 pt-3';
+          const box = document.createElement('div');
+          box.className = 'px-4 py-2.5 rounded-2xl bg-card border border-hairline shadow-2xs text-xs flex flex-wrap items-center justify-between gap-2';
+          const p = document.createElement('span');
+          p.setAttribute('data-mm', hm.banner_mm || hm.banner_en || '');
+          p.setAttribute('data-en', hm.banner_en || hm.banner_mm || '');
+          p.textContent = (lang === 'en' ? (hm.banner_en || hm.banner_mm) : (hm.banner_mm || hm.banner_en)) || '';
+          box.appendChild(p);
+          card.appendChild(box);
+          mainEl.prepend(card);
+        }
+      }
+
+      // 4. Contact Page live SLA notice
+      if (path.endsWith('/contact.html') || path.endsWith('/contact')) {
+        const ct = pages.contact;
+        const form = document.getElementById('contact-form');
+        if (ct && (ct.sla_mm || ct.sla_en) && form && !document.getElementById('contact-backend-sla')) {
+          const sla = document.createElement('div');
+          sla.id = 'contact-backend-sla';
+          sla.className = 'mb-4 px-3.5 py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-xs text-emerald-800 dark:text-emerald-300 font-medium';
+          sla.setAttribute('data-mm', ct.sla_mm || ct.sla_en || '');
+          sla.setAttribute('data-en', ct.sla_en || ct.sla_mm || '');
+          sla.textContent = (lang === 'en' ? (ct.sla_en || ct.sla_mm) : (ct.sla_mm || ct.sla_en)) || '';
+          form.parentNode?.insertBefore(sla, form);
+        }
+      }
+    } catch {}
   }
 
   // 17. Dynamic Milestone Metrics & Stats Controller (Variables calculated live from JSON/JS)
@@ -6254,6 +6367,7 @@
       initPublicationsPage,
       initDailyQuoteWidget,
       initContactForm,
+      initPublicPageBackend,
       initDynamicMetrics,
       initFeaturedArticlesOnIndex,
       initBioCardTabs,

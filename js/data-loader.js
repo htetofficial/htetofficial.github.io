@@ -240,9 +240,11 @@
     trackVisit(itemId, extra = {}) {
       if (typeof window === 'undefined' || !window.location || window.location.protocol === 'file:') return;
       try {
-        const key = `htet_v_${window.location.pathname}_${itemId || ''}`;
-        if (!extra.force && sessionStorage.getItem(key)) return;
-        sessionStorage.setItem(key, '1');
+        const rawPath = window.location.pathname || '/';
+        if (rawPath.includes('/studio')) return;
+        const key = `htet_v_${rawPath}_${itemId || ''}`;
+        if (!extra.force && !extra.engagementOnly && sessionStorage.getItem(key)) return;
+        if (!extra.engagementOnly) sessionStorage.setItem(key, '1');
         let source = extra.source || 'direct';
         if (!extra.source && typeof document !== 'undefined' && document.referrer) {
           try {
@@ -252,20 +254,92 @@
         }
         const params = new URLSearchParams(window.location.search || '');
         const keyword = extra.keyword || params.get('q') || '';
+        const lang = (() => { try { return localStorage.getItem('htet_lang') || localStorage.getItem('lang') || document.documentElement?.lang || 'mm'; } catch { return 'mm'; } })();
         fetch(`${this.getApiBase()}/api/analytics/visit`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            path: window.location.pathname,
+            path: rawPath,
             itemId: itemId || '',
             source,
             keyword,
+            lang,
             engagedSec: extra.engagedSec || 0,
-            scrollPct: extra.scrollPct || 0
+            scrollPct: extra.scrollPct || 0,
+            engagementOnly: Boolean(extra.engagementOnly)
           }),
           keepalive: true
         }).catch(() => {});
       } catch {}
+    },
+
+    trackPageAuto() {
+      if (typeof window === 'undefined' || !window.location || window.location.protocol === 'file:') return;
+      if (this._autoTracked) return;
+      this._autoTracked = true;
+      const rawPath = window.location.pathname || '/';
+      if (rawPath.includes('/studio')) return;
+      const params = new URLSearchParams(window.location.search || '');
+      const hasArticleId = rawPath.endsWith('/article.html') && params.has('id');
+      if (!hasArticleId) {
+        this.trackVisit('');
+      }
+      const startTs = Date.now();
+      let maxScroll = 0;
+      const updateScroll = () => {
+        try {
+          const docH = Math.max(1, (document.documentElement?.scrollHeight || 0) - window.innerHeight);
+          const cur = Math.round(((window.scrollY || 0) / docH) * 100);
+          if (cur > maxScroll) maxScroll = Math.min(100, cur);
+        } catch {}
+      };
+      window.addEventListener('scroll', updateScroll, { passive: true });
+      const sendEng = () => {
+        if (this._engSent) return;
+        const sec = Math.round((Date.now() - startTs) / 1000);
+        if (sec < 3) return;
+        this._engSent = true;
+        this.trackVisit(hasArticleId ? (params.get('id') || '') : '', {
+          engagementOnly: true,
+          engagedSec: sec,
+          scrollPct: maxScroll
+        });
+      };
+      window.addEventListener('pagehide', sendEng);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') sendEng();
+      });
+    },
+
+    async getPublicPages() {
+      if (this._publicPagesPromise) return this._publicPagesPromise;
+      this._publicPagesPromise = (async () => {
+        if (typeof window !== 'undefined' && window.location && window.location.protocol === 'file:') {
+          return { pages: {} };
+        }
+        try {
+          const res = await fetch(`${this.getApiBase()}/api/public/pages`);
+          if (!res.ok) return { pages: {} };
+          return await res.json();
+        } catch {
+          return { pages: {} };
+        }
+      })();
+      return this._publicPagesPromise;
+    },
+
+    async submitContactMessage(payload) {
+      const res = await fetch(`${this.getApiBase()}/api/contact/submit`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...(payload || {}),
+          page: typeof window !== 'undefined' ? window.location.pathname : '/contact.html'
+        })
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+      return json;
     },
 
     /**
@@ -383,10 +457,18 @@
           return window.HTET_GLOSSARY_BACKUP || [];
         }
         try {
-          const response = await fetch('data/glossary.json');
-          if (!response.ok) throw new Error(`HTTP ${response.status}`);
-          const data = await response.json();
-          return Array.isArray(data) ? data : (window.HTET_GLOSSARY_BACKUP || []);
+          const [response, pagesRes] = await Promise.all([
+            fetch('data/glossary.json'),
+            this.getPublicPages().catch(() => ({ pages: {} }))
+          ]);
+          let base = [];
+          if (response.ok) {
+            const data = await response.json();
+            if (Array.isArray(data)) base = data;
+          }
+          if (!base.length) base = window.HTET_GLOSSARY_BACKUP || [];
+          const extraTerms = Array.isArray(pagesRes?.pages?.glossary?.extra_terms) ? pagesRes.pages.glossary.extra_terms : [];
+          return extraTerms.length ? this.mergeFeedItems(base, extraTerms, []) : base;
         } catch (err) {
           console.warn('[HtetData] fetch(data/glossary.json) fallback triggered.', err);
           if (!window.HTET_GLOSSARY_BACKUP) {

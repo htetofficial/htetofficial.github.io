@@ -380,6 +380,11 @@
           <i class="ri-bar-chart-grouped-line" aria-hidden="true"></i>
           <span>Analytics</span>
         </button>
+        <button type="button" data-studio-tab="pages" class="studio-tab-btn px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 text-muted hover:text-charcoal hover:bg-cream cursor-pointer">
+          <i class="ri-pages-line" aria-hidden="true"></i>
+          <span>Pages &amp; Inbox</span>
+          <span id="tab-inbox-badge" class="hidden px-1.5 py-0.5 rounded-full bg-vermilion text-white text-[10px] font-mono font-bold">0</span>
+        </button>
         <button type="button" data-studio-tab="vault" class="studio-tab-btn px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 text-muted hover:text-charcoal hover:bg-cream cursor-pointer">
           <i class="ri-safe-2-line" aria-hidden="true"></i>
           <span>Vault</span>
@@ -1415,26 +1420,71 @@
          TAB 5: ADVANCED PRIVACY ANALYTICS DASHBOARD
          ==================================================================== -->
     <section id="tab-analytics" class="studio-tab-panel hidden space-y-5">
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div class="bg-card border border-hairline rounded-3xl p-5">
-          <span class="text-xs text-muted">စုစုပေါင်း ဝင်ရောက်ကြည့်ရှုမှု</span>
-          <div id="ana-total-views" class="text-3xl font-serif-editorial font-bold text-vermilion mt-1">0</div>
+      <div class="grid grid-cols-2 lg:grid-cols-6 gap-3.5">
+        <div class="bg-card border border-hairline rounded-3xl p-4 sm:p-5">
+          <span class="text-xs text-muted">စုစုပေါင်း ကြည့်ရှုမှု</span>
+          <div id="ana-total-views" class="text-2xl sm:text-3xl font-serif-editorial font-bold text-vermilion mt-1">0</div>
         </div>
-        <div class="bg-card border border-hairline rounded-3xl p-5">
+        <div class="bg-card border border-hairline rounded-3xl p-4 sm:p-5">
+          <span class="text-xs text-muted">🌍 နိုင်ငံခြား (Foreign)</span>
+          <div id="ana-foreign-views" class="text-2xl sm:text-3xl font-serif-editorial font-bold text-sky-600 dark:text-sky-400 mt-1">0</div>
+        </div>
+        <div class="bg-card border border-hairline rounded-3xl p-4 sm:p-5">
+          <span class="text-xs text-muted">👤 About Page Visits</span>
+          <div id="ana-about-views" class="text-2xl sm:text-3xl font-serif-editorial font-bold text-purple-700 dark:text-purple-400 mt-1">0</div>
+        </div>
+        <div class="bg-card border border-hairline rounded-3xl p-4 sm:p-5">
           <span class="text-xs text-muted">Cloud D1 စာမူစုစုပေါင်း</span>
-          <div id="ana-cloud-items" class="text-3xl font-serif-editorial font-bold text-charcoal mt-1">0</div>
+          <div id="ana-cloud-items" class="text-2xl sm:text-3xl font-serif-editorial font-bold text-charcoal mt-1">0</div>
         </div>
-        <div class="bg-card border border-hairline rounded-3xl p-5">
+        <div class="bg-card border border-hairline rounded-3xl p-4 sm:p-5">
           <span class="text-xs text-muted">Avg Engagement / Scroll</span>
-          <div id="ana-engagement" class="text-2xl font-serif-editorial font-bold text-emerald-600 mt-1">0s · 0%</div>
+          <div id="ana-engagement" class="text-xl sm:text-2xl font-serif-editorial font-bold text-emerald-600 mt-1">0s · 0%</div>
         </div>
-        <div class="bg-card border border-hairline rounded-3xl p-5">
+        <div class="bg-card border border-hairline rounded-3xl p-4 sm:p-5">
           <span class="text-xs text-muted">Registered Passkeys</span>
-          <div id="ana-passkey-count" class="text-3xl font-serif-editorial font-bold text-charcoal mt-1">0</div>
+          <div id="ana-passkey-count" class="text-2xl sm:text-3xl font-serif-editorial font-bold text-charcoal mt-1">0</div>
+        </div>
+      </div>
+
+      <!-- Foreign & Page Visitor Instant Alert Control + Live Stream -->
+      <div class="bg-card border border-hairline rounded-3xl p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 class="font-serif-editorial text-lg font-bold flex items-center gap-2">
+              <i class="ri-earth-line text-sky-600 dark:text-sky-400" aria-hidden="true"></i>
+              <span>🌍 Global &amp; Foreign Visitors Monitor (about.html &amp; All Public Pages)</span>
+            </h3>
+            <p class="text-xs text-muted mt-0.5">နိုင်ငံခြား (မြန်မာပြည်ပြင်ပ) နှင့် Public Page များသို့ ဝင်ရောက်သူများကို နိုင်ငံ၊ မြို့၊ ISP၊ စက်အမျိုးအစား နှင့်တကွ ချက်ချင်း သတိပေး/မှတ်တမ်းတင်ပါသည်။</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <select id="ana-visitor-alert-mode" aria-label="Visitor Push Alert Mode" class="studio-focusable px-3 py-1.5 rounded-xl bg-cream border border-hairline font-semibold text-charcoal cursor-pointer">
+              <option value="foreign">🌍 Foreign Visitors (Telegram Push ON)</option>
+              <option value="all">🌐 All Visitors MM + Foreign (Push ON)</option>
+              <option value="about_foreign">👤 Foreign on About/Contact Only</option>
+              <option value="off">🔕 Silent Log Only (No Push)</option>
+            </select>
+            <button id="btn-ana-test-foreign-alert" type="button" class="studio-focusable px-3 py-1.5 rounded-xl bg-sky-600 text-white font-bold cursor-pointer hover:opacity-95">🔔 Test Alert</button>
+            <button id="btn-refresh-visitors" type="button" class="studio-focusable px-3 py-1.5 rounded-xl bg-cream border border-hairline font-semibold cursor-pointer">↻ Refresh</button>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1.5 text-xs">
+          <button type="button" data-visitor-filter="all" class="vis-filter-btn px-3 py-1 rounded-full bg-vermilion text-white font-bold cursor-pointer">All Recent</button>
+          <button type="button" data-visitor-filter="foreign" class="vis-filter-btn px-3 py-1 rounded-full bg-cream border border-hairline text-charcoal font-semibold cursor-pointer">🌍 Foreign Only</button>
+          <button type="button" data-visitor-filter="about" class="vis-filter-btn px-3 py-1 rounded-full bg-cream border border-hairline text-charcoal font-semibold cursor-pointer">👤 About / Contact Page</button>
+        </div>
+
+        <div id="ana-visitors-feed" class="space-y-2 max-h-96 overflow-y-auto studio-scroll text-xs">
+          <p class="text-muted">Visitor မှတ်တမ်းများ ရယူနေပါသည်...</p>
         </div>
       </div>
 
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div class="bg-card border border-hairline rounded-3xl p-5">
+          <h3 class="font-serif-editorial text-lg font-bold mb-3">🌍 Countries Breakdown (နိုင်ငံအလိုက်)</h3>
+          <div id="ana-countries-list" class="space-y-2 text-xs"></div>
+        </div>
         <div class="bg-card border border-hairline rounded-3xl p-5">
           <h3 class="font-serif-editorial text-lg font-bold mb-3">လူကြည့်အများဆုံး စာမျက်နှာနှင့် ဆောင်းပါးများ</h3>
           <div id="ana-top-list" class="space-y-2 text-xs"></div>
@@ -1444,12 +1494,118 @@
           <div id="ana-daily-list" class="space-y-2 text-xs"></div>
         </div>
         <div class="bg-card border border-hairline rounded-3xl p-5">
-          <h3 class="font-serif-editorial text-lg font-bold mb-3">Traffic Sources (Privacy-Safe)</h3>
-          <div id="ana-sources-list" class="space-y-2 text-xs"></div>
+          <h3 class="font-serif-editorial text-lg font-bold mb-3">Traffic Sources &amp; Keywords</h3>
+          <div id="ana-sources-list" class="space-y-2 text-xs mb-3"></div>
+          <div id="ana-keywords-list" class="space-y-2 text-xs pt-2 border-t border-hairline/70"></div>
         </div>
-        <div class="bg-card border border-hairline rounded-3xl p-5">
-          <h3 class="font-serif-editorial text-lg font-bold mb-3">Search Keywords (Anonymous)</h3>
-          <div id="ana-keywords-list" class="space-y-2 text-xs"></div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         TAB 5.2: PUBLIC PAGES BACKEND CMS & CONTACT INBOX
+         ==================================================================== -->
+    <section id="tab-pages" class="studio-tab-panel hidden space-y-5">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <!-- Left (7 cols): Live Site Pages Backend CMS -->
+        <div class="lg:col-span-7 bg-card border border-hairline rounded-3xl p-5 sm:p-6 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="font-serif-editorial text-lg sm:text-xl font-bold flex items-center gap-2">
+                <i class="ri-global-line text-vermilion" aria-hidden="true"></i>
+                <span>Public Pages Live Backend CMS (Cloudflare D1)</span>
+              </h2>
+              <p class="text-xs text-muted mt-0.5">about.html, index.html, contact.html, glossary.html နှင့် တစ်ဆိုက်လုံး၏ ကြေညာချက်/Bio/Glossary အသစ်များကို HTML ပြန်မပြင်ဘဲ တိုက်ရိုက်ပြင်ဆင်နိုင်ပါသည်။</p>
+            </div>
+            <select id="page-cms-slug" aria-label="Select Public Page to Manage" class="studio-focusable px-3 py-2 rounded-xl bg-cream border border-hairline text-xs font-bold text-charcoal cursor-pointer">
+              <option value="about">👤 About Page (about.html)</option>
+              <option value="home">🏠 Home Page (index.html)</option>
+              <option value="contact">📩 Contact Page (contact.html)</option>
+              <option value="glossary">📖 Glossary Extra Terms (glossary.html)</option>
+              <option value="global">📢 Global Site-Wide Banner (All Pages)</option>
+            </select>
+          </div>
+
+          <!-- Fields for About -->
+          <div id="cms-pane-about" class="space-y-3 text-xs">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label class="block font-semibold mb-1">Status Pill (မြန်မာ)</label>
+                <input id="pg-about-status-mm" type="text" class="studio-field studio-focusable w-full px-3 py-2 rounded-xl bg-cream border border-hairline" placeholder="တရားဝင် ကိုယ်ရေးမှတ်တမ်း...">
+              </div>
+              <div>
+                <label class="block font-semibold mb-1">Status Pill (English)</label>
+                <input id="pg-about-status-en" type="text" class="studio-field studio-focusable w-full px-3 py-2 rounded-xl bg-cream border border-hairline" placeholder="Official Biography &amp; Academic Dossier...">
+              </div>
+            </div>
+            <div>
+              <label class="block font-semibold mb-1">Executive Bio Paragraph 1 (MM) — Optional Override</label>
+              <textarea id="pg-about-p1-mm" rows="2" class="studio-field studio-focusable w-full px-3 py-2 rounded-xl bg-cream border border-hairline"></textarea>
+            </div>
+            <div>
+              <label class="block font-semibold mb-1">Executive Bio Paragraph 1 (EN) — Optional Override</label>
+              <textarea id="pg-about-p1-en" rows="2" class="studio-field studio-focusable w-full px-3 py-2 rounded-xl bg-cream border border-hairline"></textarea>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label class="block font-semibold mb-1">Live About Notice / Update Box (MM)</label>
+                <input id="pg-about-notice-mm" type="text" class="studio-field studio-focusable w-full px-3 py-2 rounded-xl bg-cream border border-hairline" placeholder="ဥပမာ - ၂၀၂၆ ဒီဇင်ဘာ စာမူသစ် ထွက်ရှိပြီ...">
+              </div>
+              <div>
+                <label class="block font-semibold mb-1">Live About Notice (EN)</label>
+                <input id="pg-about-notice-en" type="text" class="studio-field studio-focusable w-full px-3 py-2 rounded-xl bg-cream border border-hairline" placeholder="e.g. Latest fellowship dossier available...">
+              </div>
+            </div>
+          </div>
+
+          <!-- Fields for Home / Contact / Global -->
+          <div id="cms-pane-banner" class="hidden space-y-3 text-xs">
+            <label id="pg-banner-active-wrap" class="hidden inline-flex items-center gap-2 font-bold cursor-pointer">
+              <input id="pg-banner-active" type="checkbox" class="accent-vermilion rounded">
+              <span>Show Site-Wide Announcement Banner on All Public Pages</span>
+            </label>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label class="block font-semibold mb-1">Message / SLA Text (မြန်မာ)</label>
+                <textarea id="pg-banner-mm" rows="3" class="studio-field studio-focusable w-full px-3 py-2 rounded-xl bg-cream border border-hairline"></textarea>
+              </div>
+              <div>
+                <label class="block font-semibold mb-1">Message / SLA Text (English)</label>
+                <textarea id="pg-banner-en" rows="3" class="studio-field studio-focusable w-full px-3 py-2 rounded-xl bg-cream border border-hairline"></textarea>
+              </div>
+            </div>
+            <div>
+              <label class="block font-semibold mb-1">Optional Action Link (e.g. articles.html)</label>
+              <input id="pg-banner-link" type="text" class="studio-field studio-focusable w-full px-3 py-2 rounded-xl bg-cream border border-hairline" placeholder="https://htet.uk/articles.html">
+            </div>
+          </div>
+
+          <!-- Fields for Glossary -->
+          <div id="cms-pane-glossary" class="hidden space-y-3 text-xs">
+            <p class="text-muted">glossary.html ထဲသို့ D1 Backend မှ ဝေါဟာရအသစ်များ တိုက်ရိုက်ထည့်သွင်းနိုင်ပါသည် (JSON Array format)။</p>
+            <textarea id="pg-glossary-json" rows="8" class="studio-field studio-focusable w-full px-3 py-2 rounded-xl bg-cream border border-hairline font-mono text-[11px]" placeholder='[{"id":"feminist-federalism","term_en":"Feminist Federalism","term_mm":"ဖီမင်နစ် ဖက်ဒရယ်ဝါဒ","category":"philosophy","definition_mm":"...","definition_en":"..."}]'></textarea>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-hairline">
+            <button id="btn-save-page-cms" type="button" class="studio-focusable px-4 py-2 rounded-xl bg-vermilion text-white text-xs font-bold cursor-pointer hover:opacity-95">☁️ Save &amp; Publish to D1 Live</button>
+            <button id="btn-refresh-pages-cms" type="button" class="studio-focusable px-3.5 py-2 rounded-xl bg-cream border border-hairline text-xs font-semibold cursor-pointer">↻ Reload from Cloud</button>
+          </div>
+        </div>
+
+        <!-- Right (5 cols): Contact Form Submissions Inbox (contact.html) -->
+        <div class="lg:col-span-5 bg-card border border-hairline rounded-3xl p-5 sm:p-6 space-y-4">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h2 class="font-serif-editorial text-lg font-bold flex items-center gap-2">
+                <i class="ri-inbox-archive-fill text-vermilion" aria-hidden="true"></i>
+                <span>Contact Form Inbox</span>
+                <span id="pages-inbox-count" class="px-2 py-0.5 rounded-full bg-cream border border-hairline text-[11px] font-mono font-bold">0</span>
+              </h2>
+              <p class="text-xs text-muted">contact.html မှ ပေးပို့လာသော စာလွှာများ (Country &amp; Device ပါဝင်သည်)</p>
+            </div>
+          </div>
+          <div id="pages-contact-inbox-list" class="space-y-2.5 max-h-[520px] overflow-y-auto studio-scroll text-xs">
+            <p class="text-muted">စာလွှာများ စစ်ဆေးနေပါသည်...</p>
+          </div>
         </div>
       </div>
     </section>
@@ -2420,7 +2576,11 @@
       <span class="flex items-center gap-2"><i class="ri-calendar-event-line text-vermilion" aria-hidden="true"></i>Calendar</span>
     </button>
     <button type="button" role="menuitem" data-menu-tab="analytics" class="studio-tb-menu-item font-semibold">
-      <span class="flex items-center gap-2"><i class="ri-bar-chart-grouped-line text-vermilion" aria-hidden="true"></i>Analytics</span>
+      <span class="flex items-center gap-2"><i class="ri-bar-chart-grouped-line text-vermilion" aria-hidden="true"></i>Analytics &amp; Visitors</span>
+    </button>
+    <button type="button" role="menuitem" data-menu-tab="pages" class="studio-tb-menu-item font-semibold">
+      <span class="flex items-center gap-2"><i class="ri-pages-line text-vermilion" aria-hidden="true"></i>Pages CMS &amp; Inbox</span>
+      <span id="menu-inbox-badge" class="hidden px-1.5 py-0.5 rounded-full bg-vermilion text-white font-mono text-[10px] font-bold">0</span>
     </button>
     <button type="button" role="menuitem" data-menu-tab="vault" class="studio-tb-menu-item font-semibold">
       <span class="flex items-center gap-2"><i class="ri-safe-2-line text-vermilion" aria-hidden="true"></i>Private Vault</span>
@@ -2526,7 +2686,7 @@
   </div>
 
   <script src="js/theme.js"></script>
-  <script src="js/data-loader.js?v=4.0"></script>
+  <script src="js/data-loader.js?v=4.1"></script>
   <script src="js/nara-g2p.js?v=2.0"></script>
   <script src="js/nara-tts.js?v=8.2"></script>
   <script src="js/studio-progress.js?v=9.6"></script>
@@ -2537,6 +2697,6 @@
   <script src="js/studio-export.js?v=9.0"></script>
   <script src="js/studio-local.js?v=9.6" defer></script>
   <script src="js/studio-voice.js?v=9.6" defer></script>
-  <script src="js/studio.js?v=9.6" defer></script>
+  <script src="js/studio.js?v=9.7" defer></script>
 </body>
 </html>
