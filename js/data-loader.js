@@ -562,4 +562,11 @@
   };
 
   window.HtetData = HtetData;
+  if (typeof document !== 'undefined') {
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', () => { try { HtetData.trackPageAuto(); } catch {} });
+    } else {
+      try { HtetData.trackPageAuto(); } catch {}
+    }
+  }
 })();
