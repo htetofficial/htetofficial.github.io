@@ -4,7 +4,7 @@
  * Supports Android, iOS, iPadOS, macOS, and Windows
  */
 
-const CACHE_NAME = 'htet-pwa-v11.9';
+const CACHE_NAME = 'htet-pwa-v12.0';
 const CORE_SHELL_ASSETS = [
   './',
   './index.html',

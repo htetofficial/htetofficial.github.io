@@ -5757,12 +5757,13 @@
       if (!document.getElementById('htet-reader-profile-modal')) {
         const modal = document.createElement('div');
         modal.id = 'htet-reader-profile-modal';
-        modal.className = 'hidden fixed inset-0 z-[120] bg-black/50 backdrop-blur-xs flex items-center justify-center p-4';
+        modal.className = 'hidden fixed inset-0 flex items-center justify-center p-4';
+        modal.style.cssText = 'z-index: 99999; background: rgba(15, 23, 42, 0.58); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);';
         modal.innerHTML = `
-          <div class="w-full max-w-md rounded-3xl bg-card border border-hairline shadow-2xl p-6 space-y-4 text-xs font-sans-ui relative">
+          <div class="w-full max-w-md rounded-3xl bg-card border border-hairline shadow-2xl p-6 space-y-4 text-xs font-sans-ui relative" style="background: var(--bg-card, #ffffff); color: var(--text-charcoal, #1f1b18);">
             <div class="flex items-center justify-between gap-2 pb-3 border-b border-hairline">
               <div class="flex items-center gap-2">
-                <span class="w-8 h-8 rounded-full bg-[#2AABEE]/15 text-[#2AABEE] flex items-center justify-center text-base"><i class="ri-telegram-fill"></i></span>
+                <span class="w-8 h-8 rounded-full flex items-center justify-center text-base" style="background: rgba(34, 158, 217, 0.14); color: #1d93d2;"><i class="ri-telegram-fill"></i></span>
                 <div>
                   <h3 class="font-serif-editorial text-base font-bold text-charcoal">Telegram Reader Profile</h3>
                   <p class="text-[11px] text-muted">Sync Bookmarks, Language &amp; Topic Alerts</p>
@@ -5813,7 +5814,7 @@
         } else {
           drawerSlot.innerHTML = `
             <span class="text-muted truncate">Telegram ဖြင့် ဝင်ရောက်သိမ်းဆည်းရန်</span>
-            <button type="button" id="btn-open-tg-reader-modal" class="px-2.5 py-1 rounded-xl bg-[#2AABEE] text-white font-bold text-[11px] shrink-0 cursor-pointer">✈ Login</button>`;
+            <button type="button" id="btn-open-tg-reader-modal" class="px-2.5 py-1 rounded-xl font-bold text-[11px] shrink-0 cursor-pointer" style="background: #1d93d2; color: #ffffff;">✈ Login</button>`;
           document.getElementById('btn-open-tg-reader-modal')?.addEventListener('click', openReaderModal);
         }
       }
@@ -5827,19 +5828,22 @@
       if (!readerState.authenticated || !p) {
         const botUrl = `https://t.me/${readerState.botUsername}?start=weblogin`;
         body.innerHTML = `
-          <div class="p-3.5 rounded-2xl bg-cream border border-hairline space-y-2.5">
+          <div class="p-3.5 rounded-2xl bg-cream border border-hairline space-y-2.5 relative z-10" style="background: var(--bg-cream, #faf6ee);">
             <div class="font-bold text-charcoal">1. Quick 1-Tap Login via @${readerState.botUsername}</div>
             <p class="text-[11px] text-muted leading-relaxed">Telegram Bot တွင် <b>Start</b> နှိပ်၍ ၆ လုံးကုဒ် (OTP) ရယူပါ (သို့) ဝင်ရောက်သည့် Link ကို နှိပ်ပါ — Device အားလုံး Bookmarks ချိတ်ဆက်သွားပါမည်။</p>
-            <a href="${botUrl}" target="_blank" rel="noopener noreferrer" class="w-full py-2.5 px-4 rounded-xl bg-[#2AABEE] text-white font-bold flex items-center justify-center gap-2 hover:opacity-95">
-              <i class="ri-telegram-fill text-base"></i>
-              <span>Get Login OTP in @${readerState.botUsername} ↗</span>
+            <a href="${botUrl}" target="_blank" rel="noopener noreferrer" class="w-full py-2.5 px-4 rounded-xl font-bold flex items-center justify-center gap-2 hover:opacity-95 shadow-sm" style="background: linear-gradient(135deg, #1d93d2, #229ED9); color: #ffffff; text-decoration: none;">
+              <i class="ri-telegram-fill text-base" style="color: #ffffff;"></i>
+              <span style="color: #ffffff;">Get Login OTP in @${readerState.botUsername} ↗</span>
             </a>
-            <div class="flex gap-2 pt-1">
-              <input id="tg-reader-otp-input" type="text" maxlength="6" placeholder="6-digit OTP Code (e.g. 482910)" class="flex-1 px-3 py-2 rounded-xl border border-hairline bg-card font-mono text-xs">
-              <button type="button" id="btn-verify-reader-otp" class="px-4 py-2 rounded-xl bg-vermilion text-white font-bold cursor-pointer">Verify</button>
+            <div class="flex items-stretch gap-2 pt-1 relative">
+              <input id="tg-reader-otp-input" type="text" maxlength="6" placeholder="6-digit OTP Code (e.g. 482910)" class="flex-1 min-w-0 px-3 py-2 rounded-xl border border-hairline font-mono text-xs" style="background: var(--bg-input, #ffffff); color: var(--text-charcoal, #1f1b18); position: relative; z-index: 2;">
+              <button type="button" id="btn-verify-reader-otp" class="px-4 py-2 rounded-xl font-bold cursor-pointer shrink-0" style="background: var(--accent-vermilion, #b83a2e); color: #ffffff;">Verify</button>
             </div>
           </div>
-          <div id="tg-widget-slot" class="flex justify-center pt-1"></div>`;
+          <div class="space-y-1.5 pt-1 text-center">
+            <div id="tg-widget-slot" class="flex justify-center min-h-[38px]"></div>
+            <p class="text-[10px] text-muted">Telegram Widget မပေါ်ပါက @BotFather → <code>/setdomain</code> တွင် <code>htet.uk</code> ချိတ်ဆက်ထားကြောင်း စစ်ဆေးပါ။</p>
+          </div>`;
         document.getElementById('btn-verify-reader-otp')?.addEventListener('click', async () => {
           const otp = (document.getElementById('tg-reader-otp-input')?.value || '').trim();
           if (otp.length !== 6) return showToast('Telegram OTP ၆ လုံး ထည့်သွင်းပါ');
