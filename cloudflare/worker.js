@@ -3575,23 +3575,120 @@ function safeSitemapDate(raw, fallbackDate) {
 }
 
 async function serveDynamicSitemap(req, url, env) {
-  const articles = await loadMergedArticles(req, url, env);
+  const [articles, feed] = await Promise.all([
+    loadMergedArticles(req, url, env),
+    getPublicFeed(env).catch(() => ({ publications: [], posts: [] }))
+  ]);
   const base = 'https://htet.uk';
   const today = new Date().toISOString().slice(0, 10);
   const pages = [
-    ['/', '1.0', 'daily'], ['/articles.html', '0.9', 'daily'], ['/publications.html', '0.9', 'weekly'],
-    ['/journal.html', '0.85', 'daily'], ['/about.html', '0.8', 'monthly'], ['/glossary.html', '0.8', 'monthly'],
-    ['/dictionary.html', '0.8', 'monthly'], ['/translate.html', '0.75', 'monthly'],
-    ['/technology.html', '0.75', 'monthly'], ['/contact.html', '0.6', 'monthly'], ['/privacy.html', '0.7', 'monthly']
+    ['/', '1.0', 'daily', 'assets/images/revolutionary-government-portrait.jpg', 'Htet Official (ထက်မြတ်ဧကရီ) — Political Philosophy & Essays'],
+    ['/articles.html', '0.95', 'daily', '', ''],
+    ['/publications.html', '0.95', 'weekly', 'assets/images/commufemocratism-flag.jpg', 'Research Publications & Academic Monographs'],
+    ['/journal.html', '0.90', 'daily', '', ''],
+    ['/about.html', '0.90', 'monthly', 'assets/images/revolutionary-government-portrait.jpg', 'About Htet Myat Ekri — Biography & Academic Dossier'],
+    ['/glossary.html', '0.85', 'weekly', '', ''],
+    ['/dictionary.html', '0.85', 'monthly', '', ''],
+    ['/translate.html', '0.80', 'monthly', '', ''],
+    ['/technology.html', '0.75', 'monthly', '', ''],
+    ['/contact.html', '0.70', 'monthly', '', ''],
+    ['/privacy.html', '0.70', 'monthly', '', '']
   ];
-  const urlsXml = [
-    ...pages.map(([p, pri, f]) => `  <url><loc>${base}${p}</loc><lastmod>${today}</lastmod><changefreq>${f}</changefreq><priority>${pri}</priority></url>`),
-    ...articles.map(a => {
-      const lm = safeSitemapDate(a.updatedAt ? new Date(Number(a.updatedAt)).toISOString().slice(0, 10) : a.date, today);
-      return `  <url><loc>${base}/article.html?id=${encodeURIComponent(a.id || a.slug || '')}</loc><lastmod>${lm}</lastmod><changefreq>monthly</changefreq><priority>0.8</priority></url>`;
-    })
-  ].join('\n');
-  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urlsXml}\n</urlset>\n`;
+  const seenLocs = new Set();
+  const entries = [];
+  const pushUrl = (loc, lastmod, changefreq, priority, imgPath = '', imgTitle = '') => {
+    if (!loc || seenLocs.has(loc) || loc.includes('/private-media/')) return;
+    seenLocs.add(loc);
+    let imgXml = '';
+    if (imgPath && !String(imgPath).includes('/private-media/')) {
+      const imgLoc = String(imgPath).startsWith('http') ? String(imgPath) : `${base}/${String(imgPath).replace(/^\//, '')}`;
+      const titleXml = imgTitle ? `<image:title>${escapeHtml(String(imgTitle).slice(0, 160))}</image:title>` : '';
+      imgXml = `<image:image><image:loc>${escapeHtml(imgLoc)}</image:loc>${titleXml}</image:image>`;
+    }
+    entries.push(`  <url><loc>${escapeHtml(loc)}</loc><lastmod>${lastmod}</lastmod><changefreq>${changefreq}</changefreq><priority>${priority}</priority>${imgXml}</url>`);
+  };
+
+  for (const [p, pri, f, img, title] of pages) {
+    pushUrl(`${base}${p}`, today, f, pri, img, title);
+  }
+  const pdfUrls = new Map([
+    ['downloads/Helen-Keller-Radical-Monograph-MM.pdf', '2026-12-09'],
+    ['downloads/Htet-Monograph-Revolutionary-Warfare-MM.pdf', '2026-12-09'],
+    ['downloads/Htet_International_Academic_Dossier_Multilingual.pdf', '2026-12-09'],
+    ['downloads/Htet_Myat_Ekri_Curriculum_Vitae.pdf', '2026-12-09'],
+    ['downloads/Htet_Myat_Ekri_PressKit.pdf', '2026-12-09'],
+    ['downloads/The_Commufemocratism_Manifesto.pdf', '2026-12-09'],
+    ['downloads/The_World_Is_Growing_Are_Opportunities_Growing_Too.pdf', '2026-12-09'],
+    ['downloads/aung-san-suu-kyi-1991-nobel-acceptance-speech-mm.pdf', '2026-12-09'],
+    ['downloads/aung-san-suu-kyi-1991-nobel-acceptance-study.pdf', '2026-12-09'],
+    ['downloads/aung-san-suu-kyi-freedom-from-fear-1990-mm.pdf', '2026-12-09'],
+    ['downloads/bodily-autonomy-workplace-ethics.pdf', '2026-01-09'],
+    ['downloads/cisgender-privilege-easy-mode.pdf', '2025-10-12'],
+    ['downloads/classrooms-of-spring-revolution.pdf', '2025-12-09'],
+    ['downloads/clothing-culture-conflict.pdf', '2025-12-18'],
+    ['downloads/clothing-is-not-consent.pdf', '2026-10-09'],
+    ['downloads/commufemocratism-manifesto.pdf', '2025-05-15'],
+    ['downloads/daw-aung-san-suu-kyi-81st-birthday-tribute.pdf', '2026-06-19'],
+    ['downloads/early-puberty-analysis.pdf', '2026-12-09'],
+    ['downloads/early-puberty-scientific-feminist-analysis.pdf', '2025-09-27'],
+    ['downloads/essential-future-skills-for-youth-digital-era.pdf', '2026-07-05'],
+    ['downloads/femininity-is-not-weakness.pdf', '2026-11-18'],
+    ['downloads/from-jinggangshan-to-yanan.pdf', '2026-01-16'],
+    ['downloads/from-the-margins-of-womanhood-trans-confession.pdf', '2026-05-22'],
+    ['downloads/honest-information-interview-cdm-htet.pdf', '2026-01-29'],
+    ['downloads/honest-information-sham-election-analysis.pdf', '2025-10-27'],
+    ['downloads/htet-i-have-a-dream.pdf', '2026-11-18'],
+    ['downloads/is-gender-a-social-construct.pdf', '2026-01-20'],
+    ['downloads/jk-rowling-transgender-rights-uksc-2025.pdf', '2026-09-23'],
+    ['downloads/malala-mandela-lecture-2023-gender-apartheid-study.pdf', '2023-12-05'],
+    ['downloads/malala-nobel-lecture-2014-study.pdf', '2026-12-09'],
+    ['downloads/mosaic-brain-gender-neuroscience.pdf', '2025-10-12'],
+    ['downloads/myanmar-earthquake-special-article-2025.pdf', '2025-03-28'],
+    ['downloads/myanmar-on-the-tightrope.pdf', '2026-11-12'],
+    ['downloads/overcoming-fear-standing-for-truth.pdf', '2025-07-27'],
+    ['downloads/phoenix-from-ashes-history-written-in-tears.pdf', '2025-11-30'],
+    ['downloads/revolutionary-government-philosophy.pdf', '2025-05-18'],
+    ['downloads/revolutionary-helen-keller.pdf', '2025-11-15'],
+    ['downloads/silences-that-breed-violence.pdf', '2026-12-05'],
+    ['downloads/the-road-of-slow-walkers-171p.pdf', '2026-12-09'],
+    ['downloads/the-road-of-slow-walkers.pdf', '2025-08-20'],
+    ['downloads/the-rules-nobody-told-you.pdf', '2026-10-03'],
+    ['downloads/the-world-is-growing-opportunities.pdf', '2026-02-14'],
+    ['downloads/three-generation-gap-parents.pdf', '2026-05-21'],
+    ['downloads/toxic-positivity-hidden-dangers.pdf', '2026-06-29'],
+    ['downloads/toxic-positivity.pdf', '2026-12-09'],
+    ['downloads/war-on-child-grooming.pdf', '2025-10-23'],
+    ['downloads/when-stars-fall-are-prostitutes-laughing.pdf', '2025-09-18'],
+    ['downloads/who-defines-womanhood.pdf', '2026-02-14'],
+    ['downloads/who-owns-htet-identity-thoughts.pdf', '2025-08-31'],
+    ['downloads/yoshi-rinrada-club-friday-interview-mm.pdf', '2026-11-18']
+  ]);
+
+  for (const a of articles) {
+    const id = a.id || a.slug || '';
+    if (!id) continue;
+    const lm = safeSitemapDate(a.updatedAt ? new Date(Number(a.updatedAt)).toISOString().slice(0, 10) : a.date, today);
+    const img = a.image || a.cover_image || '';
+    const title = a.title_en || a.title_mm || id;
+    pushUrl(`${base}/article.html?id=${encodeURIComponent(id)}`, lm, 'monthly', '0.8', img, title);
+    const rawPdf = String(a.pdf_file || a.pdf || '').trim();
+    if (rawPdf && rawPdf.toLowerCase().endsWith('.pdf') && (rawPdf.startsWith('/media/') || rawPdf.startsWith('https://')) && !rawPdf.includes('/private-media/')) {
+      pdfUrls.set(rawPdf.replace(/^\//, ''), lm);
+    }
+  }
+  for (const pub of (feed?.publications || [])) {
+    const rawPdf = String(pub.pdf_file || pub.pdf || '').trim();
+    if (rawPdf && rawPdf.toLowerCase().endsWith('.pdf') && (rawPdf.startsWith('/media/') || rawPdf.startsWith('https://')) && !rawPdf.includes('/private-media/')) {
+      const lm = safeSitemapDate(pub.updatedAt ? new Date(Number(pub.updatedAt)).toISOString().slice(0, 10) : pub.date, today);
+      pdfUrls.set(rawPdf.replace(/^\//, ''), lm);
+    }
+  }
+  for (const [pdfPath, lm] of pdfUrls.entries()) {
+    const pdfLoc = pdfPath.startsWith('http') ? pdfPath : `${base}/${pdfPath.replace(/^\//, '')}`;
+    pushUrl(pdfLoc, lm, 'monthly', '0.7');
+  }
+
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"\n        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n${entries.join('\n')}\n</urlset>\n`;
   return new Response(xml, {
     status: 200,
     headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=120, stale-while-revalidate=600', 'Access-Control-Allow-Origin': '*' }
