@@ -1,8 +1,8 @@
 {
   "$schema": "https://json.schemastore.org/web-manifest-combined.json",
   "id": "htet-official-pwa",
-  "name": "ထက် | Htet — စာရေးဆရာမနှင့် နိုင်ငံရေးဒဿနိကဗေဒ သုတေသီ",
-  "short_name": "ထက် (Htet)",
+  "name": "Htet Official Myanmar (ထက် · Htet.UK)",
+  "short_name": "Htet Official",
   "description": "မြန်မာ Transgirl စာရေးဆရာမ၊ နိုင်ငံရေးဒဿနိကဗေဒ သုတေသီနှင့် လူမှုတက်ကြွလှုပ်ရှားသူ ထက်၏ တရားဝင် စာမူများနှင့် သုတေသန စာကြည့်တိုက်",
   "start_url": "./index.html",
   "scope": "./",

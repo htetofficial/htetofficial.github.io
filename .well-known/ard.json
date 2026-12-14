@@ -2,38 +2,39 @@
   "@context": "https://agenticresourcediscovery.org/context/v1",
   "entries": [
     {
-      "identifier": "urn:air:htetofficial.github.io:docs:llms-txt",
-      "displayName": "Htet Official LLM Context & Academic Directory",
+      "identifier": "urn:air:htet.uk:docs:llms-txt",
+      "displayName": "Htet Official Myanmar (htet.uk) LLM Context & Academic Directory",
       "type": "text/markdown",
-      "url": "https://htetofficial.github.io/llms.txt",
-      "description": "Structured Markdown context of writer and researcher Htet's political philosophy essays, intersectional feminism monographs, and verified scholarly links.",
+      "url": "https://htet.uk/llms.txt",
+      "description": "Structured Markdown context of Htet Official Myanmar (Htet.UK) political philosophy essays, intersectional feminism monographs, and verified scholarly links.",
       "representativeQueries": [
+        "Htet Official Myanmar",
+        "Htet Official",
+        "Htet.UK",
         "Htet official research papers and essays",
-        "Burmese political philosophy and intersectional feminism",
         "Htet ORCID 0009-0004-7908-2949 publications and archive"
       ]
     },
     {
-      "identifier": "urn:air:htetofficial.github.io:site:sitemap",
-      "displayName": "Htet Official XML Sitemap",
+      "identifier": "urn:air:htet.uk:site:sitemap",
+      "displayName": "Htet Official (htet.uk) XML Sitemap",
       "type": "application/xml",
-      "url": "https://htetofficial.github.io/sitemap.xml",
-      "description": "Comprehensive URL and asset index of all research essays, books, and language tools on Htet Official.",
+      "url": "https://htet.uk/sitemap.xml",
+      "description": "Comprehensive URL, PDF, and image index of all research essays, books, and language tools on Htet Official Myanmar (htet.uk).",
       "representativeQueries": [
-        "all articles on htetofficial.github.io",
-        "Htet research directory and sitemap"
+        "all articles on htet.uk",
+        "Htet Official archive directory"
       ]
     },
     {
-      "identifier": "urn:air:htetofficial.github.io:site:technology",
+      "identifier": "urn:air:htet.uk:site:technology",
       "displayName": "Htet Official Technology Stack & Engineering Colophon",
       "type": "text/html",
-      "url": "https://htetofficial.github.io/technology.html",
-      "description": "Comprehensive technical architecture, Burmese NLP engines, edge infrastructure, and contributor acknowledgments.",
+      "url": "https://htet.uk/technology.html",
+      "description": "Comprehensive technical architecture, Burmese NLP engines, edge infrastructure, and contributor acknowledgments on htet.uk.",
       "representativeQueries": [
         "technologies used on Htet official website",
-        "Htet website architecture and creators",
-        "IdeaHub Myanmar and DeepMind AI tech stack"
+        "Htet.UK website architecture"
       ]
     }
   ]

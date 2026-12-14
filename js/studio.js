@@ -4515,6 +4515,12 @@
       } catch (err) { toast(err.message, 'error'); }
     });
     $('#btn-refresh-visitors')?.addEventListener('click', refreshAnalyticsTab);
+    $('#btn-ping-indexnow')?.addEventListener('click', async () => {
+      try {
+        const res = await apiFetch('/api/admin/seo/indexnow', { method: 'POST', body: '{}' });
+        toast(`⚡ Search Discovery (IndexNow) pinged ${res.submitted || 0} canonical URLs ✓`, 'ok');
+      } catch (err) { toast(err.message, 'error'); }
+    });
 
     // 3-Pillar Monitoring Switcher & Outreach Analytics Events
     $$('.mon-pillar-btn').forEach(btn => {

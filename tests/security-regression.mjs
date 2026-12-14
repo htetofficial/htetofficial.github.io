@@ -673,6 +673,36 @@ async function runTests() {
     assert.ok(Number(lm.slice(0, 4)) >= 2020, `Expected sitemap year >= 2020, got ${lm}`);
   }
 
+  // 15. Googlebot SSR Article Schema, Mirror Canonical Link Header & IndexNow Verification Key
+  const botEnv = {
+    ...mockEnv,
+    ASSETS: {
+      fetch: async (r) => {
+        const u = new URL(r.url);
+        if (u.pathname === '/article.html') {
+          return new Response('<html><head><title>Reader</title><link rel="canonical" href="https://htet.uk/article.html"></head><body></body></html>', { status: 200 });
+        }
+        if (u.pathname === '/data/articles.json') {
+          return new Response(JSON.stringify([{ id: 'fem-test', title_en: 'Feminist Federalism', excerpt_en: 'Care ethics essay', date: '2026-12-05' }]), { status: 200 });
+        }
+        return new Response('<html><head></head><body>ok</body></html>', { status: 200 });
+      }
+    }
+  };
+  const gbotRes = await worker.fetch(new Request('https://htet.uk/article.html?id=fem-test', {
+    headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)' }
+  }), botEnv, mockCtx);
+  assert.equal(gbotRes.status, 200);
+  const gbotHtml = await gbotRes.text();
+  assert.ok(gbotHtml.includes('"@type":"ScholarlyArticle"') && gbotHtml.includes('Htet Official Myanmar') && gbotHtml.includes('Htet.UK'));
+
+  const mirrorRes = await worker.fetch(new Request('https://web.htetofficial.workers.dev/about.html'), botEnv, mockCtx);
+  assert.equal(mirrorRes.headers.get('Link'), '<https://htet.uk/about.html>; rel="canonical"');
+
+  const idxKeyRes = await worker.fetch(new Request('https://htet.uk/htet-indexnow-2026-official-mm.txt'), botEnv, mockCtx);
+  assert.equal(idxKeyRes.status, 200);
+  assert.equal(await idxKeyRes.text(), 'htet-indexnow-2026-official-mm');
+
   console.log('ALL_SECURITY_REGRESSION_TESTS_PASSED');
 }
 

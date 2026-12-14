@@ -80,6 +80,12 @@ export default {
       if (path === '/sitemap.xml' && isGetOrHead) {
         return await serveDynamicSitemap(request, url, env);
       }
+      if (path === '/htet-indexnow-2026-official-mm.txt' && isGetOrHead) {
+        return new Response('htet-indexnow-2026-official-mm', {
+          status: 200,
+          headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' }
+        });
+      }
       if ((path === '/data/articles.json' || path === '/data/posts.json' || path === '/data/publications.json') && isGetOrHead) {
         return await serveMergedDataJson(request, url, env);
       }
@@ -442,6 +448,7 @@ async function handleApi(request, url, env, ctx) {
   if (path === '/api/admin/telegram/totp' && method === 'POST') return handleAdminTgTotp(request, env, session);
   if (path === '/api/admin/telegram/rotate-secrets' && method === 'POST') return handleAdminTgRotateSecrets(request, url, env, session);
   if (path === '/api/admin/telegram/broadcast' && method === 'POST') return handleAdminTgBroadcast(request, env, session);
+  if (path === '/api/admin/seo/indexnow' && method === 'POST') return handleAdminIndexNowPing(request, url, env);
 
   return jsonRes({ error: 'Endpoint not found' }, 404, request);
 }
@@ -3713,7 +3720,7 @@ async function serveR2Asset(req, url, env) {
 
 async function handleArticlePage(req, url, env) {
   const id = url.searchParams.get('id'), ua = (req.headers.get('user-agent') || '').toLowerCase();
-  const isBot = /telegrambot|twitterbot|facebookexternalhit|whatsapp|meta-externalagent|slackbot|discordbot|linkedinbot|viber/i.test(ua);
+  const isBot = /googlebot|bingbot|applebot|duckduckbot|yandex|slurp|google-inspectiontool|gptbot|oai-searchbot|perplexitybot|claudebot|bytespider|telegrambot|twitterbot|facebookexternalhit|whatsapp|meta-externalagent|slackbot|discordbot|linkedinbot|viber/i.test(ua);
   const resp = env.ASSETS ? await env.ASSETS.fetch(new Request(new URL('/article.html', url), { headers: req.headers })) : null;
   if (!resp) return null;
   const hasPreview = url.searchParams.has('preview');
@@ -3730,14 +3737,48 @@ async function handleArticlePage(req, url, env) {
     try { const r = await env.ASSETS.fetch(new Request(new URL('/data/articles.json', url))); if (r.ok) { const l = await r.json(); if (Array.isArray(l)) art = l.find(a => a.id === id || a.slug === id); } } catch {}
   }
   if (!art) return decorateHtml(resp, url, false);
-  const title = art.seo_title || ((art.title_mm || art.title_en || 'စာတမ်း') + ' — ထက် (Htet Official)');
+  const title = art.seo_title || ((art.title_mm || art.title_en || 'စာတမ်း') + ' — Htet Official (Htet.UK)');
   const excerpt = (art.seo_description || art.excerpt_mm || art.excerpt_en || '').replace(/<[^>]*>/g, '').replace(/[\r\n]+/g, ' ').trim();
   const rawImg = art.image || art.cover_image || 'assets/images/phoenix-from-ashes-cover.jpg';
-  const imgUrl = rawImg.startsWith('http') ? rawImg : `${url.origin}/${rawImg.replace(/^\//, '')}`;
-  const canon = art.canonical_url || `${url.origin}/article.html?id=${encodeURIComponent(id)}`;
+  const imgUrl = rawImg.startsWith('http') ? rawImg : `https://htet.uk/${rawImg.replace(/^\//, '')}`;
+  const canon = art.canonical_url || `https://htet.uk/article.html?id=${encodeURIComponent(id)}`;
+  const pubDate = safeSitemapDate(art.date, new Date().toISOString().slice(0, 10));
+  const ldJson = JSON.stringify({
+    '@context': 'https://schema.org',
+    '@type': 'ScholarlyArticle',
+    '@id': `${canon}#article`,
+    mainEntityOfPage: canon,
+    headline: art.title_en || art.title_mm || title,
+    name: art.title_mm || art.title_en || title,
+    description: excerpt.slice(0, 320),
+    image: imgUrl,
+    datePublished: pubDate,
+    dateModified: safeSitemapDate(art.updatedAt ? new Date(Number(art.updatedAt)).toISOString().slice(0, 10) : pubDate, pubDate),
+    inLanguage: ['my', 'en'],
+    author: {
+      '@type': 'Person',
+      name: 'Htet Myat Ekri',
+      alternateName: ['ထက်', 'Htet Official', 'Htet Official Myanmar', 'Htet.UK'],
+      url: 'https://htet.uk/about.html'
+    },
+    publisher: {
+      '@type': 'Organization',
+      name: 'Htet Official',
+      alternateName: ['Htet Official Myanmar', 'Htet.UK'],
+      url: 'https://htet.uk/'
+    },
+    isPartOf: {
+      '@type': 'WebSite',
+      name: 'Htet Official',
+      alternateName: ['Htet Official Myanmar', 'Htet.UK'],
+      url: 'https://htet.uk/'
+    }
+  }).replace(/<\/script/gi, '<\\/script');
   let html = await resp.text();
   html = html.replace(/<title>.*?<\/title>/i, `<title>${escapeHtml(title)}</title>`)
+    .replace(/<meta name="description" content="[^"]*">/i, `<meta name="description" content="${escapeAttr(excerpt.slice(0, 320))}">`)
     .replace(/<link rel="canonical" href="[^"]*">/i, `<link rel="canonical" href="${escapeAttr(canon)}">`)
+    .replace(/<meta property="og:site_name" content="[^"]*">/i, `<meta property="og:site_name" content="Htet Official">`)
     .replace(/<meta property="og:title" content="[^"]*">/i, `<meta property="og:title" content="${escapeAttr(title)}">`)
     .replace(/<meta property="og:description" content="[^"]*">/i, `<meta property="og:description" content="${escapeAttr(excerpt)}">`)
     .replace(/<meta property="og:image" content="[^"]*">/i, `<meta property="og:image" content="${escapeAttr(imgUrl)}">`)
@@ -3745,8 +3786,9 @@ async function handleArticlePage(req, url, env) {
     .replace(/<meta property="og:url" content="[^"]*">/i, `<meta property="og:url" content="${escapeAttr(canon)}">`)
     .replace(/<meta name="twitter:title" content="[^"]*">/i, `<meta name="twitter:title" content="${escapeAttr(title)}">`)
     .replace(/<meta name="twitter:description" content="[^"]*">/i, `<meta name="twitter:description" content="${escapeAttr(excerpt)}">`)
-    .replace(/<meta name="twitter:image" content="[^"]*">/i, `<meta name="twitter:image" content="${escapeAttr(imgUrl)}">`);
-  return new Response(html, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=300', 'Content-Security-Policy': SECURITY_CSP, 'X-Content-Type-Options': 'nosniff', 'X-Edge-Worker': 'active-og-injected' } });
+    .replace(/<meta name="twitter:image" content="[^"]*">/i, `<meta name="twitter:image" content="${escapeAttr(imgUrl)}">`)
+    .replace(/<\/head>/i, `<script type="application/ld+json">${ldJson}</script>\n</head>`);
+  return new Response(html, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=300', 'Content-Security-Policy': SECURITY_CSP, 'X-Content-Type-Options': 'nosniff', 'X-Edge-Worker': 'active-og-injected', 'Link': `<${canon}>; rel="canonical"` } });
 }
 
 function decorateHtml(resp, url, noIndex) {
@@ -3765,6 +3807,9 @@ function decorateHtml(resp, url, noIndex) {
     h.set('Vary', 'Cookie, Origin');
     h.set('Referrer-Policy', 'no-referrer');
     h.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
+  } else if (url.hostname && url.hostname !== 'htet.uk') {
+    const canonPath = url.pathname === '/index.html' ? '/' : url.pathname;
+    h.set('Link', `<https://htet.uk${canonPath}${url.search}>; rel="canonical"`);
   }
   return new Response(resp.body, { status: resp.status, headers: h });
 }
@@ -3778,9 +3823,14 @@ function decorateAsset(resp, url) {
     h.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
     h.set('Cache-Control', 'private, no-store, max-age=0');
     h.set('CDN-Cache-Control', 'no-store');
+  } else {
+    if (url.hostname && url.hostname !== 'htet.uk' && (url.pathname === '/' || url.pathname.endsWith('.html') || !/\.[a-z0-9]{2,5}$/i.test(url.pathname))) {
+      const canonPath = url.pathname === '/index.html' ? '/' : url.pathname;
+      h.set('Link', `<https://htet.uk${canonPath}${url.search}>; rel="canonical"`);
+    }
+    if (url.pathname === '/sw.js' || url.pathname === '/js/theme-init.js') h.set('Cache-Control', 'public, max-age=0, must-revalidate');
+    else if (url.pathname.endsWith('.js') || url.pathname.endsWith('.css')) { h.set('Access-Control-Allow-Origin', '*'); h.set('Cache-Control', 'public, max-age=300, stale-while-revalidate=86400'); }
   }
-  else if (url.pathname === '/sw.js' || url.pathname === '/js/theme-init.js') h.set('Cache-Control', 'public, max-age=0, must-revalidate');
-  else if (url.pathname.endsWith('.js') || url.pathname.endsWith('.css')) { h.set('Access-Control-Allow-Origin', '*'); h.set('Cache-Control', 'public, max-age=300, stale-while-revalidate=86400'); }
   return new Response(resp.body, { status: resp.status, headers: h });
 }
 async function logAudit(req, env, event, details = '') {
@@ -5100,6 +5150,36 @@ async function handleAdminTgBroadcast(req, env, session) {
   }
   await logAudit(req, env, 'TG_SMART_BROADCAST', `Broadcast topic=${topic} delivered=${delivered}/${targets.length}`);
   return jsonRes({ ok: true, targeted: targets.length, delivered }, 200, req);
+}
+
+async function handleAdminIndexNowPing(req, url, env) {
+  const articles = await loadMergedArticles(req, url, env).catch(() => []);
+  const urlList = [
+    'https://htet.uk/',
+    'https://htet.uk/about.html',
+    'https://htet.uk/articles.html',
+    'https://htet.uk/publications.html',
+    'https://htet.uk/journal.html',
+    'https://htet.uk/glossary.html',
+    'https://htet.uk/dictionary.html',
+    'https://htet.uk/translate.html',
+    'https://htet.uk/technology.html',
+    'https://htet.uk/contact.html',
+    'https://htet.uk/privacy.html',
+    ...articles.slice(0, 20).map(a => `https://htet.uk/article.html?id=${encodeURIComponent(a.id || a.slug || '')}`)
+  ];
+  const resp = await fetch('https://api.indexnow.org/indexnow', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json; charset=utf-8' },
+    body: JSON.stringify({
+      host: 'htet.uk',
+      key: 'htet-indexnow-2026-official-mm',
+      keyLocation: 'https://htet.uk/htet-indexnow-2026-official-mm.txt',
+      urlList
+    })
+  }).catch(() => ({ ok: false, status: 502 }));
+  await logAudit(req, env, 'INDEXNOW_SEO_PING', `Submitted ${urlList.length} canonical URLs to IndexNow (status=${resp.status})`);
+  return jsonRes({ ok: Boolean(resp.ok || resp.status === 202), status: resp.status, submitted: urlList.length }, resp.ok || resp.status === 202 ? 200 : 502, req);
 }
 
 export {

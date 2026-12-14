@@ -1,15 +1,27 @@
-# Robots.txt for Htet Official Research Portal
-# Website: https://htet.uk
+# Robots.txt for Htet Official / Htet Official Myanmar (https://htet.uk)
+# Canonical Host: https://htet.uk
 
 User-agent: *
 Allow: /
+Allow: /articles.html
+Allow: /publications.html
+Allow: /journal.html
+Allow: /about.html
+Allow: /glossary.html
+Allow: /dictionary.html
+Allow: /translate.html
+Allow: /technology.html
+Allow: /contact.html
+Allow: /privacy.html
+Allow: /downloads/
+Allow: /assets/images/
 
-# Prevent indexing error, fallback & private author studio screens
+# Prevent indexing error, offline fallback & private author studio screens
 Disallow: /404.html
 Disallow: /offline.html
 Disallow: /studio.html
 Disallow: /studio
 Disallow: /api/
 
-# XML Sitemap & RSS Feed
+Host: https://htet.uk
 Sitemap: https://htet.uk/sitemap.xml
