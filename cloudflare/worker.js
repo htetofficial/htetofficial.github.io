@@ -3563,6 +3563,17 @@ async function serveDynamicRss(req, url, env) {
   });
 }
 
+function safeSitemapDate(raw, fallbackDate) {
+  const s = String(raw || '').trim().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return fallbackDate;
+  const dt = new Date(`${s}T00:00:00Z`);
+  if (Number.isNaN(dt.getTime()) || dt.toISOString().slice(0, 10) !== s) return fallbackDate;
+  const yr = dt.getUTCFullYear();
+  if (yr < 2020) return '2026-12-09';
+  if (s > fallbackDate) return fallbackDate;
+  return s;
+}
+
 async function serveDynamicSitemap(req, url, env) {
   const articles = await loadMergedArticles(req, url, env);
   const base = 'https://htet.uk';
@@ -3571,11 +3582,14 @@ async function serveDynamicSitemap(req, url, env) {
     ['/', '1.0', 'daily'], ['/articles.html', '0.9', 'daily'], ['/publications.html', '0.9', 'weekly'],
     ['/journal.html', '0.85', 'daily'], ['/about.html', '0.8', 'monthly'], ['/glossary.html', '0.8', 'monthly'],
     ['/dictionary.html', '0.8', 'monthly'], ['/translate.html', '0.75', 'monthly'],
-    ['/technology.html', '0.75', 'monthly'], ['/contact.html', '0.6', 'monthly']
+    ['/technology.html', '0.75', 'monthly'], ['/contact.html', '0.6', 'monthly'], ['/privacy.html', '0.7', 'monthly']
   ];
   const urlsXml = [
     ...pages.map(([p, pri, f]) => `  <url><loc>${base}${p}</loc><lastmod>${today}</lastmod><changefreq>${f}</changefreq><priority>${pri}</priority></url>`),
-    ...articles.map(a => `  <url><loc>${base}/article.html?id=${encodeURIComponent(a.id || a.slug || '')}</loc><lastmod>${escapeHtml(String(a.date || today).slice(0, 10))}</lastmod><changefreq>monthly</changefreq><priority>0.8</priority></url>`)
+    ...articles.map(a => {
+      const lm = safeSitemapDate(a.updatedAt ? new Date(Number(a.updatedAt)).toISOString().slice(0, 10) : a.date, today);
+      return `  <url><loc>${base}/article.html?id=${encodeURIComponent(a.id || a.slug || '')}</loc><lastmod>${lm}</lastmod><changefreq>monthly</changefreq><priority>0.8</priority></url>`;
+    })
   ].join('\n');
   const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urlsXml}\n</urlset>\n`;
   return new Response(xml, {

@@ -646,6 +646,33 @@ async function runTests() {
     globalThis.fetch = origFetch2;
   }
 
+  // 14. Dynamic Sitemap XML Date Validation (Clamp pre-1970 / invalid / future lastmod dates for Google Search Console)
+  const smEnv = {
+    ...mockEnv,
+    ASSETS: {
+      fetch: async () => new Response(JSON.stringify([
+        { id: 'problems-for-burmas-freedom-1946', date: '1946-01-20' },
+        { id: 'pridi-banomyong-thammasat-inauguration-1934', date: '1934-06-27' },
+        { id: 'bad-date-essay', date: '2026-02-31' },
+        { id: 'valid-essay', date: '2026-12-05' }
+      ]), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    }
+  };
+  const smRes = await worker.fetch(new Request('https://htet.uk/sitemap.xml'), smEnv, mockCtx);
+  assert.equal(smRes.status, 200);
+  const smXml = await smRes.text();
+  assert.ok(smXml.includes('<loc>https://htet.uk/privacy.html</loc>'));
+  assert.ok(!smXml.includes('<lastmod>1946-01-20</lastmod>'));
+  assert.ok(!smXml.includes('<lastmod>1934-06-27</lastmod>'));
+  assert.ok(!smXml.includes('<lastmod>2026-02-31</lastmod>'));
+  assert.ok(smXml.includes('<lastmod>2026-12-05</lastmod>'));
+  const lastmodMatches = [...smXml.matchAll(/<lastmod>([^<]+)<\/lastmod>/g)].map(m => m[1]);
+  assert.ok(lastmodMatches.length >= 15);
+  for (const lm of lastmodMatches) {
+    assert.match(lm, /^\d{4}-\d{2}-\d{2}$/);
+    assert.ok(Number(lm.slice(0, 4)) >= 2020, `Expected sitemap year >= 2020, got ${lm}`);
+  }
+
   console.log('ALL_SECURITY_REGRESSION_TESTS_PASSED');
 }
 
