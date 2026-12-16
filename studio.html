@@ -409,6 +409,10 @@
           <i class="ri-voiceprint-line" aria-hidden="true"></i>
           <span>Voice &amp; Models</span>
         </button>
+        <button type="button" data-studio-tab="design" class="studio-tab-btn px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 text-muted hover:text-charcoal hover:bg-cream cursor-pointer">
+          <i class="ri-palette-line text-pink-600" aria-hidden="true"></i>
+          <span>Cover &amp; Design</span>
+        </button>
         <button type="button" data-studio-tab="downloads" class="studio-tab-btn px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 text-muted hover:text-charcoal hover:bg-cream cursor-pointer">
           <i class="ri-download-cloud-2-line" aria-hidden="true"></i>
           <span>Downloads</span>
@@ -1099,14 +1103,17 @@
                 <span>🔒 Private Media Mode (Draft &amp; Preview Link မှသာ ကြည့်နိုင်ရန်)</span>
               </label>
               <input id="field-cover-url" type="text" aria-label="Cover Image URL" placeholder="/media/images/... or assets/images/..." class="studio-field studio-focusable w-full px-3 py-2 rounded-xl border border-hairline bg-cream text-xs font-mono text-charcoal">
-              <div class="grid grid-cols-2 gap-2">
-                <label class="studio-focusable py-2 px-2.5 rounded-xl border border-dashed border-vermilion/40 bg-vermilion/5 hover:bg-vermilion/10 text-vermilion text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer">
+              <div class="grid grid-cols-3 gap-2">
+                <label class="studio-focusable py-2 px-2 rounded-xl border border-dashed border-vermilion/40 bg-vermilion/5 hover:bg-vermilion/10 text-vermilion text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer">
                   <i class="ri-upload-cloud-2-line" aria-hidden="true"></i>
-                  <span>Upload Cover</span>
+                  <span>Upload</span>
                   <input id="cover-upload-input" type="file" accept="image/*" class="hidden">
                 </label>
-                <button id="btn-pick-cover-media" type="button" class="studio-focusable py-2 px-2.5 rounded-xl border border-hairline bg-cream hover:bg-taupe-light/40 text-xs font-semibold cursor-pointer">
-                  From Media
+                <button id="btn-pick-cover-media" type="button" class="studio-focusable py-2 px-2 rounded-xl border border-hairline bg-cream hover:bg-taupe-light/40 text-[11px] font-semibold cursor-pointer">
+                  Media
+                </button>
+                <button id="btn-open-cover-designer" type="button" class="studio-focusable py-2 px-2 rounded-xl border border-pink-400/40 bg-pink-500/10 hover:bg-pink-500/20 text-pink-700 dark:text-pink-300 text-[11px] font-bold cursor-pointer" title="Open Canva-style Cover &amp; Graphic Designer">
+                  🎨 Design
                 </button>
               </div>
               <div class="pt-2 border-t border-hairline space-y-2">
@@ -2724,6 +2731,141 @@
         </div>
       </div>
     </section>
+
+    <!-- ======================================================================
+         TAB: CANVA-STYLE COVER & GRAPHIC DESIGN STUDIO
+         ==================================================================== -->
+    <section id="tab-design" class="studio-tab-panel hidden space-y-4">
+      <div class="bg-card border border-hairline rounded-3xl p-4 sm:p-5 space-y-4">
+        <!-- Top Action Strip -->
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-hairline">
+          <div class="flex flex-wrap items-center gap-2">
+            <h2 class="font-serif-editorial text-lg font-bold flex items-center gap-2">
+              <i class="ri-palette-fill text-pink-600" aria-hidden="true"></i>
+              <span>Canva Cover &amp; Graphic Studio</span>
+            </h2>
+            <select id="design-preset-select" aria-label="Canvas Format Preset" class="studio-focusable px-3 py-1.5 rounded-xl bg-cream border border-hairline text-xs font-semibold">
+              <option value="cover">🖼 Article Cover (1600×900)</option>
+              <option value="og">🔗 Social Link OG (1200×630)</option>
+              <option value="square">📱 Square Social (1080×1080)</option>
+              <option value="story">📲 Story / Reel (1080×1920)</option>
+              <option value="book">📖 Book / Monograph (1200×1600)</option>
+              <option value="banner">🏷 Banner (1500×500)</option>
+            </select>
+            <span id="design-canvas-dims" class="text-[11px] font-mono text-muted px-2 py-0.5 rounded-full bg-cream border border-hairline">1600 × 900 px</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5 text-xs">
+            <button id="design-sync-article-btn" type="button" class="studio-focusable px-3 py-1.5 rounded-xl bg-cream border border-hairline hover:border-vermilion/40 font-semibold cursor-pointer">🪄 Pull Article Title</button>
+            <button id="design-undo-btn" type="button" class="studio-focusable px-2.5 py-1.5 rounded-xl bg-cream border border-hairline font-semibold cursor-pointer">↩ Undo</button>
+            <button id="design-dl-png" type="button" class="studio-focusable px-3 py-1.5 rounded-xl bg-cream border border-hairline font-semibold cursor-pointer">⬇ PNG</button>
+            <button id="design-dl-jpg" type="button" class="studio-focusable px-3 py-1.5 rounded-xl bg-cream border border-hairline font-semibold cursor-pointer">⬇ JPG</button>
+            <button id="design-attach-r2-btn" type="button" class="studio-focusable px-3.5 py-1.5 rounded-xl bg-vermilion text-white font-bold shadow-xs cursor-pointer">☁️ Upload &amp; Set Cover</button>
+          </div>
+        </div>
+
+        <!-- 3-Column Studio Grid: Templates & Elements | Canvas | Layer Properties -->
+        <div class="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
+          <!-- Left Drawer -->
+          <div class="xl:col-span-3 space-y-3 text-xs">
+            <div class="p-3 rounded-2xl bg-cream/60 border border-hairline space-y-2">
+              <h3 class="font-bold uppercase tracking-wider text-[10px] text-muted">1. Editorial Templates</h3>
+              <div id="design-template-list" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-1 gap-1.5"></div>
+            </div>
+
+            <div class="p-3 rounded-2xl bg-cream/60 border border-hairline space-y-2">
+              <h3 class="font-bold uppercase tracking-wider text-[10px] text-muted">2. Add Elements</h3>
+              <div class="grid grid-cols-2 gap-1.5">
+                <button id="design-add-heading" type="button" class="px-2.5 py-2 rounded-xl bg-card border border-hairline hover:border-vermilion/50 font-semibold cursor-pointer">+ Text</button>
+                <button id="design-add-badge" type="button" class="px-2.5 py-2 rounded-xl bg-card border border-hairline hover:border-vermilion/50 font-semibold cursor-pointer">+ Badge Pill</button>
+                <button id="design-add-rect" type="button" class="px-2.5 py-2 rounded-xl bg-card border border-hairline hover:border-vermilion/50 font-semibold cursor-pointer">+ Card Box</button>
+                <button id="design-add-circle" type="button" class="px-2.5 py-2 rounded-xl bg-card border border-hairline hover:border-vermilion/50 font-semibold cursor-pointer">+ Circle</button>
+                <button id="design-add-seal" type="button" class="px-2.5 py-2 rounded-xl bg-card border border-hairline hover:border-vermilion/50 font-semibold cursor-pointer">+ Hanko Seal</button>
+                <label class="px-2.5 py-2 rounded-xl bg-card border border-hairline hover:border-vermilion/50 font-semibold cursor-pointer text-center">
+                  + Image
+                  <input id="design-add-image-input" type="file" accept="image/*" class="hidden">
+                </label>
+              </div>
+            </div>
+
+            <div class="p-3 rounded-2xl bg-cream/60 border border-hairline space-y-2">
+              <h3 class="font-bold uppercase tracking-wider text-[10px] text-muted">3. Background &amp; Photo</h3>
+              <div class="grid grid-cols-3 gap-1.5 items-center">
+                <select id="design-bg-mode" class="col-span-3 px-2 py-1.5 rounded-xl bg-card border border-hairline text-xs font-semibold">
+                  <option value="gradient">Linear Gradient</option>
+                  <option value="solid">Solid Color</option>
+                </select>
+                <label class="text-[10px] text-muted">Color A <input id="design-bg-a" type="color" value="#FAF8F5" class="block w-full h-7 rounded cursor-pointer"></label>
+                <label class="text-[10px] text-muted">Color B <input id="design-bg-b" type="color" value="#EDE4D8" class="block w-full h-7 rounded cursor-pointer"></label>
+                <label class="text-[10px] text-muted">Angle <input id="design-bg-angle" type="range" min="0" max="360" value="135" class="w-full"></label>
+              </div>
+              <div class="flex items-center gap-1.5 pt-1">
+                <label class="flex-1 py-1.5 px-2 rounded-xl bg-card border border-hairline text-center font-semibold cursor-pointer hover:border-vermilion/50">
+                  🖼 Bg Photo
+                  <input id="design-bg-photo-input" type="file" accept="image/*" class="hidden">
+                </label>
+                <button id="design-bg-clear-photo" type="button" class="px-2.5 py-1.5 rounded-xl bg-card border border-hairline text-muted hover:text-rose-600 cursor-pointer">Clear</button>
+              </div>
+              <label class="block text-[10px] text-muted">Photo Darken Scrim <input id="design-bg-dim" type="range" min="0" max="85" value="35" class="w-full"></label>
+            </div>
+          </div>
+
+          <!-- Center Interactive Artboard -->
+          <div class="xl:col-span-6 flex flex-col items-center justify-center p-4 rounded-2xl bg-stone-200/70 dark:bg-stone-950/70 border border-hairline min-h-[460px]">
+            <canvas id="design-canvas" width="1600" height="900" class="max-w-full max-h-[620px] rounded-xl shadow-2xl cursor-move touch-none bg-white"></canvas>
+            <p class="mt-2.5 text-[11px] text-muted">💡 Click layer to select · Drag to position (auto-centers) · Drag bottom-right corner box to resize</p>
+          </div>
+
+          <!-- Right Properties & Layers -->
+          <div class="xl:col-span-3 space-y-3 text-xs">
+            <div class="p-3 rounded-2xl bg-cream/60 border border-hairline space-y-2">
+              <h3 class="font-bold uppercase tracking-wider text-[10px] text-muted">Selected Layer Style</h3>
+              <p id="design-no-layer-hint" class="text-[11px] text-muted italic">Click any layer on the canvas to edit typography, color &amp; size.</p>
+              <div id="design-layer-inspector" class="hidden space-y-2">
+                <div id="design-text-fields" class="space-y-2">
+                  <textarea id="dl-text" rows="3" placeholder="Text content..." class="studio-field w-full px-2.5 py-1.5 rounded-xl bg-card border border-hairline text-xs"></textarea>
+                  <div class="grid grid-cols-2 gap-1.5">
+                    <select id="dl-font" class="px-2 py-1.5 rounded-xl bg-card border border-hairline text-[11px]">
+                      <option value="Pyidaungsu">Pyidaungsu (MM)</option>
+                      <option value="Playfair Display">Playfair Serif</option>
+                      <option value="Cormorant Garamond">Garamond</option>
+                      <option value="Plus Jakarta Sans">Plus Jakarta Sans</option>
+                      <option value="ui-monospace">Monospace</option>
+                    </select>
+                    <input id="dl-fontsize" type="number" min="10" max="160" class="px-2 py-1.5 rounded-xl bg-card border border-hairline text-[11px] font-mono">
+                  </div>
+                  <div class="flex items-center justify-between gap-1">
+                    <div class="flex gap-1">
+                      <button id="dl-align-l" type="button" class="px-2 py-1 rounded bg-card border border-hairline cursor-pointer">L</button>
+                      <button id="dl-align-c" type="button" class="px-2 py-1 rounded bg-card border border-hairline cursor-pointer">C</button>
+                      <button id="dl-align-r" type="button" class="px-2 py-1 rounded bg-card border border-hairline cursor-pointer">R</button>
+                    </div>
+                    <label class="flex items-center gap-1"><input id="dl-bold" type="checkbox" class="accent-vermilion"> Bold</label>
+                    <label class="flex items-center gap-1"><input id="dl-shadow" type="checkbox" class="accent-vermilion"> Shadow</label>
+                  </div>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                  <label class="text-[10px] text-muted">Primary Color <input id="dl-color" type="color" class="block w-full h-7 rounded cursor-pointer"></label>
+                  <label class="text-[10px] text-muted">Fill Color <input id="dl-fill" type="color" class="block w-full h-7 rounded cursor-pointer"></label>
+                </div>
+                <label class="block text-[10px] text-muted">Opacity <input id="dl-opacity" type="range" min="5" max="100" value="100" class="w-full"></label>
+                <label class="block text-[10px] text-muted">Corner Radius <input id="dl-radius" type="range" min="0" max="120" value="12" class="w-full"></label>
+                <div class="grid grid-cols-4 gap-1 pt-1">
+                  <button id="dl-up" type="button" class="py-1 rounded-lg bg-card border border-hairline cursor-pointer" title="Bring Forward">▲</button>
+                  <button id="dl-down" type="button" class="py-1 rounded-lg bg-card border border-hairline cursor-pointer" title="Send Backward">▼</button>
+                  <button id="dl-dup" type="button" class="py-1 rounded-lg bg-card border border-hairline cursor-pointer" title="Duplicate">⧉</button>
+                  <button id="dl-del" type="button" class="py-1 rounded-lg bg-rose-500/15 text-rose-600 font-bold cursor-pointer" title="Delete Layer">🗑</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="p-3 rounded-2xl bg-cream/60 border border-hairline space-y-1.5">
+              <h3 class="font-bold uppercase tracking-wider text-[10px] text-muted">Layers Stack</h3>
+              <div id="design-layers-list" class="space-y-1 max-h-52 overflow-y-auto studio-scroll"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
   </section>
   </main>
 
@@ -3063,7 +3205,8 @@
   <script src="js/theme.js"></script>
   <script src="js/data-loader.js?v=10.1"></script>
   <script src="js/nara-g2p.js?v=2.0"></script>
-  <script src="js/nara-tts.js?v=8.2"></script>
+  <script src="js/nara-tts.js?v=8.3"></script>
+  <script src="js/studio-cover.js?v=1.0" defer></script>
   <script src="js/studio-progress.js?v=9.6"></script>
   <script src="js/studio-research.js?v=9.0"></script>
   <script src="js/studio-english-engine.js?v=9.0"></script>
@@ -3072,6 +3215,6 @@
   <script src="js/studio-export.js?v=9.0"></script>
   <script src="js/studio-local.js?v=9.6" defer></script>
   <script src="js/studio-voice.js?v=9.6" defer></script>
-  <script src="js/studio.js?v=10.4" defer></script>
+  <script src="js/studio.js?v=10.5" defer></script>
 </body>
 </html>

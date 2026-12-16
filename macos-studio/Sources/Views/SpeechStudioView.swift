@@ -1,0 +1,214 @@
+import SwiftUI
+import AppKit
+import UniformTypeIdentifiers
+
+final class SpeechViewState: ObservableObject {
+    @Published var scriptText: String = ""
+    @Published var uploadingAudio = false
+}
+
+struct SpeechStudioView: View {
+    @EnvironmentObject var appState: AppState
+    @ObservedObject var engine: NaraSpeechEngine
+    @StateObject private var ui = SpeechViewState()
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                // Header Status Card
+                HStack(spacing: 14) {
+                    Image(systemName: "waveform.circle.fill")
+                        .font(.system(size: 40))
+                        .foregroundStyle(Color(red: 0.72, green: 0.23, blue: 0.18))
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Built-in Nara Mini v1 · ရွှန်း (Shoon Speech Engine)")
+                            .font(.title2.bold())
+                        Text(engine.isBuiltInBundled(.shoon)
+                             ? "✓ Built directly inside Htet Studio.app (Offline-Ready Apple Silicon Neural ONNX)"
+                             : (engine.isVoiceInstalled(.shoon)
+                                ? "✓ Local Nara Mini v1 (Shoon) Engine Detected on MacBook"
+                                : "⬇ Ready for 1-Click Local Installation into Mac Studio"))
+                            .font(.caption)
+                            .foregroundStyle(engine.isVoiceInstalled(engine.selectedVoice) ? .green : .secondary)
+                    }
+                    Spacer()
+                    Button("Load Current Article Text") {
+                        let raw = appState.draftBodyMm.isEmpty ? appState.draftBodyEn : appState.draftBodyMm
+                        let stripped = raw.replacingOccurrences(of: "<[^>]+>", with: " ", options: .regularExpression)
+                        ui.scriptText = stripped.trimmingCharacters(in: .whitespacesAndNewlines)
+                    }
+                    .buttonStyle(.bordered)
+                }
+                .padding(16)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+
+                // Controls Card
+                GroupBox("Voice & Speed Configuration") {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Picker("Female / Narrator Voice", selection: $engine.selectedVoice) {
+                            ForEach(NaraVoiceChoice.allCases) { v in
+                                Text(v.displayName).tag(v)
+                            }
+                        }
+
+                        HStack {
+                            Text(String(format: "Speed: %.2fx", engine.speedRate))
+                                .font(.caption.monospaced())
+                                .frame(width: 90, alignment: .leading)
+                            Slider(value: $engine.speedRate, in: 0.75...1.45, step: 0.05)
+                            Toggle("Encode MP3 (ffmpeg)", isOn: $engine.preferMp3)
+                                .toggleStyle(.switch)
+                        }
+                    }
+                    .padding(6)
+                }
+
+                // Script Editor
+                GroupBox("Narration Script (Burmese + Mixed English)") {
+                    TextEditor(text: $ui.scriptText)
+                        .font(.system(size: 16))
+                        .lineSpacing(5)
+                        .frame(minHeight: 220)
+                        .padding(8)
+                        .onAppear {
+                            if ui.scriptText.isEmpty {
+                                let raw = appState.draftBodyMm.isEmpty ? "မင်္ဂလာပါရှင်။ ကျွန်မကတော့ Htet Studio ရဲ့ ရွှန်း (Shoon) မြန်မာအသံ AI စနစ် ဖြစ်ပါတယ်။" : appState.draftBodyMm
+                                ui.scriptText = raw.replacingOccurrences(of: "<[^>]+>", with: " ", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
+                            }
+                        }
+                }
+
+                // Synthesize & Progress Bar
+                HStack(spacing: 12) {
+                    Button {
+                        Task { await engine.synthesize(text: ui.scriptText) }
+                    } label: {
+                        Label(
+                            engine.isSynthesizing ? "Synthesizing..." : "Generate Built-in Speech Audio",
+                            systemImage: "play.fill"
+                        )
+                        .font(.headline)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(Color(red: 0.72, green: 0.23, blue: 0.18))
+                    .disabled(engine.isSynthesizing || engine.isDownloadingModel)
+
+                    if !engine.isVoiceInstalled(engine.selectedVoice) {
+                        Button("Install \(engine.selectedVoice.rawValue) (181 MB)") {
+                            Task { await engine.installVoiceModel(engine.selectedVoice) }
+                        }
+                        .disabled(engine.isDownloadingModel)
+                    }
+
+                    Spacer()
+                }
+
+                if engine.isSynthesizing || engine.isDownloadingModel || engine.progressPct > 0 {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text(engine.progressPhase).font(.caption.bold())
+                            Spacer()
+                            Text("\(Int(engine.progressPct))%").font(.caption.monospaced())
+                        }
+                        ProgressView(value: min(100, max(0, engine.progressPct)), total: 100)
+                        if !engine.progressDetail.isEmpty {
+                            Text(engine.progressDetail)
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                    }
+                    .padding(12)
+                    .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 12))
+                }
+
+                if let err = engine.errorMessage, !err.isEmpty {
+                    Text("⚠️ \(err)")
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                        .padding(10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color.red.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
+                }
+
+                // Native AVFoundation Audio Player + Export + R2 Attach
+                if let url = engine.generatedAudioURL {
+                    GroupBox("Generated Audio Output (\(url.lastPathComponent))") {
+                        VStack(spacing: 12) {
+                            HStack(spacing: 14) {
+                                Button {
+                                    engine.togglePlayback()
+                                } label: {
+                                    Image(systemName: engine.isPlaying ? "pause.circle.fill" : "play.circle.fill")
+                                        .font(.system(size: 32))
+                                        .foregroundStyle(Color(red: 0.72, green: 0.23, blue: 0.18))
+                                }
+                                .buttonStyle(.plain)
+
+                                Button {
+                                    engine.stopPlayback()
+                                } label: {
+                                    Image(systemName: "stop.circle")
+                                        .font(.system(size: 24))
+                                }
+                                .buttonStyle(.plain)
+
+                                ProgressView(value: engine.playbackProgress, total: 1.0)
+                                Text(String(format: "%.1fs", engine.audioDuration))
+                                    .font(.caption.monospaced())
+                            }
+
+                            HStack {
+                                Button("Save Audio File...") {
+                                    saveGeneratedAudio(url)
+                                }
+                                .buttonStyle(.bordered)
+
+                                Button {
+                                    Task { await attachAudioToArticle(url) }
+                                } label: {
+                                    Label(ui.uploadingAudio ? "Uploading..." : "Upload & Attach to Article", systemImage: "icloud.and.arrow.up.fill")
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .disabled(ui.uploadingAudio)
+                            }
+                        }
+                        .padding(6)
+                    }
+                }
+            }
+            .padding(22)
+        }
+    }
+
+    private func saveGeneratedAudio(_ src: URL) {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = src.lastPathComponent
+        if panel.runModal() == .OK, let dst = panel.url {
+            try? FileManager.default.removeItem(at: dst)
+            try? FileManager.default.copyItem(at: src, to: dst)
+            appState.showToast("Saved audio \(dst.lastPathComponent) ✓")
+        }
+    }
+
+    private func attachAudioToArticle(_ src: URL) async {
+        guard appState.isAuthenticated else {
+            appState.showToast("Cloud R2 Upload လုပ်ရန် Account ဝင်ထားရန် လိုအပ်ပါသည် (Save Audio File ဖြင့် သိမ်းနိုင်ပါသည်)")
+            return
+        }
+        ui.uploadingAudio = true
+        defer { ui.uploadingAudio = false }
+        guard let data = try? Data(contentsOf: src) else { return }
+        let mime = src.pathExtension.lowercased() == "mp3" ? "audio/mpeg" : "audio/wav"
+        do {
+            let uploadedUrl = try await StudioAPIClient.shared.uploadFileToR2(data: data, filename: src.lastPathComponent, mimeType: mime, kind: "audio")
+            appState.draftAudioUrl = uploadedUrl
+            appState.selectedSection = .compose
+            appState.showToast("🎙️ Shoon Speech Audio R2 သို့တင်ပြီး Article တွင် ချိတ်ဆက်ပြီးပါပြီ ✓")
+        } catch {
+            appState.showToast("Audio Upload Failed: \(error.localizedDescription)")
+        }
+    }
+}

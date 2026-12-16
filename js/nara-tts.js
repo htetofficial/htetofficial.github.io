@@ -417,19 +417,23 @@
   }
 
   async function tryInitWorker(voiceId, voiceMeta, encBuf, decBuf) {
-    if (!state.useWorker || typeof Worker === 'undefined') return false;
+    const ua = navigator.userAgent || '';
+    const isWebKitNonChrome = /AppleWebKit/i.test(ua) && !/Chrome|Chromium|Edg/i.test(ua);
+    // Safari / WebKit rejects dynamic ESM module loading inside worker threads with `TypeError: Blob loading failed`
+    if (!state.useWorker || typeof Worker === 'undefined' || window.location.protocol === 'file:' || isWebKitNonChrome) {
+      state.useWorker = false;
+      return false;
+    }
     try {
-      const isFileProto = window.location.protocol === 'file:';
-      const ortScriptUrl = isFileProto ? ORT_CDN_SCRIPT : new URL(ORT_LOCAL_SCRIPT, window.location.href).href;
-      const wasmBaseUrl = isFileProto ? ORT_CDN_WASM_BASE : new URL(ORT_LOCAL_WASM_BASE, window.location.href).href;
+      const ortScriptUrl = new URL(ORT_LOCAL_SCRIPT, window.location.href).href;
+      const wasmBaseUrl = new URL(ORT_LOCAL_WASM_BASE, window.location.href).href;
       const threads = (typeof crossOriginIsolated !== 'undefined' && crossOriginIsolated)
         ? Math.min(4, navigator.hardwareConcurrency || 2)
         : 1;
 
       if (!state.worker) {
-        const blob = new Blob([buildWorkerSource(ortScriptUrl, wasmBaseUrl, threads)], { type: 'application/javascript' });
-        const workerUrl = URL.createObjectURL(blob);
-        const w = new Worker(workerUrl);
+        const staticWorkerUrl = new URL('js/nara-worker.js?v=8.3', window.location.href).href;
+        const w = new Worker(staticWorkerUrl);
         w.onmessage = (e) => {
           const { id, ok, pcm, error } = e.data;
           const pending = state.workerPending.get(id);
@@ -443,13 +447,11 @@
           state.workerPending.clear();
         };
         state.worker = w;
-        setTimeout(() => URL.revokeObjectURL(workerUrl), 5000);
       }
 
-      // Transfer ArrayBuffers cleanly (clone copy kept only if fallback needed)
       const encCopy = encBuf.buffer.slice(0);
       const decCopy = decBuf.buffer.slice(0);
-      await callWorker({ type: 'init', voiceMeta, encBuf: encCopy, decBuf: decCopy }, [encCopy, decCopy]);
+      await callWorker({ type: 'init', ortScriptUrl, wasmBaseUrl, numThreads: threads, voiceMeta, encBuf: encCopy, decBuf: decCopy }, [encCopy, decCopy]);
       state.workerReadyVoice = voiceId;
       state.voiceMeta = voiceMeta;
       return true;
@@ -491,9 +493,7 @@
     }
     if (!window.ort) throw new Error('ONNX Runtime Web ကို စတင်၍ မရပါ');
     window.ort.env.wasm.wasmPaths = isFileProto ? ORT_CDN_WASM_BASE : new URL(wasmBase, window.location.href).href;
-    window.ort.env.wasm.numThreads = (typeof crossOriginIsolated !== 'undefined' && crossOriginIsolated)
-      ? Math.min(4, navigator.hardwareConcurrency || 2)
-      : 1;
+    window.ort.env.wasm.numThreads = 1;
     window.ort.env.wasm.proxy = false;
     state.ortReady = true;
     return window.ort;
@@ -519,16 +519,35 @@
 
     setStatus('၁/၂ — ဖုန်းထဲတွင် သိမ်းထားသော Model ဖိုင်များကို ဖတ်နေပါသည်...');
     const cache = await caches.open(MODEL_CACHE_NAME);
-    const metaResp = await cache.match(modelFileUrl(voiceId, 'voice.json'));
-    const encResp = await cache.match(modelFileUrl(voiceId, 'encoder.onnx'));
-    const decResp = await cache.match(modelFileUrl(voiceId, 'decoder.onnx'));
+    let metaResp = await cache.match(modelFileUrl(voiceId, 'voice.json'));
+    let encResp = await cache.match(modelFileUrl(voiceId, 'encoder.onnx'));
+    let decResp = await cache.match(modelFileUrl(voiceId, 'decoder.onnx'));
     if (!metaResp || !encResp || !decResp) {
       throw new Error('Model ဖိုင်များ မပြည့်စုံသေးပါ — ကျေးဇူးပြု၍ ထပ်မံ Download ဆွဲပါ');
     }
 
-    const voiceMeta = await metaResp.json();
-    const encBuf = new Uint8Array(await encResp.arrayBuffer());
-    const decBuf = new Uint8Array(await decResp.arrayBuffer());
+    let voiceMeta, encBuf, decBuf;
+    try {
+      voiceMeta = await metaResp.json();
+      encBuf = new Uint8Array(await encResp.arrayBuffer());
+      decBuf = new Uint8Array(await decResp.arrayBuffer());
+    } catch (blobErr) {
+      // Self-heal Safari CacheStorage `TypeError: Blob loading failed` on corrupted large cached models
+      console.warn('[NaraTTS] CacheStorage read failed, purging & re-downloading cleanly:', blobErr);
+      await Promise.all(FILE_SPECS.map(f => cache.delete(modelFileUrl(voiceId, f.name)).catch(() => {})));
+      state.installedVoices.delete(voiceId);
+      setStatus('Model Cache ကို ပြန်လည်ပြင်ဆင်၍ Download ဆွဲနေပါသည်...');
+      await downloadVoiceForStudio(voiceId, (p) => setStatus(p.phase || 'Re-downloading model...'));
+      metaResp = await cache.match(modelFileUrl(voiceId, 'voice.json'));
+      encResp = await cache.match(modelFileUrl(voiceId, 'encoder.onnx'));
+      decResp = await cache.match(modelFileUrl(voiceId, 'decoder.onnx'));
+      if (!metaResp || !encResp || !decResp) {
+        throw new Error('Model Cache ပြန်လည်ဖတ်ရှုမရပါ — Htet Studio Native Mac App သို့မဟုတ် Local Bridge ဖြင့် ထုတ်ယူပါ');
+      }
+      voiceMeta = await metaResp.json();
+      encBuf = new Uint8Array(await encResp.arrayBuffer());
+      decBuf = new Uint8Array(await decResp.arrayBuffer());
+    }
 
     setStatus('၂/၂ — Fast Background AI Engine ကို ဖွင့်နေပါသည်...');
     const workerOk = await tryInitWorker(voiceId, voiceMeta, encBuf, decBuf);

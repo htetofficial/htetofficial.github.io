@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
 """
-Build Htet Studio Full Native macOS App (.app & .dmg)
-Compiles macos-studio/HtetStudioApp.swift via Apple Swift compiler (arm64),
-bundles self-contained local-bridge + core offline archive resources,
-reuses macos-native/AppIcon.icns, signs ad-hoc, verifies smoke-launch,
-and packages downloads/Htet-Studio-macOS-arm64.dmg.
+Build True Native Multi-File SwiftUI macOS App (.app & .dmg)
+Compiles all Swift modules under macos-studio/Sources/, bundles native assets,
+nara_synth.py, and Built-in Nara Mini v1 (Shoon) voice model inside Contents/Resources/.
 """
 
 import os
@@ -14,12 +12,17 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SRC_SWIFT = ROOT / "macos-studio" / "HtetStudioApp.swift"
+SOURCES_DIR = ROOT / "macos-studio" / "Sources"
+RESOURCES_SRC = ROOT / "macos-studio" / "Resources"
 ICON_ICNS = ROOT / "macos-native" / "AppIcon.icns"
+SEAL_SVG = ROOT / "assets" / "seal-stamp.svg"
+SHOON_LOCAL_MODEL = Path.home() / "HtetStudioLocal" / "ai" / "tts" / "nara-mini-v1"
+
 BUILD_DIR = ROOT / "macos-studio" / "build"
 APP_BUNDLE = BUILD_DIR / "Htet Studio.app"
 DMG_STAGING = BUILD_DIR / "dmg_staging"
-OUT_DMG = ROOT / "downloads" / "Htet-Studio-macOS-arm64.dmg"
+WEB_DMG = ROOT / "downloads" / "Htet-Studio-macOS-arm64.dmg"
+FULL_LOCAL_DMG = BUILD_DIR / "Htet-Studio-BuiltIn-Shoon-macOS-arm64.dmg"
 
 
 def run(cmd):
@@ -27,58 +30,35 @@ def run(cmd):
     subprocess.run([str(c) for c in cmd], check=True)
 
 
-def bundle_resources(resources_dir: Path):
-    # 1. Bundle Local AI & Female Voice Companion Bridge
-    bridge_src = ROOT / "local-bridge"
-    if bridge_src.exists():
-        bridge_dst = resources_dir / "local-bridge"
-        shutil.copytree(
-            bridge_src,
-            bridge_dst,
-            ignore=shutil.ignore_patterns("__pycache__", ".DS_Store", "*.pyc"),
-        )
-
-    # 2. Bundle Core Offline Archive & Assets (kept <50MB compressed for GitHub)
-    offline_dst = resources_dir / "offline-site"
-    offline_dst.mkdir(parents=True, exist_ok=True)
-    for html_name in ["index.html", "articles.html", "article.html", "about.html", "privacy.html"]:
-        src = ROOT / html_name
-        if src.exists():
-            shutil.copy2(src, offline_dst / html_name)
-
-    if (ROOT / "css").exists():
-        shutil.copytree(ROOT / "css", offline_dst / "css", ignore=shutil.ignore_patterns(".DS_Store"))
-
-    assets_dst = offline_dst / "assets"
-    assets_dst.mkdir(parents=True, exist_ok=True)
-    for asset_name in ["favicon.png", "favicon.svg", "seal-stamp.svg"]:
-        src = ROOT / "assets" / asset_name
-        if src.exists():
-            shutil.copy2(src, assets_dst / asset_name)
-
-    data_dst = offline_dst / "data"
-    data_dst.mkdir(parents=True, exist_ok=True)
-    for data_name in ["articles.json", "posts.json", "publications.json", "glossary.json", "quotes.json", "dictionary.json"]:
-        src = ROOT / "data" / data_name
-        if src.exists():
-            shutil.copy2(src, data_dst / data_name)
-
-    js_src = ROOT / "js"
-    js_dst = offline_dst / "js"
-    if js_src.exists():
-        # Copy js scripts excluding redundant 69MB js/data audio/dictionary dumps
-        shutil.copytree(js_src, js_dst, ignore=shutil.ignore_patterns("data", ".DS_Store"))
+def create_dmg(src_app: Path, out_dmg: Path):
+    if DMG_STAGING.exists():
+        shutil.rmtree(DMG_STAGING)
+    DMG_STAGING.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(src_app, DMG_STAGING / "Htet Studio.app", symlinks=True)
+    os.symlink("/Applications", DMG_STAGING / "Applications")
+    out_dmg.parent.mkdir(parents=True, exist_ok=True)
+    if out_dmg.exists():
+        out_dmg.unlink()
+    run([
+        "hdiutil", "create",
+        "-volname", "Htet Studio",
+        "-srcfolder", str(DMG_STAGING),
+        "-ov",
+        "-format", "UDZO",
+        str(out_dmg),
+    ])
+    run(["hdiutil", "verify", str(out_dmg)])
+    shutil.rmtree(DMG_STAGING)
 
 
 def main():
-    if not SRC_SWIFT.exists():
-        print(f"Missing Swift source: {SRC_SWIFT}", file=sys.stderr)
+    swift_files = sorted(str(p) for p in SOURCES_DIR.rglob("*.swift"))
+    if not swift_files:
+        print(f"No .swift files found under {SOURCES_DIR}", file=sys.stderr)
         sys.exit(1)
 
     if APP_BUNDLE.exists():
         shutil.rmtree(APP_BUNDLE)
-    if DMG_STAGING.exists():
-        shutil.rmtree(DMG_STAGING)
 
     contents = APP_BUNDLE / "Contents"
     macos_dir = contents / "MacOS"
@@ -91,22 +71,41 @@ def main():
     run([
         "swiftc",
         "-O",
-        "-target", "arm64-apple-macosx13.0",
-        str(SRC_SWIFT),
+        "-parse-as-library",
+        "-target", "arm64-apple-macosx14.0",
+        *swift_files,
         "-framework", "Cocoa",
-        "-framework", "WebKit",
-        "-framework", "UserNotifications",
+        "-framework", "SwiftUI",
+        "-framework", "AVFoundation",
         "-framework", "LocalAuthentication",
-        "-framework", "UniformTypeIdentifiers",
         "-framework", "Security",
         "-framework", "CryptoKit",
+        "-framework", "UniformTypeIdentifiers",
         "-o", str(exe_path),
     ])
 
     if ICON_ICNS.exists():
         shutil.copy2(ICON_ICNS, resources_dir / "AppIcon.icns")
+    if SEAL_SVG.exists():
+        shutil.copy2(SEAL_SVG, resources_dir / "seal-stamp.svg")
+    synth_src = RESOURCES_SRC / "nara_synth.py"
+    if synth_src.exists():
+        shutil.copy2(synth_src, resources_dir / "nara_synth.py")
 
-    bundle_resources(resources_dir)
+    # Copy frontend for Nara Mini v1 into Web/Light bundle first
+    nara_res = resources_dir / "nara-mini-v1"
+    if SHOON_LOCAL_MODEL.exists():
+        nara_res.mkdir(parents=True, exist_ok=True)
+        for cfg in ["config.json", "inference_config.json", "LICENSE", "NOTICE"]:
+            p = SHOON_LOCAL_MODEL / cfg
+            if p.exists():
+                shutil.copy2(p, nara_res / cfg)
+        if (SHOON_LOCAL_MODEL / "frontend").exists():
+            shutil.copytree(
+                SHOON_LOCAL_MODEL / "frontend",
+                nara_res / "frontend",
+                ignore=shutil.ignore_patterns("__pycache__", ".DS_Store", "*.pyc"),
+            )
 
     info_plist = """<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -129,64 +128,42 @@ def main():
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
-  <string>2.1.0</string>
+  <string>3.0.0</string>
   <key>CFBundleVersion</key>
-  <string>210</string>
+  <string>300</string>
   <key>LSMinimumSystemVersion</key>
-  <string>13.0</string>
+  <string>14.0</string>
   <key>NSHighResolutionCapable</key>
   <true/>
   <key>NSBiometricUsageDescription</key>
-  <string>Use Touch ID to verify your identity for Htet Studio Passkey sign-in and screen lock.</string>
-  <key>CFBundleDocumentTypes</key>
-  <array>
-    <dict>
-      <key>CFBundleTypeName</key>
-      <string>Manuscript Document</string>
-      <key>CFBundleTypeRole</key>
-      <string>Editor</string>
-      <key>LSHandlerRank</key>
-      <string>Alternate</string>
-      <key>LSItemContentTypes</key>
-      <array>
-        <string>org.openxmlformats.wordprocessingml.document</string>
-        <string>net.daringfireball.markdown</string>
-        <string>public.plain-text</string>
-        <string>public.html</string>
-      </array>
-    </dict>
-  </array>
+  <string>Use Touch ID to unlock Htet Studio and verify Keychain Passkeys.</string>
 </dict>
 </plist>
 """
     (contents / "Info.plist").write_text(info_plist, encoding="utf-8")
 
+    # 1. Build GitHub-distributable Native DMG (< 100 MB GitHub file cap)
     run(["codesign", "-s", "-", "--force", "--deep", str(APP_BUNDLE)])
-    run(["codesign", "--verify", "--deep", "--strict", "--verbose=2", str(APP_BUNDLE)])
+    run(["codesign", "--verify", "--deep", "--strict", str(APP_BUNDLE)])
     run([str(exe_path), "--smoke-check"])
+    create_dmg(APP_BUNDLE, WEB_DMG)
 
-    DMG_STAGING.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(APP_BUNDLE, DMG_STAGING / "Htet Studio.app", symlinks=True)
-    os.symlink("/Applications", DMG_STAGING / "Applications")
+    # 2. Bundle full 181 MB Nara Mini v1 Shoon voice model directly inside Htet Studio.app!
+    shoon_dir = SHOON_LOCAL_MODEL / "onnx" / "shoon"
+    if shoon_dir.exists():
+        onnx_dst = nara_res / "onnx" / "shoon"
+        onnx_dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(shoon_dir, onnx_dst, ignore=shutil.ignore_patterns(".DS_Store"))
+        run(["codesign", "-s", "-", "--force", "--deep", str(APP_BUNDLE)])
+        run(["codesign", "--verify", "--deep", "--strict", str(APP_BUNDLE)])
+        run([str(exe_path), "--smoke-check"])
+        create_dmg(APP_BUNDLE, FULL_LOCAL_DMG)
 
-    OUT_DMG.parent.mkdir(parents=True, exist_ok=True)
-    if OUT_DMG.exists():
-        OUT_DMG.unlink()
-
-    run([
-        "hdiutil", "create",
-        "-volname", "Htet Studio",
-        "-srcfolder", str(DMG_STAGING),
-        "-ov",
-        "-format", "UDZO",
-        str(OUT_DMG),
-    ])
-    run(["hdiutil", "verify", str(OUT_DMG)])
-
-    shutil.rmtree(DMG_STAGING)
-    dmg_size = OUT_DMG.stat().st_size
-    app_mb = sum(f.stat().st_size for f in APP_BUNDLE.rglob('*') if f.is_file()) / (1024 * 1024)
-    print(f"SUCCESS: Built {APP_BUNDLE} ({app_mb:.1f} MB) and {OUT_DMG} ({dmg_size:,} bytes)")
+    app_mb = sum(f.stat().st_size for f in APP_BUNDLE.rglob("*") if f.is_file()) / (1024 * 1024)
+    print(f"SUCCESS: Native Multi-File Htet Studio.app ({app_mb:.1f} MB)")
+    print(f"WEB DMG (<100MB GitHub limit): {WEB_DMG} ({WEB_DMG.stat().st_size:,} bytes)")
+    if FULL_LOCAL_DMG.exists():
+        print(f"FULL BUILT-IN SHOON DMG: {FULL_LOCAL_DMG} ({FULL_LOCAL_DMG.stat().st_size:,} bytes)")
 
 
 if __name__ == "__main__":

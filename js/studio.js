@@ -289,6 +289,7 @@
       vault: 'Vault',
       local: 'Local + AI',
       voice: 'Voice & Models',
+      design: 'Cover & Design',
       downloads: 'Downloads',
       telegram: 'Bot & Readers',
       security: 'Security'
@@ -5147,6 +5148,17 @@
       uploadFileToR2
     });
 
+    const coverDesignController = window.HtetStudioCover?.buildController({
+      toast,
+      switchStudioTab,
+      scheduleDraftSave,
+      uploadFileToR2
+    });
+    $('#btn-open-cover-designer')?.addEventListener('click', () => {
+      switchStudioTab('design');
+      coverDesignController?.refreshFromArticle?.();
+    });
+
     /* ======================================================================
      * Studio Pro Writing Upgrade: Recovery, Typewriter, Goal, Slash Menu,
      * Floating Selection Bubble, ⌘K Command Palette & Native macOS Bridge
@@ -5395,6 +5407,7 @@
         { group: 'Navigate', label: 'Go to Compose Desk', hint: 'Tab 1 (⌘1)', run: () => switchStudioTab('compose') },
         { group: 'Navigate', label: 'Go to Articles & Posts Library', hint: 'Tab 2 (⌘2)', run: () => switchStudioTab('manage') },
         { group: 'Navigate', label: 'Go to Female Voice & Model Hub', hint: 'Generate MP3 / WAV audio (⌘3)', run: () => switchStudioTab('voice') },
+        { group: 'Navigate', label: 'Go to Canva Cover & Graphic Studio', hint: 'Design Covers & Social Cards', run: () => switchStudioTab('design') },
         { group: 'Navigate', label: 'Go to Media Library (R2)', hint: 'Images, PDFs, Audio', run: () => switchStudioTab('media') },
         { group: 'Navigate', label: 'Go to Local AI & Mac Bridge', hint: 'Mac Companion Engine', run: () => switchStudioTab('local') },
         { group: 'Navigate', label: 'Go to Analytics & Outreach', hint: 'Traffic, Country & Campaign stats', run: () => switchStudioTab('analytics') },
