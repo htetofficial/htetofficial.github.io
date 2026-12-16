@@ -1588,7 +1588,7 @@ async function handlePasskeyRegisterOptions(req, url, env) {
       challenge, rp: { name: 'Htet Official Studio', id: rpId },
       user: { id: toB64u(enc.encode('htet-official-single-author-owner')), name: 'htet@htet.uk', displayName: 'Htet (Owner)' },
       pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
-      timeout: 60000, attestation: 'none',
+      timeout: 120000, attestation: 'none',
       authenticatorSelection: { residentKey: 'preferred', requireResidentKey: false, userVerification: 'required' },
       excludeCredentials: (ex.results || []).map(r => ({ type: 'public-key', id: r.id, transports: r.transports ? JSON.parse(r.transports) : undefined }))
     }
@@ -1640,7 +1640,7 @@ async function handlePasskeyLoginOptions(req, url, env, allowDuringSession = fal
   const allowCredentials = (rows.results || []).map(r => ({ type: 'public-key', id: r.id, transports: r.transports ? JSON.parse(r.transports) : ['internal', 'hybrid'] }));
   const rpId = getRpId(req, url), challenge = toB64u(crypto.getRandomValues(new Uint8Array(32))), chalId = crypto.randomUUID();
   if (env.KV) await env.KV.put(`webauthn:auth:${chalId}`, JSON.stringify({ challenge, rpId }), { expirationTtl: 180 });
-  return jsonRes({ challengeId: chalId, hasPasskeys: allowCredentials.length > 0, options: { challenge, rpId, timeout: 60000, userVerification: 'required', allowCredentials } }, 200, req);
+  return jsonRes({ challengeId: chalId, hasPasskeys: allowCredentials.length > 0, options: { challenge, rpId, timeout: 120000, userVerification: 'required', allowCredentials } }, 200, req);
 }
 async function verifyPasskeyAssertion(req, url, env, chalId, cred) {
   if (!chalId || !cred?.id || !cred?.response) return { ok: false, status: 400, error: 'Invalid Passkey assertion' };

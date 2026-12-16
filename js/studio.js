@@ -154,6 +154,40 @@
     return base;
   }
 
+  const isNativeMacShell = () => Boolean(window.webkit?.messageHandlers?.htetStudioMac || navigator.userAgent.includes('HtetStudioMac'));
+  const macPendingCalls = new Map();
+  let macCallSeq = 0;
+  function invokeMacNative(type, payload = {}) {
+    if (!window.webkit?.messageHandlers?.htetStudioMac) {
+      return Promise.resolve({ unsupported: true });
+    }
+    const requestId = `mac_${++macCallSeq}_${Date.now()}`;
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        macPendingCalls.delete(requestId);
+        resolve({ error: 'macOS Touch ID request timed out' });
+      }, 65000);
+      macPendingCalls.set(requestId, (res) => {
+        clearTimeout(timer);
+        resolve(res || {});
+      });
+      try {
+        window.webkit.messageHandlers.htetStudioMac.postMessage({ type, requestId, ...payload });
+      } catch (err) {
+        clearTimeout(timer);
+        macPendingCalls.delete(requestId);
+        resolve({ error: err?.message || 'Bridge postMessage failed' });
+      }
+    });
+  }
+  window.__htetMacResolve = function(requestId, resultObj) {
+    const fn = macPendingCalls.get(requestId);
+    if (fn) {
+      macPendingCalls.delete(requestId);
+      fn(resultObj);
+    }
+  };
+
   async function checkSession() {
     try {
       const s = await apiFetch('/api/auth/session');
@@ -170,7 +204,19 @@
         showAuthError(`လုံခြုံရေးအရ ${mins} မိနစ် ခေတ္တပိတ်ထားပါသည်။`);
       }
       const pkPanel = $('#passkey-login-panel');
-      if (pkPanel && !window.PublicKeyCredential) pkPanel.classList.add('hidden');
+      if (isNativeMacShell()) {
+        pkPanel?.classList.remove('hidden');
+        const macStatus = await invokeMacNative('passkey_status', {
+          allowIds: s.passkeyCount > 0 ? undefined : []
+        });
+        if ($('#passkey-hint-text')) {
+          $('#passkey-hint-text').textContent = macStatus?.hasKey
+            ? '🍎 macOS Touch ID Keychain Passkey အသင့်ရှိနေပါသည် (၁ ချက်နှိပ်၍ ဝင်နိုင်သည်)'
+            : (s.passkeyCount > 0
+                ? '🍎 ဤ Mac App တွင် Touch ID ချိတ်ဆက်ရန် Password + PIN ဖြင့် ၁ ကြိမ်ဝင်ပြီး Security Tab တွင် Add Passkey နှိပ်ပါ'
+                : '🍎 Password + PIN ဖြင့် ဝင်ပြီး Security Tab တွင် Mac Touch ID Passkey ထည့်သွင်းနိုင်ပါသည်');
+        }
+      } else if (pkPanel && !window.PublicKeyCredential) pkPanel.classList.add('hidden');
       else if ($('#passkey-hint-text')) {
         $('#passkey-hint-text').textContent = s.passkeyCount > 0
           ? `စာရင်းသွင်းထားသော Passkey ${s.passkeyCount} ခု အသင့်ရှိနေပါသည်`
@@ -272,6 +318,12 @@
       toast('Htet Studio ကို ဖွင့်လှစ်ပြီးပါပြီ ✓', 'ok');
       renderAuthState();
       await loadWorkspaceData();
+      if (isNativeMacShell()) {
+        const st = await invokeMacNative('passkey_status', {});
+        if (st && !st.unsupported && !st.hasKey) {
+          toast('💡 Security Tab (⌘7) -> Add Passkey နှိပ်၍ ဤ Mac ၏ Touch ID ကို ချိတ်ဆက်ထားနိုင်ပါသည်', 'info');
+        }
+      }
     } catch (err) {
       const rem = err.data?.remaining !== undefined ? ` (ကျန်ရှိသည့်အကြိမ်: ${err.data.remaining})` : '';
       showAuthError(`${err.message}${rem}`);
@@ -282,58 +334,104 @@
 
   async function handlePasskeySignIn() {
     showAuthError('');
-    if (!window.PublicKeyCredential) return showAuthError('ဤ Browser သည် Passkey ကို မပံ့ပိုးသေးပါ။');
     const btn = $('#btn-passkey-signin');
     btn.disabled = true;
+    const startedAt = Date.now();
     try {
       const optRes = await apiFetch('/api/auth/passkey/login-options', { method: 'POST', body: '{}' });
       if (!optRes.hasPasskeys) {
-        return showAuthError('Passkey မထည့်သွင်းရသေးပါ။ Password + PIN ဖြင့်ဝင်၍ Security Tab တွင် Passkey ထည့်ပါ။');
+        return showAuthError('Passkey မထည့်သွင်းရသေးပါ။ Master Password + PIN ဖြင့်ဝင်၍ Security Tab တွင် Passkey ထည့်ပါ။');
       }
-      const pk = optRes.options;
-      pk.challenge = b64UrlToBuf(pk.challenge);
-      if (Array.isArray(pk.allowCredentials)) pk.allowCredentials = pk.allowCredentials.map(c => ({ ...c, id: b64UrlToBuf(c.id) }));
-      const cred = await navigator.credentials.get({ publicKey: pk });
-      if (!cred) throw new Error('Cancelled');
+
+      let serializedCred = null;
+      if (isNativeMacShell()) {
+        const macRes = await invokeMacNative('passkey_assert', { options: optRes.options });
+        if (macRes?.noLocalKey) {
+          showAuthError('🍎 ဤ Mac App ထဲတွင် Touch ID Passkey မချိတ်ဆက်ရသေးပါ — Master Password + PIN ဖြင့် ၁ ကြိမ်ဝင်ရောက်ပြီး Security Tab (⌘7) တွင် Passkey ထည့်သွင်းပါ။');
+          $('#login-password')?.focus();
+          return;
+        }
+        if (macRes?.cancelled) {
+          return showAuthError('Touch ID စစ်ဆေးမှုကို ပိတ်လိုက်ပါသည် — ထပ်မံနှိပ်၍ ကြိုးစားနိုင်သည် (သို့) Password + PIN ဖြင့် ဝင်နိုင်ပါသည်။');
+        }
+        if (macRes?.error) throw new Error(macRes.error);
+        serializedCred = macRes?.credential || null;
+      }
+
+      if (!serializedCred) {
+        if (!window.PublicKeyCredential) return showAuthError('ဤ Browser သည် Passkey ကို မပံ့ပိုးသေးပါ။');
+        const pk = optRes.options;
+        pk.challenge = b64UrlToBuf(pk.challenge);
+        if (Array.isArray(pk.allowCredentials)) pk.allowCredentials = pk.allowCredentials.map(c => ({ ...c, id: b64UrlToBuf(c.id) }));
+        const cred = await navigator.credentials.get({ publicKey: pk });
+        if (!cred) throw new Error('Cancelled');
+        serializedCred = formatPasskeyCredential(cred, false);
+      }
+
       const endpoint = state.lockdownActive ? '/api/auth/lockdown/deactivate' : '/api/auth/passkey/login-verify';
       const v = await apiFetch(endpoint, {
         method: 'POST',
-        body: JSON.stringify({ challengeId: optRes.challengeId, credential: formatPasskeyCredential(cred, false) })
+        body: JSON.stringify({ challengeId: optRes.challengeId, credential: serializedCred })
       });
       state.authenticated = true;
       state.lockdownActive = false;
       $('#lockdown-auth-banner')?.classList.add('hidden');
       state.method = v.method || 'passkey';
-      toast(v.lockdownDeactivated ? '🔓 Emergency Lockdown ဖြုတ်ချပြီး Passkey ဖြင့် ဝင်ရောက်ပြီးပါပြီ ✓' : 'Passkey ဖြင့် ဝင်ရောက်ပြီးပါပြီ ✓', 'ok');
+      toast(v.lockdownDeactivated ? '🔓 Emergency Lockdown ဖြုတ်ချပြီး Passkey ဖြင့် ဝင်ရောက်ပြီးပါပြီ ✓' : 'Touch ID / Passkey ဖြင့် ဝင်ရောက်ပြီးပါပြီ ✓', 'ok');
       renderAuthState();
       await loadWorkspaceData();
     } catch (err) {
-      showAuthError(err.name === 'NotAllowedError' ? 'Passkey စစ်ဆေးမှုကို ပယ်ဖျက်လိုက်ပါသည်။' : (err.message || 'Passkey sign-in failed'));
+      if (err?.name === 'NotAllowedError') {
+        const fastRejected = (Date.now() - startedAt) < 450;
+        showAuthError(fastRejected
+          ? 'ဤ Browser / စက်တွင် အသုံးပြုနိုင်သော Passkey မတွေ့ပါ (သို့) OS Security Context က ပိတ်ထားပါသည် — အောက်ပါ Master Password + PIN ဖြင့် ဝင်၍ Security Tab တွင် ဤစက်အတွက် Passkey ထည့်ပါ။'
+          : 'Touch ID / Passkey စစ်ဆေးမှုကို ပိတ်လိုက်ပါသည် — ထပ်မံနှိပ်၍ စမ်းနိုင်သည် (သို့) Password + PIN ဖြင့် ဝင်နိုင်ပါသည်။');
+      } else {
+        showAuthError(err?.message || 'Passkey sign-in failed');
+      }
     } finally {
       btn.disabled = false;
     }
   }
 
   async function handleRegisterPasskey() {
-    if (!window.PublicKeyCredential) return toast('Passkeys not supported.', 'error');
-    const label = ($('#passkey-label-input').value || '').trim() || `${navigator.platform || 'Device'} Passkey`;
+    const label = ($('#passkey-label-input').value || '').trim()
+      || (isNativeMacShell() ? 'Htet Studio Mac Touch ID' : `${navigator.platform || 'Device'} Passkey`);
     try {
       const optRes = await apiFetch('/api/auth/passkey/register-options', { method: 'POST', body: JSON.stringify({ label }) });
-      const pk = optRes.options;
-      pk.challenge = b64UrlToBuf(pk.challenge);
-      pk.user.id = b64UrlToBuf(pk.user.id);
-      if (Array.isArray(pk.excludeCredentials)) pk.excludeCredentials = pk.excludeCredentials.map(c => ({ ...c, id: b64UrlToBuf(c.id) }));
-      const cred = await navigator.credentials.create({ publicKey: pk });
-      if (!cred) throw new Error('Cancelled');
+      let serializedCred = null;
+
+      if (isNativeMacShell()) {
+        const macRes = await invokeMacNative('passkey_register', { options: optRes.options, label });
+        if (macRes?.cancelled) return toast('Touch ID Registration ကို ပိတ်လိုက်ပါသည်', 'info');
+        if (macRes?.error) throw new Error(macRes.error);
+        serializedCred = macRes?.credential || null;
+      }
+
+      if (!serializedCred) {
+        if (!window.PublicKeyCredential) return toast('Passkeys not supported.', 'error');
+        const pk = optRes.options;
+        pk.challenge = b64UrlToBuf(pk.challenge);
+        pk.user.id = b64UrlToBuf(pk.user.id);
+        if (Array.isArray(pk.excludeCredentials)) pk.excludeCredentials = pk.excludeCredentials.map(c => ({ ...c, id: b64UrlToBuf(c.id) }));
+        const cred = await navigator.credentials.create({ publicKey: pk });
+        if (!cred) throw new Error('Cancelled');
+        serializedCred = formatPasskeyCredential(cred, true);
+      }
+
       await apiFetch('/api/auth/passkey/register-verify', {
         method: 'POST',
-        body: JSON.stringify({ challengeId: optRes.challengeId, label, credential: formatPasskeyCredential(cred, true) })
+        body: JSON.stringify({ challengeId: optRes.challengeId, label, credential: serializedCred })
       });
       $('#passkey-label-input').value = '';
       toast(`Passkey "${label}" စာရင်းသွင်းပြီးပါပြီ ✓`, 'ok');
       await refreshSecurityTab();
     } catch (err) {
-      toast(err.message || 'Passkey registration failed', 'error');
+      if (err?.name === 'NotAllowedError') {
+        toast('Passkey ထည့်သွင်းခြင်းကို ပိတ်လိုက်ပါသည် (သို့) ဤ Browser တွင် ခွင့်မပြုပါ', 'error');
+      } else {
+        toast(err.message || 'Passkey registration failed', 'error');
+      }
     }
   }
 
@@ -4356,18 +4454,29 @@
     $('#btn-stepup-passkey')?.addEventListener('click', async () => {
       try {
         const optRes = await apiFetch('/api/auth/step-up/passkey-options', { method: 'POST', body: '{}' });
-        const pk = optRes.options;
-        pk.challenge = b64UrlToBuf(pk.challenge);
-        if (Array.isArray(pk.allowCredentials)) pk.allowCredentials = pk.allowCredentials.map(c => ({ ...c, id: b64UrlToBuf(c.id) }));
-        const cred = await navigator.credentials.get({ publicKey: pk });
-        if (!cred) return;
-        const res = await apiFetch('/api/auth/step-up', { method: 'POST', body: JSON.stringify({ challengeId: optRes.challengeId, credential: formatPasskeyCredential(cred, false) }) });
+        let serializedCred = null;
+        if (isNativeMacShell()) {
+          const macRes = await invokeMacNative('passkey_assert', { options: optRes.options });
+          if (macRes?.noLocalKey) return toast('ဤ Mac App တွင် Touch ID Key မချိတ်ဆက်ရသေးပါ — အောက်ပါ Password + PIN ဖြင့် အတည်ပြုပါ', 'info');
+          if (macRes?.cancelled) return;
+          if (macRes?.error) throw new Error(macRes.error);
+          serializedCred = macRes?.credential || null;
+        }
+        if (!serializedCred) {
+          const pk = optRes.options;
+          pk.challenge = b64UrlToBuf(pk.challenge);
+          if (Array.isArray(pk.allowCredentials)) pk.allowCredentials = pk.allowCredentials.map(c => ({ ...c, id: b64UrlToBuf(c.id) }));
+          const cred = await navigator.credentials.get({ publicKey: pk });
+          if (!cred) return;
+          serializedCred = formatPasskeyCredential(cred, false);
+        }
+        const res = await apiFetch('/api/auth/step-up', { method: 'POST', body: JSON.stringify({ challengeId: optRes.challengeId, credential: serializedCred }) });
         if (res.stepUpToken && stepUpResolver) {
           const r = stepUpResolver; stepUpResolver = null;
           $('#studio-stepup-dialog').close();
           r(res.stepUpToken);
         }
-      } catch (err) { toast(err.message || 'Passkey step-up failed', 'error'); }
+      } catch (err) { toast(err.name === 'NotAllowedError' ? 'Passkey စစ်ဆေးမှု ပိတ်လိုက်ပါသည် — Password + PIN ဖြင့် အတည်ပြုနိုင်ပါသည်' : (err.message || 'Passkey step-up failed'), 'error'); }
     });
     $('#btn-stepup-password')?.addEventListener('click', async () => {
       try {
@@ -5390,6 +5499,22 @@
             toast(`Mac Import Error: ${err.message}`, 'error');
             return false;
           }
+        },
+        insertFromScratchpad: (text, lang = 'auto') => {
+          if (!text) return false;
+          switchStudioTab('compose');
+          if (lang === 'mm' || lang === 'en') switchEditorLang(lang);
+          const blocks = String(text).replace(/\r\n/g, '\n').split(/\n\s*\n/).map(p => p.trim()).filter(Boolean)
+            .map(p => `<p>${escapeHtml(p).replace(/\n/g, '<br>')}</p>`).join('');
+          insertHtmlAtCursor(blocks || `<p>${escapeHtml(String(text))}</p>`);
+          toast('📝 Mac Native Scratchpad မှ စာမူထည့်သွင်းပြီးပါပြီ ✓', 'ok');
+          return true;
+        },
+        getSharePayload: () => {
+          const title = $('#field-title-mm')?.value.trim() || $('#field-title-en')?.value.trim() || 'Htet Official Studio';
+          const slug = $('#field-slug')?.value.trim() || state.editingId || '';
+          const url = slug ? `https://htet.uk/article.html?id=${encodeURIComponent(slug)}` : 'https://htet.uk/';
+          return { title, url };
         },
         getState: () => ({
           authenticated: !!state.authenticated,
