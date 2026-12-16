@@ -206,8 +206,8 @@ struct MainWorkspaceView: View {
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
             }
-            .navigationSplitViewColumnWidth(min: 235, ideal: 250, max: 280)
-            .background(StudioTheme.blushBgLight.opacity(0.85))
+            .navigationSplitViewColumnWidth(min: 255, ideal: 268, max: 300)
+            .background(StudioTheme.windowBackdrop)
         } detail: {
             switch appState.selectedSection {
             case .compose:

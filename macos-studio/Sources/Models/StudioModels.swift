@@ -2,14 +2,14 @@ import Foundation
 import SwiftUI
 
 enum StudioSection: String, CaseIterable, Identifiable {
-    case compose = "MS Word Compose"
-    case design = "Canva Design Studio"
-    case speech = "ရွှန်း (Shoon) Voice"
-    case library = "Articles & Library"
+    case compose = "MS Word"
+    case design = "Canva Studio"
+    case speech = "Shoon Speech"
+    case library = "Library"
     case media = "Media Gallery"
-    case aiAssistant = "AI Writing Copilot"
-    case analytics = "Analytics & Calendar"
-    case security = "Security & Touch ID"
+    case aiAssistant = "AI Copilot"
+    case analytics = "Analytics"
+    case security = "Security"
 
     var id: String { rawValue }
 
@@ -28,10 +28,10 @@ enum StudioSection: String, CaseIterable, Identifiable {
 
     var badgeText: String {
         switch self {
-        case .compose: return "Word"
-        case .design: return "Canva"
-        case .speech: return "Built-in"
-        case .aiAssistant: return "AI"
+        case .compose: return "Ribbon"
+        case .design: return "Cover"
+        case .speech: return "ရွှန်း"
+        case .aiAssistant: return "Local"
         default: return ""
         }
     }

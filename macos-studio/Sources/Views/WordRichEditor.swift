@@ -47,6 +47,57 @@ final class WordEditorController: ObservableObject {
         }
     }
 
+    func undoAction() {
+        activeTextView?.undoManager?.undo()
+    }
+
+    func redoAction() {
+        activeTextView?.undoManager?.redo()
+    }
+
+    func insertCalloutBox() {
+        guard let tv = activeTextView, let storage = tv.textStorage else { return }
+        let p = NSMutableParagraphStyle()
+        p.headIndent = 18
+        p.firstLineHeadIndent = 18
+        p.paragraphSpacing = 10
+        let msg = NSAttributedString(string: "\n💡 Editorial Note / Callout — အရေးကြီးသော မှတ်ချက်ကို ဤနေရာတွင် ရေးသားပါ။\n", attributes: [
+            .font: NSFont(name: "Pyidaungsu", size: 14.5) ?? NSFont.systemFont(ofSize: 14.5),
+            .foregroundColor: NSColor(red: 0.52, green: 0.10, blue: 0.28, alpha: 1),
+            .backgroundColor: NSColor(red: 0.99, green: 0.92, blue: 0.95, alpha: 1),
+            .paragraphStyle: p
+        ])
+        storage.insert(msg, at: tv.selectedRange().location)
+        tv.didChangeText()
+    }
+
+    func insertSectionDivider() {
+        guard let tv = activeTextView, let storage = tv.textStorage else { return }
+        let p = NSMutableParagraphStyle()
+        p.alignment = .center
+        p.paragraphSpacingBefore = 12
+        p.paragraphSpacing = 12
+        let div = NSAttributedString(string: "\n✦  ✦  ✦\n", attributes: [
+            .font: NSFont.systemFont(ofSize: 14, weight: .bold),
+            .foregroundColor: NSColor(red: 0.85, green: 0.16, blue: 0.42, alpha: 0.8),
+            .paragraphStyle: p
+        ])
+        storage.insert(div, at: tv.selectedRange().location)
+        tv.didChangeText()
+    }
+
+    func insertHyperlink(title: String, urlString: String) {
+        guard let tv = activeTextView, let storage = tv.textStorage, let url = URL(string: urlString) else { return }
+        let linkAttr = NSAttributedString(string: title, attributes: [
+            .link: url,
+            .font: NSFont(name: currentFontName, size: currentFontSize) ?? NSFont.systemFont(ofSize: currentFontSize),
+            .foregroundColor: NSColor(red: 0.82, green: 0.12, blue: 0.36, alpha: 1),
+            .underlineStyle: NSUnderlineStyle.single.rawValue
+        ])
+        storage.insert(linkAttr, at: tv.selectedRange().location)
+        tv.didChangeText()
+    }
+
     func toggleBold() {
         applyFontTrait(.boldFontMask)
     }
@@ -378,6 +429,7 @@ final class WordEditorController: ObservableObject {
 struct WordRichEditorView: NSViewRepresentable {
     @Binding var htmlText: String
     @ObservedObject var controller: WordEditorController
+    var paperBgColor: NSColor = .textBackgroundColor
     var onWordStatsUpdate: ((Int, Int) -> Void)? = nil
 
     func makeCoordinator() -> Coordinator {
@@ -402,8 +454,8 @@ struct WordRichEditorView: NSViewRepresentable {
         textView.isAutomaticSpellingCorrectionEnabled = true
         textView.isContinuousSpellCheckingEnabled = true
         textView.isAutomaticQuoteSubstitutionEnabled = false
-        textView.backgroundColor = NSColor.textBackgroundColor
-        textView.textContainerInset = NSSize(width: 48, height: 42)
+        textView.backgroundColor = paperBgColor
+        textView.textContainerInset = NSSize(width: 54, height: 44)
         textView.textContainer?.widthTracksTextView = true
 
         let defaultP = NSMutableParagraphStyle()
@@ -430,7 +482,10 @@ struct WordRichEditorView: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: NSScrollView, context: Context) {
-        guard context.coordinator.textView != nil else { return }
+        guard let tv = context.coordinator.textView else { return }
+        if tv.backgroundColor != paperBgColor {
+            tv.backgroundColor = paperBgColor
+        }
         if !context.coordinator.isEditingSelf && context.coordinator.lastSyncedHtml != htmlText {
             context.coordinator.loadHtmlIfChanged(htmlText)
         }

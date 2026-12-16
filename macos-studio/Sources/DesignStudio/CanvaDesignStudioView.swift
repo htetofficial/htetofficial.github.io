@@ -213,8 +213,10 @@ struct CanvaDesignStudioView: View {
                     .disabled(vm.uploadingR2)
                 }
                 .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .background(.bar)
+                .padding(.vertical, 9)
+                .roseGlassCard(cornerRadius: 16)
+                .padding(.horizontal, 12)
+                .padding(.top, 10)
 
                 Divider()
 
@@ -269,7 +271,7 @@ struct CanvaDesignStudioView: View {
                         .padding(32)
                         .frame(minWidth: geo.size.width, minHeight: geo.size.height)
                     }
-                    .background(StudioTheme.windowBackdrop)
+                    .background(Color.clear)
                 }
             }
             .frame(minWidth: 460)

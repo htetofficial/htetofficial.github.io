@@ -2,16 +2,46 @@ import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
 
+enum WordRibbonTab: String, CaseIterable, Identifiable {
+    case home = "🏠 Home"
+    case insert = "➕ Insert"
+    case layout = "📐 Layout"
+    case research = "✨ Research & AI"
+
+    var id: String { rawValue }
+}
+
+enum PaperTintChoice: String, CaseIterable, Identifiable {
+    case pearl = "Pure Pearl"
+    case cream = "Warm Cream"
+    case blush = "Rose Silk"
+
+    var id: String { rawValue }
+
+    var nsColor: NSColor {
+        switch self {
+        case .pearl: return NSColor.textBackgroundColor
+        case .cream: return NSColor(red: 0.996, green: 0.980, blue: 0.945, alpha: 1)
+        case .blush: return NSColor(red: 1.0, green: 0.968, blue: 0.980, alpha: 1)
+        }
+    }
+}
+
 final class ComposeUIState: ObservableObject {
-    @Published var editorLangMode: String = "mm" // "mm", "en", "split"
+    @Published var activeRibbon: WordRibbonTab = .home
+    @Published var editorLangMode: String = "mm"
+    @Published var paperTint: PaperTintChoice = .pearl
+    @Published var paperMaxWidth: CGFloat = 840
     @Published var wordCount: Int = 0
     @Published var charCount: Int = 0
-    @Published var zoomScale: Double = 1.0
+    @Published var wordGoal: Int = 1500
+    @Published var showInspector: Bool = true
     @Published var focusMode: Bool = false
-    @Published var showSourceToggle: Bool = false
     @Published var textColor: Color = .primary
-    @Published var highlightColor: Color = .yellow
     @Published var selectedFont: String = "Pyidaungsu"
+    @Published var showLinkSheet: Bool = false
+    @Published var linkTitle: String = ""
+    @Published var linkUrl: String = "https://"
 }
 
 struct ComposeEditorView: View {
@@ -21,182 +51,96 @@ struct ComposeEditorView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            // Left / Center: Microsoft Word Ribbon + Floating Paper Sheet Canvas
-            VStack(spacing: 0) {
-                // MS Word Style Top Document Header Bar
-                HStack(spacing: 10) {
-                    Picker("Type", selection: $appState.composeKind) {
-                        ForEach(LibraryKind.allCases) { k in
-                            Text(k.label).tag(k)
-                        }
-                    }
-                    .fixedSize()
+            ZStack(alignment: .bottom) {
+                StudioTheme.windowBackdrop.ignoresSafeArea()
 
-                    Picker("View", selection: $ui.editorLangMode) {
-                        Text("🇲🇲 MM").tag("mm")
-                        Text("🇬🇧 EN").tag("en")
-                        Text("⇄ Split").tag("split")
-                    }
-                    .pickerStyle(.segmented)
-                    .frame(width: 215)
+                VStack(spacing: 10) {
+                    // 1. Floating Liquid-Glass Top Ribbon Container
+                    VStack(spacing: 8) {
+                        // Top Row: Ribbon Tabs + Document Kind + Workflow Status + Primary Publish
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 10) {
+                                // Tab Pills
+                                HStack(spacing: 4) {
+                                    ForEach(WordRibbonTab.allCases) { tab in
+                                        Button(tab.rawValue) {
+                                            withAnimation(.spring(response: 0.25)) { ui.activeRibbon = tab }
+                                        }
+                                        .buttonStyle(RibbonChipStyle(active: ui.activeRibbon == tab))
+                                    }
+                                }
 
-                    Button { importDocumentFile() } label: {
-                        Label("Open DOCX / MD", systemImage: "doc.badge.plus")
-                    }
-                    .buttonStyle(RibbonChipStyle())
+                                Divider().frame(height: 20)
 
-                    Button { appState.selectedSection = .design } label: {
-                        Label("Canva Cover", systemImage: "paintpalette.fill")
-                    }
-                    .buttonStyle(RibbonChipStyle())
+                                // Quick Undo/Redo & Find
+                                HStack(spacing: 4) {
+                                    Button { wordCtrl.undoAction() } label: { Image(systemName: "arrow.uturn.backward") }
+                                        .buttonStyle(RibbonChipStyle()).help("Undo (⌘Z)")
+                                    Button { wordCtrl.redoAction() } label: { Image(systemName: "arrow.uturn.forward") }
+                                        .buttonStyle(RibbonChipStyle()).help("Redo (⌘⇧Z)")
+                                    Button { wordCtrl.openFindBar() } label: { Image(systemName: "magnifyingglass") }
+                                        .buttonStyle(RibbonChipStyle()).help("Find & Replace (⌘F)")
+                                }
 
-                    Button { appState.selectedSection = .speech } label: {
-                        Label("ရွှန်း Speech", systemImage: "waveform")
-                    }
-                    .buttonStyle(RibbonChipStyle())
+                                Divider().frame(height: 20)
 
-                    Spacer()
-
-                    Button { ui.focusMode.toggle() } label: {
-                        Label(ui.focusMode ? "Exit Focus" : "Focus", systemImage: ui.focusMode ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
-                    }
-                    .buttonStyle(RibbonChipStyle(active: ui.focusMode))
-
-                    Picker("Status", selection: $appState.draftStatus) {
-                        Text("🟡 Draft").tag("draft")
-                        Text("🟣 In Review").tag("in_review")
-                        Text("🟢 Publish").tag("published")
-                    }
-                    .fixedSize()
-
-                    Button {
-                        Task { await appState.saveCurrentDraft() }
-                    } label: {
-                        Label(appState.isSavingDraft ? "Saving..." : "Save & Publish", systemImage: "icloud.and.arrow.up.fill")
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(StudioTheme.rosePrimary)
-                    .disabled(appState.isSavingDraft)
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 9)
-                .background(.bar)
-
-                Divider()
-
-                // Authentic MS Word Two-Group Formatting Ribbon!
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 10) {
-                        // Group 1: Paragraph Styles (H1, H2, H3, Normal, Quote)
-                        HStack(spacing: 4) {
-                            ForEach(WordBlockStyle.allCases) { st in
-                                Button(st.rawValue) { wordCtrl.applyBlockStyle(st) }
-                                    .buttonStyle(RibbonChipStyle(active: wordCtrl.currentStyle == st))
-                            }
-                        }
-                        Divider().frame(height: 22)
-
-                        // Group 2: Font Family & Pt Stepper
-                        Picker("", selection: $ui.selectedFont) {
-                            Text("Pyidaungsu (MM)").tag("Pyidaungsu")
-                            Text("Playfair / Georgia").tag("Georgia")
-                            Text("SF Pro Sans").tag("Helvetica Neue")
-                            Text("Monospace").tag("Menlo")
-                        }
-                        .frame(width: 145)
-                        .onChange(of: ui.selectedFont) { _, newFam in
-                            wordCtrl.applyFontFamily(newFam)
-                        }
-
-                        HStack(spacing: 3) {
-                            Button("A-") { wordCtrl.applyFontSize(wordCtrl.currentFontSize - 1) }
-                                .buttonStyle(RibbonChipStyle())
-                            Text("\(Int(wordCtrl.currentFontSize))pt")
-                                .font(.caption.monospaced().bold())
-                                .frame(width: 38)
-                            Button("A+") { wordCtrl.applyFontSize(wordCtrl.currentFontSize + 1) }
-                                .buttonStyle(RibbonChipStyle())
-                        }
-                        Divider().frame(height: 22)
-
-                        // Group 3: Inline Rich Formatting
-                        HStack(spacing: 3) {
-                            Button { wordCtrl.toggleBold() } label: { Text("B").bold() }
-                                .buttonStyle(RibbonChipStyle(active: wordCtrl.isBold))
-                            Button { wordCtrl.toggleItalic() } label: { Text("I").italic() }
-                                .buttonStyle(RibbonChipStyle(active: wordCtrl.isItalic))
-                            Button { wordCtrl.toggleUnderline() } label: { Text("U").underline() }
-                                .buttonStyle(RibbonChipStyle(active: wordCtrl.isUnderline))
-                            Button { wordCtrl.toggleStrikethrough() } label: { Text("S").strikethrough() }
-                                .buttonStyle(RibbonChipStyle(active: wordCtrl.isStrike))
-
-                            ColorPicker("", selection: $ui.textColor)
+                                Picker("", selection: $appState.composeKind) {
+                                    ForEach(LibraryKind.allCases) { k in Text(k.label).tag(k) }
+                                }
                                 .labelsHidden()
-                                .help("Text Color")
-                                .onChange(of: ui.textColor) { _, c in wordCtrl.applyTextColor(c) }
+                                .fixedSize(horizontal: true, vertical: false)
 
-                            Button("🖍") { wordCtrl.applyHighlightColor(.yellow) }
-                                .buttonStyle(RibbonChipStyle())
-                                .help("Highlight Selection")
-                            Button("Tx") { wordCtrl.clearFormatting() }
-                                .buttonStyle(RibbonChipStyle())
-                                .help("Clear Formatting")
-                        }
-                        Divider().frame(height: 22)
+                                Picker("", selection: $appState.draftStatus) {
+                                    Text("🟡 Draft").tag("draft")
+                                    Text("🟣 Review").tag("in_review")
+                                    Text("🟢 Publish").tag("published")
+                                }
+                                .labelsHidden()
+                                .fixedSize(horizontal: true, vertical: false)
 
-                        // Group 4: Alignment, Lists, Tables & Insert
-                        HStack(spacing: 3) {
-                            Button { wordCtrl.applyAlignment(.left) } label: { Image(systemName: "text.alignleft") }
-                                .buttonStyle(RibbonChipStyle(active: wordCtrl.currentAlignment == .left))
-                            Button { wordCtrl.applyAlignment(.center) } label: { Image(systemName: "text.aligncenter") }
-                                .buttonStyle(RibbonChipStyle(active: wordCtrl.currentAlignment == .center))
-                            Button { wordCtrl.applyAlignment(.right) } label: { Image(systemName: "text.alignright") }
-                                .buttonStyle(RibbonChipStyle(active: wordCtrl.currentAlignment == .right))
-                            Button { wordCtrl.applyAlignment(.justified) } label: { Image(systemName: "text.justify") }
-                                .buttonStyle(RibbonChipStyle(active: wordCtrl.currentAlignment == .justified))
-                        }
-                        Divider().frame(height: 22)
+                                Button { ui.showInspector.toggle() } label: {
+                                    Image(systemName: ui.showInspector ? "sidebar.right" : "sidebar.left")
+                                }
+                                .buttonStyle(RibbonChipStyle(active: ui.showInspector))
+                                .help("Toggle Metadata Inspector")
 
-                        HStack(spacing: 4) {
-                            Button { wordCtrl.insertListPrefix(false) } label: { Image(systemName: "list.bullet") }
-                                .buttonStyle(RibbonChipStyle())
-                            Button { wordCtrl.insertListPrefix(true) } label: { Image(systemName: "list.number") }
-                                .buttonStyle(RibbonChipStyle())
-                            Button { wordCtrl.insertTable(rows: 3, cols: 3) } label: { Label("Table", systemImage: "tablecells") }
-                                .buttonStyle(RibbonChipStyle())
-                            Button { insertInlineImageFromDisk() } label: { Label("Photo", systemImage: "photo") }
-                                .buttonStyle(RibbonChipStyle())
-                            Button {
-                                let num = max(1, appState.draftReferencesList.count)
-                                wordCtrl.insertPlainOrStyledText(" [\(num)]", color: NSColor(StudioTheme.rosePrimary), bold: true)
-                            } label: {
-                                Text("[Cite]")
+                                Button {
+                                    Task { await appState.saveCurrentDraft() }
+                                } label: {
+                                    Label(appState.isSavingDraft ? "Saving..." : "Save & Publish", systemImage: "icloud.and.arrow.up.fill")
+                                        .lineLimit(1)
+                                        .fixedSize(horizontal: true, vertical: false)
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .tint(StudioTheme.rosePrimary)
+                                .fixedSize(horizontal: true, vertical: false)
+                                .disabled(appState.isSavingDraft)
                             }
-                            .buttonStyle(RibbonChipStyle())
-                            Button { wordCtrl.toggleRuler() } label: { Label("Ruler", systemImage: "ruler") }
-                                .buttonStyle(RibbonChipStyle(active: wordCtrl.rulerVisible))
-                            Button { wordCtrl.openFindBar() } label: { Image(systemName: "magnifyingglass") }
-                                .buttonStyle(RibbonChipStyle())
+                            .padding(.horizontal, 12)
+                            .padding(.top, 8)
+                        }
+
+                        Divider().opacity(0.6)
+
+                        // Bottom Row: Active MS Word Ribbon Commands (Horizontally scrollable, zero letter wrapping!)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            ribbonContent
+                                .padding(.horizontal, 12)
+                                .padding(.bottom, 9)
                         }
                     }
+                    .roseGlassCard(cornerRadius: 18)
                     .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-                }
-                .background(StudioTheme.creamSilk.opacity(0.75))
+                    .padding(.top, 10)
 
-                Divider()
-
-                // Centered MS Word White Paper Desk Surface
-                ZStack {
-                    StudioTheme.windowBackdrop
-
+                    // 2. Centered Floating MS Word Paper Sheet
                     VStack(spacing: 0) {
-                        // Document Title Strip inside Paper Top
+                        // Title Strip Inside White Paper Header
                         VStack(alignment: .leading, spacing: 6) {
                             if ui.editorLangMode == "mm" || ui.editorLangMode == "split" {
                                 TextField("ခေါင်းစဉ် ရေးပါ (Title — မြန်မာ)...", text: $appState.draftTitleMm)
                                     .textFieldStyle(.plain)
-                                    .font(.system(size: 23, weight: .bold, design: .serif))
+                                    .font(.system(size: 24, weight: .bold, design: .serif))
                             }
                             if ui.editorLangMode == "en" || ui.editorLangMode == "split" {
                                 TextField("English Title (Optional)...", text: $appState.draftTitleEn)
@@ -205,74 +149,93 @@ struct ComposeEditorView: View {
                                     .foregroundStyle(.secondary)
                             }
                         }
-                        .padding(.horizontal, 28)
-                        .padding(.vertical, 14)
-                        .frame(maxWidth: ui.editorLangMode == "split" ? 1140 : 840)
-                        .background(Color(nsColor: .textBackgroundColor))
-                        .overlay(Rectangle().frame(height: 1).foregroundStyle(StudioTheme.petalBorder.opacity(0.45)), alignment: .bottom)
+                        .padding(.horizontal, 36)
+                        .padding(.vertical, 16)
+                        .background(Color(nsColor: ui.paperTint.nsColor))
 
-                        // Rich Paper Area
+                        Divider().opacity(0.45)
+
                         HStack(spacing: 14) {
                             if ui.editorLangMode == "mm" || ui.editorLangMode == "split" {
-                                WordRichEditorView(htmlText: $appState.draftBodyMm, controller: wordCtrl) { w, ch in
+                                WordRichEditorView(
+                                    htmlText: $appState.draftBodyMm,
+                                    controller: wordCtrl,
+                                    paperBgColor: ui.paperTint.nsColor
+                                ) { w, ch in
                                     ui.wordCount = w
                                     ui.charCount = ch
                                 }
-                                .background(Color(nsColor: .textBackgroundColor))
-                                .frame(maxWidth: ui.editorLangMode == "split" ? 560 : 840)
-                                .clipShape(RoundedRectangle(cornerRadius: 4))
-                                .shadow(color: StudioTheme.rosePrimary.opacity(0.08), radius: 14, y: 5)
                             }
                             if ui.editorLangMode == "en" || ui.editorLangMode == "split" {
-                                WordRichEditorView(htmlText: $appState.draftBodyEn, controller: wordCtrl) { w, ch in
+                                Divider()
+                                WordRichEditorView(
+                                    htmlText: $appState.draftBodyEn,
+                                    controller: wordCtrl,
+                                    paperBgColor: ui.paperTint.nsColor
+                                ) { w, ch in
                                     if ui.editorLangMode == "en" {
                                         ui.wordCount = w
                                         ui.charCount = ch
                                     }
                                 }
-                                .background(Color(nsColor: .textBackgroundColor))
-                                .frame(maxWidth: ui.editorLangMode == "split" ? 560 : 840)
-                                .clipShape(RoundedRectangle(cornerRadius: 4))
-                                .shadow(color: StudioTheme.rosePrimary.opacity(0.08), radius: 14, y: 5)
                             }
                         }
-                        .padding(.horizontal, 22)
-                        .padding(.vertical, 16)
                     }
+                    .frame(maxWidth: ui.editorLangMode == "split" ? 1160 : ui.paperMaxWidth)
+                    .background(Color(nsColor: ui.paperTint.nsColor))
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(StudioTheme.petalBorder.opacity(0.6), lineWidth: 1))
+                    .shadow(color: StudioTheme.rosePrimary.opacity(0.10), radius: 22, y: 10)
+                    .padding(.horizontal, 18)
+                    .padding(.bottom, 58)
                 }
 
-                Divider()
-
-                // Bottom MS Word Status Bar
-                HStack(spacing: 16) {
+                // 3. Floating Liquid-Glass Status & Quick-Action Pill Dock!
+                HStack(spacing: 12) {
                     Text("\(wordCtrl.currentStyle.rawValue) · \(Int(wordCtrl.currentFontSize))pt")
                         .font(.caption.monospaced().bold())
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 2)
-                        .background(StudioTheme.rosePrimary.opacity(0.12), in: Capsule())
-                        .foregroundStyle(StudioTheme.roseDeep)
-                    Text("Words: \(ui.wordCount)").font(.caption)
-                    Text("Chars: \(ui.charCount)").font(.caption).foregroundStyle(.secondary)
-                    Text("Read: \(max(1, ui.wordCount / 180)) min").font(.caption).foregroundStyle(.secondary)
-                    Spacer()
-                    Text("MS Word Rich Mode · XSS-Sanitized on Sync to htet.uk")
-                        .font(.caption2)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 3)
+                        .background(StudioTheme.heroGradient, in: Capsule())
+                        .foregroundStyle(.white)
+
+                    let pct = min(100, Int((Double(ui.wordCount) / Double(max(1, ui.wordGoal))) * 100))
+                    Text("🎯 \(ui.wordCount) / \(ui.wordGoal) words (\(pct)%)")
+                        .font(.caption.monospaced().bold())
+                        .foregroundStyle(pct >= 100 ? Color.green : Color.primary)
+
+                    Text("⏱ \(max(1, ui.wordCount / 180)) min")
+                        .font(.caption)
                         .foregroundStyle(.secondary)
+
+                    Divider().frame(height: 16)
+
+                    Button("🎨 Cover") { appState.selectedSection = .design }
+                        .buttonStyle(.plain).font(.caption.bold()).foregroundStyle(StudioTheme.roseDeep)
+                    Button("🎙️ ရွှန်း") { appState.selectedSection = .speech }
+                        .buttonStyle(.plain).font(.caption.bold()).foregroundStyle(StudioTheme.roseDeep)
+                    Button(ui.focusMode ? "Exit Focus" : "⛶ Focus") {
+                        withAnimation(.spring()) {
+                            ui.focusMode.toggle()
+                            ui.showInspector = !ui.focusMode
+                        }
+                    }
+                    .buttonStyle(.plain).font(.caption.bold()).foregroundStyle(StudioTheme.rosePrimary)
                 }
                 .padding(.horizontal, 16)
-                .padding(.vertical, 6)
-                .background(.bar)
+                .padding(.vertical, 8)
+                .floatingLiquidPill()
+                .padding(.bottom, 14)
             }
-            .frame(minWidth: 560)
+            .frame(minWidth: 580)
 
-            // Collapsible Feminine Rose-Glass Inspector Sidebar
-            if !ui.focusMode {
-                Divider()
+            // Right Liquid-Glass Metadata & Research Inspector
+            if ui.showInspector && !ui.focusMode {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 12) {
                         GroupBox("✨ Metadata & SEO") {
                             VStack(alignment: .leading, spacing: 8) {
-                                TextField("Slug (e.g. feminist-essay)", text: $appState.draftSlug)
+                                TextField("URL Slug (e.g. feminist-essay)", text: $appState.draftSlug)
                                     .textFieldStyle(.roundedBorder)
                                 TextField("Category (MM)", text: $appState.draftCategoryMm)
                                     .textFieldStyle(.roundedBorder)
@@ -295,7 +258,7 @@ struct ComposeEditorView: View {
                                 Button {
                                     appState.selectedSection = .design
                                 } label: {
-                                    Label("Design Cover in Canva Studio", systemImage: "paintpalette.fill")
+                                    Label("Design Cover in Canva", systemImage: "paintpalette.fill")
                                         .frame(maxWidth: .infinity)
                                 }
                                 .buttonStyle(.borderedProminent)
@@ -308,27 +271,25 @@ struct ComposeEditorView: View {
                                 Button {
                                     appState.selectedSection = .speech
                                 } label: {
-                                    Label("Generate ရွှန်း (Shoon) Audio", systemImage: "waveform")
+                                    Label("Generate ရွှန်း Speech", systemImage: "waveform")
                                         .frame(maxWidth: .infinity)
                                 }
-                                .buttonStyle(.bordered)
+                                .buttonStyle(RibbonChipStyle())
                             }
                             .padding(4)
                         }
 
                         GroupBox("🔬 Research & Citations") {
                             VStack(alignment: .leading, spacing: 8) {
-                                Text("Research Methodology (MM / EN)").font(.caption).foregroundStyle(.secondary)
+                                Text("Methodology (MM / EN)").font(.caption).foregroundStyle(.secondary)
                                 TextEditor(text: $appState.draftMethodologyMm)
-                                    .frame(height: 58)
+                                    .frame(height: 54)
                                     .overlay(RoundedRectangle(cornerRadius: 8).stroke(StudioTheme.petalBorder))
-
-                                Text("References List (1 line per source)").font(.caption).foregroundStyle(.secondary)
+                                Text("References (1 per line)").font(.caption).foregroundStyle(.secondary)
                                 TextEditor(text: $appState.draftReferencesText)
-                                    .frame(height: 78)
+                                    .frame(height: 76)
                                     .overlay(RoundedRectangle(cornerRadius: 8).stroke(StudioTheme.petalBorder))
-
-                                TextField("Publication History / Journal", text: $appState.draftPubHistory)
+                                TextField("Journal / Publication History", text: $appState.draftPubHistory)
                                     .textFieldStyle(.roundedBorder)
                                 TextField("DOI / ISSN", text: $appState.draftDoi)
                                     .textFieldStyle(.roundedBorder)
@@ -338,8 +299,140 @@ struct ComposeEditorView: View {
                     }
                     .padding(12)
                 }
-                .frame(width: 295)
-                .background(StudioTheme.blushBgLight.opacity(0.6))
+                .frame(width: 288)
+                .background(.ultraThinMaterial)
+                .overlay(Rectangle().frame(width: 1).foregroundStyle(StudioTheme.petalBorder.opacity(0.45)), alignment: .leading)
+            }
+        }
+        .sheet(isPresented: $ui.showLinkSheet) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Insert Hyperlink").font(.headline)
+                TextField("Display Text", text: $ui.linkTitle).textFieldStyle(.roundedBorder)
+                TextField("URL (https://...)", text: $ui.linkUrl).textFieldStyle(.roundedBorder)
+                HStack {
+                    Spacer()
+                    Button("Cancel") { ui.showLinkSheet = false }
+                    Button("Insert Link") {
+                        wordCtrl.insertHyperlink(title: ui.linkTitle.isEmpty ? ui.linkUrl : ui.linkTitle, urlString: ui.linkUrl)
+                        ui.showLinkSheet = false
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(StudioTheme.rosePrimary)
+                }
+            }
+            .padding(20)
+            .frame(width: 380)
+        }
+    }
+
+    @ViewBuilder
+    private var ribbonContent: some View {
+        switch ui.activeRibbon {
+        case .home:
+            HStack(spacing: 8) {
+                // Paragraph Styles
+                ForEach(WordBlockStyle.allCases) { st in
+                    Button(st.rawValue) { wordCtrl.applyBlockStyle(st) }
+                        .buttonStyle(RibbonChipStyle(active: wordCtrl.currentStyle == st))
+                }
+                Divider().frame(height: 20)
+
+                // Font & Pt
+                Picker("", selection: $ui.selectedFont) {
+                    Text("Pyidaungsu").tag("Pyidaungsu")
+                    Text("Georgia Serif").tag("Georgia")
+                    Text("SF Pro").tag("Helvetica Neue")
+                    Text("Menlo Mono").tag("Menlo")
+                }
+                .labelsHidden()
+                .frame(width: 125)
+                .onChange(of: ui.selectedFont) { _, f in wordCtrl.applyFontFamily(f) }
+
+                Button("A-") { wordCtrl.applyFontSize(wordCtrl.currentFontSize - 1) }.buttonStyle(RibbonChipStyle())
+                Text("\(Int(wordCtrl.currentFontSize))pt").font(.caption.monospaced().bold()).frame(width: 36)
+                Button("A+") { wordCtrl.applyFontSize(wordCtrl.currentFontSize + 1) }.buttonStyle(RibbonChipStyle())
+
+                Divider().frame(height: 20)
+
+                // Inline Formatting
+                Button { wordCtrl.toggleBold() } label: { Text("B").bold() }.buttonStyle(RibbonChipStyle(active: wordCtrl.isBold))
+                Button { wordCtrl.toggleItalic() } label: { Text("I").italic() }.buttonStyle(RibbonChipStyle(active: wordCtrl.isItalic))
+                Button { wordCtrl.toggleUnderline() } label: { Text("U").underline() }.buttonStyle(RibbonChipStyle(active: wordCtrl.isUnderline))
+                Button { wordCtrl.toggleStrikethrough() } label: { Text("S").strikethrough() }.buttonStyle(RibbonChipStyle(active: wordCtrl.isStrike))
+                ColorPicker("", selection: $ui.textColor).labelsHidden().onChange(of: ui.textColor) { _, c in wordCtrl.applyTextColor(c) }
+                Button("🖍 Yellow") { wordCtrl.applyHighlightColor(.yellow) }.buttonStyle(RibbonChipStyle())
+                Button("🖍 Rose") { wordCtrl.applyHighlightColor(.pink) }.buttonStyle(RibbonChipStyle())
+                Button("Clear") { wordCtrl.clearFormatting() }.buttonStyle(RibbonChipStyle())
+
+                Divider().frame(height: 20)
+
+                // Alignment & Lists
+                Button { wordCtrl.applyAlignment(.left) } label: { Image(systemName: "text.alignleft") }.buttonStyle(RibbonChipStyle(active: wordCtrl.currentAlignment == .left))
+                Button { wordCtrl.applyAlignment(.center) } label: { Image(systemName: "text.aligncenter") }.buttonStyle(RibbonChipStyle(active: wordCtrl.currentAlignment == .center))
+                Button { wordCtrl.applyAlignment(.right) } label: { Image(systemName: "text.alignright") }.buttonStyle(RibbonChipStyle(active: wordCtrl.currentAlignment == .right))
+                Button { wordCtrl.applyAlignment(.justified) } label: { Image(systemName: "text.justify") }.buttonStyle(RibbonChipStyle(active: wordCtrl.currentAlignment == .justified))
+                Button { wordCtrl.insertListPrefix(false) } label: { Image(systemName: "list.bullet") }.buttonStyle(RibbonChipStyle())
+                Button { wordCtrl.insertListPrefix(true) } label: { Image(systemName: "list.number") }.buttonStyle(RibbonChipStyle())
+            }
+
+        case .insert:
+            HStack(spacing: 8) {
+                Button { importDocumentFile() } label: { Label("Import DOCX / MD", systemImage: "doc.badge.plus") }.buttonStyle(RibbonChipStyle())
+                Button { wordCtrl.insertTable(rows: 3, cols: 3) } label: { Label("3×3 Table", systemImage: "tablecells") }.buttonStyle(RibbonChipStyle())
+                Button { wordCtrl.insertTable(rows: 4, cols: 4) } label: { Label("4×4 Table", systemImage: "tablecells.badge.ellipsis") }.buttonStyle(RibbonChipStyle())
+                Button { insertInlineImageFromDisk() } label: { Label("Photo", systemImage: "photo") }.buttonStyle(RibbonChipStyle())
+                Button { wordCtrl.insertCalloutBox() } label: { Label("Editorial Callout", systemImage: "lightbulb.fill") }.buttonStyle(RibbonChipStyle())
+                Button { wordCtrl.insertSectionDivider() } label: { Label("Divider ✦", systemImage: "minus") }.buttonStyle(RibbonChipStyle())
+                Button {
+                    let num = max(1, appState.draftReferencesList.count)
+                    wordCtrl.insertPlainOrStyledText(" [\(num)]", color: NSColor(StudioTheme.rosePrimary), bold: true)
+                } label: { Label("Citation [N]", systemImage: "quote.opening") }.buttonStyle(RibbonChipStyle())
+                Button {
+                    wordCtrl.insertPlainOrStyledText(" [^1]", color: NSColor.purple, bold: true)
+                } label: { Label("Footnote [^]", systemImage: "number") }.buttonStyle(RibbonChipStyle())
+                Button { ui.showLinkSheet = true } label: { Label("Hyperlink", systemImage: "link") }.buttonStyle(RibbonChipStyle())
+            }
+
+        case .layout:
+            HStack(spacing: 8) {
+                Picker("Language View", selection: $ui.editorLangMode) {
+                    Text("🇲🇲 Burmese").tag("mm")
+                    Text("🇬🇧 English").tag("en")
+                    Text("⇄ Split Bilingual").tag("split")
+                }
+                .pickerStyle(.segmented)
+                .fixedSize(horizontal: true, vertical: false)
+
+                Divider().frame(height: 20)
+
+                Picker("Paper Tint", selection: $ui.paperTint) {
+                    ForEach(PaperTintChoice.allCases) { p in Text(p.rawValue).tag(p) }
+                }
+                .fixedSize(horizontal: true, vertical: false)
+
+                Button("Narrow") { ui.paperMaxWidth = 700 }.buttonStyle(RibbonChipStyle(active: ui.paperMaxWidth == 700))
+                Button("Standard") { ui.paperMaxWidth = 840 }.buttonStyle(RibbonChipStyle(active: ui.paperMaxWidth == 840))
+                Button("Wide") { ui.paperMaxWidth = 1040 }.buttonStyle(RibbonChipStyle(active: ui.paperMaxWidth == 1040))
+
+                Divider().frame(height: 20)
+
+                Button { wordCtrl.toggleRuler() } label: { Label("Word Ruler", systemImage: "ruler") }.buttonStyle(RibbonChipStyle(active: wordCtrl.rulerVisible))
+                Button { printCurrentDocument() } label: { Label("Print / PDF", systemImage: "printer.fill") }.buttonStyle(RibbonChipStyle())
+                Button {
+                    withAnimation(.spring()) {
+                        ui.focusMode.toggle()
+                        ui.showInspector = !ui.focusMode
+                    }
+                } label: { Label("Zen Focus", systemImage: "arrow.up.left.and.arrow.down.right") }.buttonStyle(RibbonChipStyle(active: ui.focusMode))
+            }
+
+        case .research:
+            HStack(spacing: 8) {
+                Button { appState.selectedSection = .design } label: { Label("Open Canva Cover Studio", systemImage: "paintpalette.fill") }.buttonStyle(RibbonChipStyle(active: true))
+                Button { appState.selectedSection = .speech } label: { Label("Open Built-in ရွှန်း Speech", systemImage: "waveform") }.buttonStyle(RibbonChipStyle())
+                Button { appState.selectedSection = .aiAssistant } label: { Label("AI Abstract & Grammar", systemImage: "sparkles") }.buttonStyle(RibbonChipStyle())
+                Button { appState.newBlankDraft() } label: { Label("New Blank Document", systemImage: "doc.fill") }.buttonStyle(RibbonChipStyle())
+                Button { ui.wordGoal = (ui.wordGoal == 1500 ? 3000 : (ui.wordGoal == 3000 ? 5000 : 1500)) } label: { Label("Goal: \(ui.wordGoal)w", systemImage: "target") }.buttonStyle(RibbonChipStyle())
             }
         }
     }
@@ -349,6 +442,14 @@ struct ComposeEditorView: View {
         panel.allowedContentTypes = [.image]
         if panel.runModal() == .OK, let url = panel.url, let img = NSImage(contentsOf: url) {
             wordCtrl.insertInlineImage(img)
+        }
+    }
+
+    private func printCurrentDocument() {
+        if let tv = wordCtrl.activeTextView {
+            let op = NSPrintOperation(view: tv)
+            op.showsPrintPanel = true
+            op.run()
         }
     }
 

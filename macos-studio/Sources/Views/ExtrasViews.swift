@@ -1,91 +1,157 @@
 import SwiftUI
 import AppKit
+import UniformTypeIdentifiers
 
-// MARK: - 1. Native Media Gallery (R2 CDN)
+// MARK: - 1. Native Media Gallery (R2 CDN + Filter + 1-Click Direct Upload)
+final class MediaGalleryState: ObservableObject {
+    @Published var filterKind: String = "all"
+    @Published var searchText: String = ""
+    @Published var uploading = false
+}
+
 struct MediaGalleryView: View {
     @EnvironmentObject var appState: AppState
+    @StateObject private var ui = MediaGalleryState()
+
+    private var filteredItems: [MediaRecord] {
+        appState.mediaItems.filter { item in
+            let matchesKind = ui.filterKind == "all" || (item.media_kind ?? "").lowercased() == ui.filterKind
+            let q = ui.searchText.trimmingCharacters(in: .whitespaces).lowercased()
+            let matchesQuery = q.isEmpty || (item.filename ?? "").lowercased().contains(q) || item.url.lowercased().contains(q)
+            return matchesKind && matchesQuery
+        }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
+            HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Cloudflare R2 Media Library")
                         .font(.title2.bold())
-                    Text("\(appState.mediaItems.count) Uploaded Assets · Click any image to attach as Cover")
+                    Text("\(appState.mediaItems.count) Uploaded Assets · Images, Audio, PDFs")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
+                Picker("Filter", selection: $ui.filterKind) {
+                    Text("All").tag("all")
+                    Text("Images").tag("image")
+                    Text("Audio").tag("audio")
+                    Text("Documents").tag("document")
+                }
+                .pickerStyle(.segmented)
+                .frame(width: 270)
+
+                TextField("Search media...", text: $ui.searchText)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 175)
+
+                Button {
+                    uploadNewMediaFile()
+                } label: {
+                    Label(ui.uploading ? "Uploading..." : "Upload to R2", systemImage: "icloud.and.arrow.up.fill")
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(StudioTheme.rosePrimary)
+                .disabled(ui.uploading)
+
                 Button {
                     Task { await appState.refreshMedia() }
                 } label: {
-                    Label("Refresh", systemImage: "arrow.clockwise")
+                    Image(systemName: "arrow.clockwise")
                 }
                 .buttonStyle(RibbonChipStyle())
             }
-            .padding(16)
-            .background(.bar)
+            .padding(14)
+            .background(.ultraThinMaterial)
+
             Divider()
 
-            if appState.mediaItems.isEmpty {
-                VStack(spacing: 12) {
-                    Image(systemName: "photo.on.rectangle.angled").font(.system(size: 42)).foregroundStyle(StudioTheme.rosePrimary.opacity(0.6))
-                    Text("Sign in cleanly or upload from Canva Cover Studio to see R2 media here.")
-                        .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(StudioTheme.windowBackdrop)
-            } else {
-                ScrollView {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 190), spacing: 14)], spacing: 14) {
-                        ForEach(appState.mediaItems, id: \.stableId) { item in
-                            VStack(alignment: .leading, spacing: 8) {
-                                HStack {
-                                    Image(systemName: (item.media_kind ?? "") == "audio" ? "waveform" : "photo.fill")
-                                        .foregroundStyle(StudioTheme.rosePrimary)
-                                    Text((item.media_kind ?? "file").uppercased())
-                                        .font(.caption2.bold())
-                                        .foregroundStyle(.secondary)
-                                    Spacer()
-                                }
-                                Text(item.filename ?? item.url)
-                                    .font(.caption.bold())
-                                    .lineLimit(2)
-                                Text(item.url)
-                                    .font(.caption2.monospaced())
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
+            ZStack {
+                StudioTheme.windowBackdrop.ignoresSafeArea()
 
-                                HStack(spacing: 6) {
-                                    if (item.media_kind ?? "image") == "image" {
-                                        Button("Set Cover") {
-                                            appState.draftCoverUrl = item.url
-                                            appState.selectedSection = .compose
-                                            appState.showToast("Set Cover URL ✓")
-                                        }
-                                        .buttonStyle(RibbonChipStyle(active: true))
-                                    } else if (item.media_kind ?? "") == "audio" {
-                                        Button("Set Audio") {
-                                            appState.draftAudioUrl = item.url
-                                            appState.selectedSection = .compose
-                                            appState.showToast("Attached Audio Track ✓")
-                                        }
-                                        .buttonStyle(RibbonChipStyle(active: true))
-                                    }
-                                    Button("Copy") {
-                                        NSPasteboard.general.clearContents()
-                                        NSPasteboard.general.setString(item.url, forType: .string)
-                                        appState.showToast("Copied URL ✓")
-                                    }
-                                    .buttonStyle(RibbonChipStyle())
-                                }
-                            }
-                            .padding(12)
-                            .roseGlassCard(cornerRadius: 14)
-                        }
+                if filteredItems.isEmpty {
+                    VStack(spacing: 12) {
+                        Image(systemName: "photo.on.rectangle.angled").font(.system(size: 42)).foregroundStyle(StudioTheme.rosePrimary.opacity(0.6))
+                        Text("No matching R2 media assets.")
+                            .foregroundStyle(.secondary)
                     }
-                    .padding(18)
+                } else {
+                    ScrollView {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 205), spacing: 14)], spacing: 14) {
+                            ForEach(filteredItems, id: \.stableId) { item in
+                                VStack(alignment: .leading, spacing: 8) {
+                                    HStack {
+                                        Image(systemName: (item.media_kind ?? "") == "audio" ? "waveform" : ((item.media_kind ?? "") == "image" ? "photo.fill" : "doc.fill"))
+                                            .foregroundStyle(StudioTheme.rosePrimary)
+                                        Text((item.media_kind ?? "file").uppercased())
+                                            .font(.caption2.bold())
+                                            .foregroundStyle(.secondary)
+                                        Spacer()
+                                    }
+                                    Text(item.filename ?? item.url)
+                                        .font(.caption.bold())
+                                        .lineLimit(2)
+                                    Text(item.url)
+                                        .font(.caption2.monospaced())
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+
+                                    HStack(spacing: 6) {
+                                        if (item.media_kind ?? "image") == "image" {
+                                            Button("Set Cover") {
+                                                appState.draftCoverUrl = item.url
+                                                appState.selectedSection = .compose
+                                                appState.showToast("Set Cover URL ✓")
+                                            }
+                                            .buttonStyle(RibbonChipStyle(active: true))
+                                        } else if (item.media_kind ?? "") == "audio" {
+                                            Button("Set Audio") {
+                                                appState.draftAudioUrl = item.url
+                                                appState.selectedSection = .compose
+                                                appState.showToast("Attached Audio Track ✓")
+                                            }
+                                            .buttonStyle(RibbonChipStyle(active: true))
+                                        }
+                                        Button("Copy URL") {
+                                            NSPasteboard.general.clearContents()
+                                            NSPasteboard.general.setString(item.url, forType: .string)
+                                            appState.showToast("Copied URL ✓")
+                                        }
+                                        .buttonStyle(RibbonChipStyle())
+                                    }
+                                }
+                                .padding(12)
+                                .roseGlassCard(cornerRadius: 16)
+                            }
+                        }
+                        .padding(18)
+                    }
                 }
-                .background(StudioTheme.windowBackdrop)
+            }
+        }
+    }
+
+    private func uploadNewMediaFile() {
+        guard appState.isAuthenticated && !appState.authMethod.contains("Offline") else {
+            appState.showToast("Sign in to upload media to Cloudflare R2")
+            return
+        }
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image, .audio, .pdf, .plainText]
+        guard panel.runModal() == .OK, let url = panel.url, let data = try? Data(contentsOf: url) else { return }
+        let ext = url.pathExtension.lowercased()
+        let kind = ["png", "jpg", "jpeg", "webp", "svg"].contains(ext) ? "image" : (["mp3", "wav", "m4a"].contains(ext) ? "audio" : "document")
+        let mime = kind == "image" ? "image/\(ext == "jpg" ? "jpeg" : ext)" : (kind == "audio" ? "audio/\(ext == "mp3" ? "mpeg" : ext)" : "application/pdf")
+
+        Task {
+            ui.uploading = true
+            defer { ui.uploading = false }
+            do {
+                _ = try await StudioAPIClient.shared.uploadFileToR2(data: data, filename: url.lastPathComponent, mimeType: mime, kind: kind)
+                await appState.refreshMedia()
+                appState.showToast("Uploaded \(url.lastPathComponent) to R2 ✓")
+            } catch {
+                appState.showToast("Upload failed: \(error.localizedDescription)")
             }
         }
     }
@@ -164,26 +230,28 @@ struct AICopilotView: View {
     @StateObject private var vm = AICopilotState()
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                HStack(spacing: 12) {
-                    Image(systemName: "sparkles").font(.system(size: 34)).foregroundStyle(StudioTheme.rosePrimary)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("AI Editorial Copilot (MacBook Ollama Local AI)").font(.title2.bold())
-                        Text("Internet မလိုဘဲ MacBook ပေါ်ရှိ Ollama Local AI Model များဖြင့် Abstract, SEO, Translation & Grammar စစ်ဆေးပါ")
-                            .font(.caption).foregroundStyle(.secondary)
+        ZStack {
+            StudioTheme.windowBackdrop.ignoresSafeArea()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    HStack(spacing: 12) {
+                        Image(systemName: "sparkles").font(.system(size: 34)).foregroundStyle(StudioTheme.rosePrimary)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("AI Editorial Copilot (MacBook Ollama Local AI)").font(.title2.bold())
+                            Text("Internet မလိုဘဲ MacBook ပေါ်ရှိ Ollama Local AI Model များဖြင့် Abstract, SEO, Translation & Grammar စစ်ဆေးပါ")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button("Detect Models") {
+                            Task { await vm.discoverModels() }
+                        }
+                        .buttonStyle(RibbonChipStyle())
                     }
-                    Spacer()
-                    Button("Detect Models") {
-                        Task { await vm.discoverModels() }
-                    }
-                    .buttonStyle(RibbonChipStyle())
-                }
-                .padding(16)
-                .roseGlassCard()
+                    .padding(16)
+                    .roseGlassCard()
 
-                GroupBox("Task & Local Model") {
                     VStack(alignment: .leading, spacing: 10) {
+                        Text("Task & Local Model").font(.headline)
                         Picker("Task", selection: $vm.promptTask) {
                             Text("✨ Generate Abstract, EN Title, Slug & Tags").tag("abstract_seo")
                             Text("🎓 Academic Writing & Grammar Check").tag("polish_en")
@@ -213,15 +281,17 @@ struct AICopilotView: View {
                             .disabled(vm.running)
                         }
                     }
-                    .padding(6)
-                }
+                    .padding(16)
+                    .roseGlassCard()
 
-                if !vm.outputText.isEmpty {
-                    GroupBox("AI Result") {
+                    if !vm.outputText.isEmpty {
                         VStack(alignment: .leading, spacing: 10) {
+                            Text("AI Result").font(.headline)
                             TextEditor(text: $vm.outputText)
                                 .font(.body)
                                 .frame(minHeight: 260)
+                                .padding(8)
+                                .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
                             HStack {
                                 Button("Insert as Excerpt / Abstract") {
                                     appState.draftExcerptMm = String(vm.outputText.prefix(400))
@@ -237,49 +307,114 @@ struct AICopilotView: View {
                                 .buttonStyle(RibbonChipStyle())
                             }
                         }
-                        .padding(6)
+                        .padding(16)
+                        .roseGlassCard()
                     }
                 }
+                .padding(22)
             }
-            .padding(22)
         }
-        .background(StudioTheme.windowBackdrop)
         .task { await vm.discoverModels() }
     }
 }
 
-// MARK: - 3. Native Analytics & Publishing Calendar
+// MARK: - 3. Live Visitor Analytics, Publishing Calendar & Country Feed
+@MainActor
+final class LiveAnalyticsModel: ObservableObject {
+    @Published var totalViews: Int = 0
+    @Published var totalArticles: Int = 0
+    @Published var visitorCountries: [(String, Int)] = []
+    @Published var loaded = false
+
+    func refresh() async {
+        do {
+            let vData = try await StudioAPIClient.shared.rawRequest("/api/admin/visitors?limit=40")
+            if let obj = try JSONSerialization.jsonObject(with: vData) as? [String: Any],
+               let rows = obj["visitors"] as? [[String: Any]] {
+                totalViews = (obj["total"] as? Int) ?? rows.count
+                var counts: [String: Int] = [:]
+                for r in rows {
+                    let c = (r["country"] as? String) ?? "Unknown"
+                    counts[c, default: 0] += 1
+                }
+                visitorCountries = counts.sorted { $0.value > $1.value }.map { ($0.key, $0.value) }
+            }
+            loaded = true
+        } catch {}
+    }
+}
+
 struct AnalyticsCalendarView: View {
     @EnvironmentObject var appState: AppState
+    @StateObject private var vm = LiveAnalyticsModel()
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                Text("Publishing Overview & Content Stats")
-                    .font(.title2.bold())
+        ZStack {
+            StudioTheme.windowBackdrop.ignoresSafeArea()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    HStack {
+                        VStack(alignment: .leading) {
+                            Text("Publishing Overview, Traffic & Calendar")
+                                .font(.title2.bold())
+                            Text("Live Cloud Stats + Editorial Timeline")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button {
+                            Task {
+                                await appState.refreshLibrary()
+                                await vm.refresh()
+                            }
+                        } label: {
+                            Label("Sync Stats", systemImage: "arrow.clockwise")
+                        }
+                        .buttonStyle(RibbonChipStyle())
+                    }
 
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 14) {
-                    StatCard(title: "Articles", value: "\(appState.articles.count)", icon: "doc.richtext.fill")
-                    StatCard(title: "Journal Posts", value: "\(appState.posts.count)", icon: "text.bubble.fill")
-                    StatCard(title: "Publications", value: "\(appState.publications.count)", icon: "book.closed.fill")
-                    StatCard(title: "Security Events", value: "\(appState.securityAlerts.count)", icon: "shield.checkered")
-                }
+                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 14) {
+                        StatCard(title: "Cloud Drafts & Essays", value: "\(appState.articles.count + appState.posts.count + appState.publications.count)", icon: "doc.richtext.fill")
+                        StatCard(title: "Recent Visitor Hits", value: "\(vm.totalViews)", icon: "globe.asia.australia.fill")
+                        StatCard(title: "R2 Media Files", value: "\(appState.mediaItems.count)", icon: "photo.stack.fill")
+                        StatCard(title: "Security Events", value: "\(appState.securityAlerts.count)", icon: "shield.checkered")
+                    }
 
-                GroupBox("Recent Editorial Calendar") {
-                    let all = (appState.articles + appState.posts + appState.publications)
-                        .sorted { ($0.date ?? "") > ($1.date ?? "") }
-                    if all.isEmpty {
-                        Text("Sign in to inspect your editorial schedule and timeline.")
-                            .foregroundStyle(.secondary).padding()
-                    } else {
-                        VStack(spacing: 8) {
+                    if !vm.visitorCountries.isEmpty {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("Recent Readers by Country").font(.headline)
+                            ForEach(vm.visitorCountries.prefix(8), id: \.0) { pair in
+                                HStack {
+                                    Text(pair.0).font(.subheadline.bold()).frame(width: 90, alignment: .leading)
+                                    GeometryReader { g in
+                                        let maxV = max(1, vm.visitorCountries.first?.1 ?? 1)
+                                        RoundedRectangle(cornerRadius: 6)
+                                            .fill(StudioTheme.heroGradient)
+                                            .frame(width: max(18, g.size.width * CGFloat(pair.1) / CGFloat(maxV)), height: 14)
+                                    }
+                                    .frame(height: 16)
+                                    Text("\(pair.1)").font(.caption.monospaced().bold())
+                                }
+                            }
+                        }
+                        .padding(16)
+                        .roseGlassCard(cornerRadius: 18)
+                    }
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Recent Editorial Calendar").font(.headline)
+                        let all = (appState.articles + appState.posts + appState.publications)
+                            .sorted { ($0.date ?? "") > ($1.date ?? "") }
+                        if all.isEmpty {
+                            Text("Sign in to inspect your editorial schedule and timeline.")
+                                .foregroundStyle(.secondary).padding(.vertical, 8)
+                        } else {
                             ForEach(all.prefix(16)) { it in
                                 HStack {
                                     Text(it.date ?? "Undated")
                                         .font(.caption.monospaced())
                                         .padding(.horizontal, 8)
                                         .padding(.vertical, 3)
-                                        .background(StudioTheme.rosePrimary.opacity(0.12), in: Capsule())
+                                        .background(StudioTheme.rosePrimary.opacity(0.14), in: Capsule())
                                     Text(it.displayTitle).font(.subheadline.weight(.medium)).lineLimit(1)
                                     Spacer()
                                     Text(it.normalizedStatus.uppercased())
@@ -289,13 +424,14 @@ struct AnalyticsCalendarView: View {
                                 .padding(.vertical, 3)
                             }
                         }
-                        .padding(6)
                     }
+                    .padding(16)
+                    .roseGlassCard(cornerRadius: 18)
                 }
+                .padding(22)
             }
-            .padding(22)
         }
-        .background(StudioTheme.windowBackdrop)
+        .task { await vm.refresh() }
     }
 }
 
@@ -306,13 +442,11 @@ private struct StatCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Image(systemName: icon).foregroundStyle(StudioTheme.rosePrimary)
-                Spacer()
-            }
+            Image(systemName: icon).foregroundStyle(StudioTheme.rosePrimary).font(.title3)
             Text(value).font(.system(size: 28, weight: .bold, design: .rounded))
             Text(title).font(.caption).foregroundStyle(.secondary)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
         .roseGlassCard(cornerRadius: 16)
     }
