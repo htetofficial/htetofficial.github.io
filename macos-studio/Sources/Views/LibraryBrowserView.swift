@@ -59,11 +59,12 @@ struct LibraryBrowserView: View {
                 VStack(spacing: 10) {
                     Image(systemName: "books.vertical")
                         .font(.system(size: 38))
-                        .foregroundStyle(.secondary)
-                    Text(appState.isAuthenticated ? "No matching items in \(ui.selectedKind.label)." : "Sign in to load articles & posts from htet.uk.")
+                        .foregroundStyle(StudioTheme.rosePrimary.opacity(0.6))
+                    Text(appState.isAuthenticated && !appState.authMethod.contains("Offline") ? "No matching items in \(ui.selectedKind.label)." : "Sign in to load articles & posts from htet.uk.")
                         .foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(StudioTheme.windowBackdrop)
             } else {
                 List(currentItems) { item in
                     HStack(spacing: 12) {
@@ -75,7 +76,7 @@ struct LibraryBrowserView: View {
                                     .font(.caption2.bold())
                                     .padding(.horizontal, 6)
                                     .padding(.vertical, 2)
-                                    .background(item.normalizedStatus == "published" ? Color.green.opacity(0.18) : Color.orange.opacity(0.18), in: Capsule())
+                                    .background(item.normalizedStatus == "published" ? Color.green.opacity(0.18) : StudioTheme.rosePrimary.opacity(0.14), in: Capsule())
                                 Text(item.displayCategory)
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
@@ -89,12 +90,13 @@ struct LibraryBrowserView: View {
                             appState.loadItem(item, kind: ui.selectedKind)
                             appState.selectedSection = .design
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(RibbonChipStyle())
 
-                        Button("Edit") {
+                        Button("Open in Word") {
                             appState.loadItem(item, kind: ui.selectedKind)
                         }
                         .buttonStyle(.borderedProminent)
+                        .tint(StudioTheme.rosePrimary)
                     }
                     .padding(.vertical, 4)
                 }

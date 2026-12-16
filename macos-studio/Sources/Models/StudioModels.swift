@@ -2,28 +2,36 @@ import Foundation
 import SwiftUI
 
 enum StudioSection: String, CaseIterable, Identifiable {
-    case compose = "Compose Desk"
-    case design = "Cover & Design Studio"
-    case speech = "Nara Speech Studio"
-    case library = "Content Library"
+    case compose = "MS Word Compose"
+    case design = "Canva Design Studio"
+    case speech = "ရွှန်း (Shoon) Voice"
+    case library = "Articles & Library"
+    case media = "Media Gallery"
+    case aiAssistant = "AI Writing Copilot"
+    case analytics = "Analytics & Calendar"
     case security = "Security & Touch ID"
 
     var id: String { rawValue }
 
     var icon: String {
         switch self {
-        case .compose: return "square.and.pencil"
+        case .compose: return "doc.richtext.fill"
         case .design: return "paintpalette.fill"
         case .speech: return "waveform.circle.fill"
         case .library: return "books.vertical.fill"
+        case .media: return "photo.on.rectangle.angled"
+        case .aiAssistant: return "sparkles"
+        case .analytics: return "chart.xyaxis.line"
         case .security: return "touchid"
         }
     }
 
     var badgeText: String {
         switch self {
+        case .compose: return "Word"
         case .design: return "Canva"
-        case .speech: return "ရွှန်း"
+        case .speech: return "Built-in"
+        case .aiAssistant: return "AI"
         default: return ""
         }
     }
@@ -39,7 +47,7 @@ enum LibraryKind: String, CaseIterable, Identifiable {
     var label: String {
         switch self {
         case .articles: return "Articles"
-        case .posts: return "Posts / Journal"
+        case .posts: return "Posts"
         case .publications: return "Publications"
         }
     }
@@ -57,6 +65,14 @@ struct ContentItem: Identifiable, Codable, Hashable {
     var category_mm: String?
     var category_en: String?
     var category_key: String?
+    var secondary_categories: [String]?
+    var methodology_mm: String?
+    var methodology_en: String?
+    var references: [String]?
+    var publication_history: String?
+    var doi_issn: String?
+    var seo_title: String?
+    var seo_description: String?
     var date: String?
     var status: String?
     var image: String?
@@ -123,6 +139,22 @@ struct AlertsResponse: Codable {
     var alerts: [SecurityAlertRecord]?
 }
 
+struct MediaRecord: Identifiable, Codable {
+    var id: String?
+    var key: String?
+    var url: String
+    var filename: String?
+    var media_kind: String?
+    var size_bytes: Int?
+    var created_at: Double?
+
+    var stableId: String { id ?? key ?? url }
+}
+
+struct MediaListResponse: Codable {
+    var items: [MediaRecord]?
+}
+
 struct GenericOkResponse: Codable {
     var ok: Bool?
     var id: String?
@@ -150,12 +182,12 @@ enum NaraVoiceChoice: String, CaseIterable, Identifiable {
     }
 }
 
-// MARK: - Canva Design Studio Layer & Canvas Models
+// MARK: - Canva Design Studio Models
 enum CanvasPreset: String, CaseIterable, Identifiable {
     case cover16x9 = "Article Cover (1600×900)"
-    case ogCard = "Social Link Card (1200×630)"
+    case ogCard = "Social Link OG (1200×630)"
     case square = "Instagram / Square (1080×1080)"
-    case story = "Vertical Story (1080×1920)"
+    case story = "Story / Reels (1080×1920)"
     case bookCover = "Book / Monograph (1200×1600)"
 
     var id: String { rawValue }
@@ -193,19 +225,21 @@ struct DesignLayer: Identifiable {
     var bold: Bool = true
     var textAlignment: NSTextAlignment = .left
     var primaryColor: Color = .primary
-    var fillColor: Color = Color(red: 0.72, green: 0.23, blue: 0.18)
+    var fillColor: Color = Color(red: 0.88, green: 0.11, blue: 0.36)
     var opacity: Double = 1.0
     var cornerRadius: CGFloat = 16
     var hasShadow: Bool = false
+    var borderWidth: CGFloat = 0
+    var borderColor: Color = .white
     var imageData: Data? = nil
 
     var layerTitle: String {
         switch kind {
-        case .text: return text.isEmpty ? "Text Layer" : String(text.prefix(24))
-        case .badge: return text.isEmpty ? "Badge Pill" : "Badge: \(text.prefix(18))"
-        case .rect: return "Card / Shape"
-        case .circle: return "Circle Accent"
-        case .image: return "Photo Layer"
+        case .text: return text.isEmpty ? "Text" : String(text.prefix(26))
+        case .badge: return text.isEmpty ? "Pill Badge" : "Badge: \(text.prefix(18))"
+        case .rect: return "Card Frame"
+        case .circle: return "Glow Orb / Circle"
+        case .image: return "Uploaded Photo"
         case .seal: return "Htet Hanko Seal"
         }
     }

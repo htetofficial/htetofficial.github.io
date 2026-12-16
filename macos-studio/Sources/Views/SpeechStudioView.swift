@@ -19,7 +19,7 @@ struct SpeechStudioView: View {
                 HStack(spacing: 14) {
                     Image(systemName: "waveform.circle.fill")
                         .font(.system(size: 40))
-                        .foregroundStyle(Color(red: 0.72, green: 0.23, blue: 0.18))
+                        .foregroundStyle(StudioTheme.rosePrimary)
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Built-in Nara Mini v1 · ရွှန်း (Shoon Speech Engine)")
                             .font(.title2.bold())
@@ -92,7 +92,7 @@ struct SpeechStudioView: View {
                         .padding(.vertical, 6)
                     }
                     .buttonStyle(.borderedProminent)
-                    .tint(Color(red: 0.72, green: 0.23, blue: 0.18))
+                    .tint(StudioTheme.rosePrimary)
                     .disabled(engine.isSynthesizing || engine.isDownloadingModel)
 
                     if !engine.isVoiceInstalled(engine.selectedVoice) {
@@ -181,6 +181,7 @@ struct SpeechStudioView: View {
             }
             .padding(22)
         }
+        .background(StudioTheme.windowBackdrop)
     }
 
     private func saveGeneratedAudio(_ src: URL) {

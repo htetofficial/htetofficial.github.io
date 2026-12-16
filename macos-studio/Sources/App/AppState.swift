@@ -17,11 +17,12 @@ final class AppState: ObservableObject {
     @Published var articles: [ContentItem] = []
     @Published var posts: [ContentItem] = []
     @Published var publications: [ContentItem] = []
+    @Published var mediaItems: [MediaRecord] = []
     @Published var passkeys: [PasskeyRecord] = []
     @Published var securityAlerts: [SecurityAlertRecord] = []
     @Published var isLoadingLibrary = false
 
-    // Compose Draft State
+    // Compose Draft State (Full Research & Editorial Metadata)
     @Published var editingId: String?
     @Published var composeKind: LibraryKind = .articles
     @Published var draftTitleMm: String = ""
@@ -33,6 +34,10 @@ final class AppState: ObservableObject {
     @Published var draftSlug: String = ""
     @Published var draftCategoryMm: String = ""
     @Published var draftCategoryEn: String = ""
+    @Published var draftMethodologyMm: String = ""
+    @Published var draftReferencesText: String = ""
+    @Published var draftPubHistory: String = ""
+    @Published var draftDoi: String = ""
     @Published var draftStatus: String = "draft"
     @Published var draftCoverUrl: String = ""
     @Published var draftAudioUrl: String = ""
@@ -40,6 +45,10 @@ final class AppState: ObservableObject {
     @Published var isSavingDraft = false
 
     var speechEngine = NaraSpeechEngine()
+
+    var draftReferencesList: [String] {
+        draftReferencesText.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
 
     func showToast(_ msg: String) {
         toastMessage = msg
@@ -77,7 +86,7 @@ final class AppState: ObservableObject {
             )
             isAuthenticated = true
             authMethod = res.method ?? "password+pin"
-            showToast("Htet Studio ကို ဖွင့်လှစ်ပြီးပါပြီ ✓")
+            showToast("✨ Htet Studio ကို ဖွင့်လှစ်ပြီးပါပြီ ✓")
             await refreshWorkspace()
         } catch {
             authError = error.localizedDescription
@@ -150,6 +159,7 @@ final class AppState: ObservableObject {
 
     func refreshWorkspace() async {
         await refreshLibrary()
+        await refreshMedia()
         await refreshSecurity()
     }
 
@@ -164,6 +174,13 @@ final class AppState: ObservableObject {
         } catch {
             showToast("Library load error: \(error.localizedDescription)")
         }
+    }
+
+    func refreshMedia() async {
+        do {
+            let res: MediaListResponse = try await StudioAPIClient.shared.request("/api/admin/media")
+            mediaItems = res.items ?? []
+        } catch {}
     }
 
     func refreshSecurity() async {
@@ -188,12 +205,16 @@ final class AppState: ObservableObject {
         draftSlug = item.slug ?? item.id
         draftCategoryMm = item.category_mm ?? ""
         draftCategoryEn = item.category_en ?? ""
+        draftMethodologyMm = item.methodology_mm ?? ""
+        draftReferencesText = (item.references ?? []).joined(separator: "\n")
+        draftPubHistory = item.publication_history ?? ""
+        draftDoi = item.doi_issn ?? ""
         draftStatus = item.status ?? "draft"
         draftCoverUrl = item.image ?? item.cover_image ?? ""
         draftAudioUrl = item.audio_url ?? ""
         draftTags = (item.tags ?? []).joined(separator: ", ")
         selectedSection = .compose
-        showToast("Loaded \"\(item.displayTitle)\" into Compose ✓")
+        showToast("Loaded \"\(item.displayTitle)\" into MS Word Compose ✓")
     }
 
     func newBlankDraft() {
@@ -207,6 +228,10 @@ final class AppState: ObservableObject {
         draftSlug = ""
         draftCategoryMm = ""
         draftCategoryEn = ""
+        draftMethodologyMm = ""
+        draftReferencesText = ""
+        draftPubHistory = ""
+        draftDoi = ""
         draftStatus = "draft"
         draftCoverUrl = ""
         draftAudioUrl = ""
@@ -218,6 +243,10 @@ final class AppState: ObservableObject {
     func saveCurrentDraft() async {
         guard !draftTitleMm.trimmingCharacters(in: .whitespaces).isEmpty else {
             showToast("ခေါင်းစဉ် (Title MM) ထည့်သွင်းပေးပါ")
+            return
+        }
+        guard !authMethod.contains("Offline") else {
+            showToast("Cloud Save လုပ်ရန် Sign In ဝင်ရန် လိုအပ်ပါသည်")
             return
         }
         isSavingDraft = true
@@ -234,6 +263,10 @@ final class AppState: ObservableObject {
             "slug": draftSlug.isEmpty ? UUID().uuidString.prefix(8).lowercased() : draftSlug,
             "category_mm": draftCategoryMm,
             "category_en": draftCategoryEn,
+            "methodology_mm": draftMethodologyMm,
+            "references": draftReferencesList,
+            "publication_history": draftPubHistory,
+            "doi_issn": draftDoi,
             "status": draftStatus,
             "image": draftCoverUrl,
             "audio_url": draftAudioUrl,

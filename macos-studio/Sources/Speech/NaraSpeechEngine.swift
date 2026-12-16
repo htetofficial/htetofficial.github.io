@@ -158,6 +158,9 @@ final class NaraSpeechEngine: NSObject, ObservableObject, AVAudioPlayerDelegate 
         let ext = preferMp3 ? "mp3" : "wav"
         let outFile = tmpDir.appendingPathComponent("htet-nara-\(selectedVoice.rawValue)-\(Int(Date().timeIntervalSince1970)).\(ext)")
 
+        let voiceArg = selectedVoice.rawValue
+        let rateArg = String(format: "%.2f", speedRate)
+
         do {
             try clean.write(to: textFile, atomically: true, encoding: .utf8)
             let finalPath: String = try await withCheckedThrowingContinuation { cont in
@@ -167,10 +170,10 @@ final class NaraSpeechEngine: NSObject, ObservableObject, AVAudioPlayerDelegate 
                     proc.arguments = [
                         script.path,
                         "--model-dir", modelDir.path,
-                        "--voice", self?.selectedVoice.rawValue ?? "shoon",
+                        "--voice", voiceArg,
                         "--text-file", textFile.path,
                         "--out", outFile.path,
-                        "--rate", String(format: "%.2f", self?.speedRate ?? 1.0)
+                        "--rate", rateArg
                     ]
 
                     let pipe = Pipe()

@@ -27,7 +27,7 @@ struct SecurityDashboardView: View {
                         Label("Lock Screen (Touch ID)", systemImage: "lock.fill")
                     }
                     .buttonStyle(.borderedProminent)
-                    .tint(Color(red: 0.72, green: 0.23, blue: 0.18))
+                    .tint(StudioTheme.rosePrimary)
                 }
 
                 GroupBox("Register Hardware Touch ID Keychain Passkey on This Mac") {
@@ -113,5 +113,6 @@ struct SecurityDashboardView: View {
             }
             .padding(22)
         }
+        .background(StudioTheme.windowBackdrop)
     }
 }

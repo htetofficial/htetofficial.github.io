@@ -6,8 +6,8 @@ import UniformTypeIdentifiers
 final class DesignStudioViewModel: ObservableObject {
     @Published var preset: CanvasPreset = .cover16x9
     @Published var useGradient: Bool = true
-    @Published var bgColorA: Color = Color(red: 0.98, green: 0.97, blue: 0.95)
-    @Published var bgColorB: Color = Color(red: 0.93, green: 0.89, blue: 0.84)
+    @Published var bgColorA: Color = Color(red: 1.0, green: 0.91, blue: 0.95)
+    @Published var bgColorB: Color = Color(red: 0.97, green: 0.88, blue: 0.98)
     @Published var bgAngle: Double = 135
     @Published var bgPhotoData: Data?
     @Published var bgScrim: Double = 0.35
@@ -21,7 +21,12 @@ final class DesignStudioViewModel: ObservableObject {
     }
 
     init() {
-        applyTemplate(DesignCanvasRenderer.editorialTemplates[0], title: "အာဏာရှင်စနစ်မှ လွတ်မြောက်ခြင်းနှင့် နေ့စဉ်ဘဝ", subtitle: "Feminist Political Philosophy & Social Inquiry", category: "Research Essay")
+        applyTemplate(
+            DesignCanvasRenderer.editorialTemplates[0],
+            title: "အာဏာရှင်စနစ်မှ လွတ်မြောက်ခြင်းနှင့် နေ့စဉ်ဘဝ",
+            subtitle: "Feminist Political Philosophy & Social Inquiry",
+            category: "Research Essay"
+        )
     }
 
     func applyTemplate(_ tpl: DesignTemplate, title: String, subtitle: String, category: String) {
@@ -53,11 +58,11 @@ struct CanvaDesignStudioView: View {
     @StateObject private var vm = DesignStudioViewModel()
 
     var body: some View {
-        HSplitView {
-            // Left Panel: Presets, Templates, Add Elements & Backgrounds
+        HStack(spacing: 0) {
+            // Left Panel: Presets, Rose Templates, Elements & Backgrounds
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    GroupBox("Canvas Size") {
+                    GroupBox("Canvas Format") {
                         Picker("Preset", selection: $vm.preset) {
                             ForEach(CanvasPreset.allCases) { p in
                                 Text(p.rawValue).tag(p)
@@ -69,13 +74,16 @@ struct CanvaDesignStudioView: View {
                         }
                     }
 
-                    GroupBox("Editorial Templates") {
+                    GroupBox("✨ Feminine & Editorial Templates") {
                         VStack(spacing: 6) {
-                            Button("🪄 Sync From Current Article") {
+                            Button {
                                 syncWithActiveArticle()
+                            } label: {
+                                Label("Pull Title From Compose", systemImage: "wand.and.stars")
+                                    .frame(maxWidth: .infinity)
                             }
                             .buttonStyle(.borderedProminent)
-                            .frame(maxWidth: .infinity)
+                            .tint(StudioTheme.rosePrimary)
 
                             ForEach(DesignCanvasRenderer.editorialTemplates) { tpl in
                                 Button {
@@ -87,57 +95,63 @@ struct CanvaDesignStudioView: View {
                                     )
                                 } label: {
                                     HStack(spacing: 8) {
-                                        RoundedRectangle(cornerRadius: 6)
+                                        RoundedRectangle(cornerRadius: 7)
                                             .fill(LinearGradient(colors: [tpl.gradientStart, tpl.gradientEnd], startPoint: .topLeading, endPoint: .bottomTrailing))
-                                            .frame(width: 24, height: 24)
-                                            .overlay(RoundedRectangle(cornerRadius: 6).stroke(.secondary.opacity(0.25)))
+                                            .frame(width: 26, height: 26)
+                                            .overlay(RoundedRectangle(cornerRadius: 7).stroke(StudioTheme.petalBorder))
                                         Text(tpl.name)
                                             .font(.caption.weight(.semibold))
                                         Spacer()
                                     }
                                     .padding(6)
-                                    .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
+                                    .background(Color.primary.opacity(0.03), in: RoundedRectangle(cornerRadius: 9))
                                 }
                                 .buttonStyle(.plain)
                             }
                         }
                     }
 
-                    GroupBox("Elements") {
+                    GroupBox("Add Elements & Stickers") {
                         LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 6) {
-                            Button("+ Text") {
-                                let l = DesignLayer(kind: .text, x: 140, y: 180, width: 900, height: 150, text: "ခေါင်းစဉ်အသစ်", fontName: "Pyidaungsu", fontSize: 52, primaryColor: .primary)
+                            Button("+ Heading") {
+                                let l = DesignLayer(kind: .text, x: 140, y: 180, width: 900, height: 150, text: "ခေါင်းစဉ်အသစ်", fontName: "Pyidaungsu", fontSize: 52, primaryColor: StudioTheme.plumInk)
                                 vm.layers.append(l); vm.selectedLayerId = l.id
                             }
-                            Button("+ Badge") {
-                                let l = DesignLayer(kind: .badge, x: 140, y: 120, width: 320, height: 46, text: "NEW POST", fontSize: 22, textAlignment: .center, primaryColor: .white, cornerRadius: 23)
+                            .buttonStyle(RibbonChipStyle())
+                            Button("+ Pill Badge") {
+                                let l = DesignLayer(kind: .badge, x: 140, y: 120, width: 340, height: 48, text: "✿ FEATURED", fontSize: 22, textAlignment: .center, primaryColor: .white, fillColor: StudioTheme.rosePrimary, cornerRadius: 24)
                                 vm.layers.append(l); vm.selectedLayerId = l.id
                             }
-                            Button("+ Card Box") {
-                                let l = DesignLayer(kind: .rect, x: 180, y: 180, width: 420, height: 260, fillColor: .white, opacity: 0.85, cornerRadius: 24, hasShadow: true)
+                            .buttonStyle(RibbonChipStyle())
+                            Button("+ Glass Card") {
+                                let l = DesignLayer(kind: .rect, x: 180, y: 180, width: 420, height: 260, fillColor: .white, opacity: 0.85, cornerRadius: 28, hasShadow: true, borderWidth: 1.5, borderColor: StudioTheme.petalBorder)
                                 vm.layers.append(l); vm.selectedLayerId = l.id
                             }
-                            Button("+ Circle") {
-                                let l = DesignLayer(kind: .circle, x: 220, y: 220, width: 220, height: 220, opacity: 0.35)
+                            .buttonStyle(RibbonChipStyle())
+                            Button("+ Glow Orb") {
+                                let l = DesignLayer(kind: .circle, x: 220, y: 220, width: 220, height: 220, fillColor: StudioTheme.rosePrimary, opacity: 0.25)
                                 vm.layers.append(l); vm.selectedLayerId = l.id
                             }
+                            .buttonStyle(RibbonChipStyle())
                             Button("+ Hanko Seal") {
                                 let sz = vm.preset.size
-                                let l = DesignLayer(kind: .seal, x: sz.width - 210, y: sz.height - 200, width: 110, height: 110, opacity: 0.92)
+                                let l = DesignLayer(kind: .seal, x: sz.width - 210, y: sz.height - 200, width: 108, height: 108, opacity: 0.92)
                                 vm.layers.append(l); vm.selectedLayerId = l.id
                             }
+                            .buttonStyle(RibbonChipStyle())
                             Button("+ Photo") {
                                 pickImage { data in
-                                    let l = DesignLayer(kind: .image, x: 180, y: 180, width: 480, height: 340, cornerRadius: 20, imageData: data)
+                                    let l = DesignLayer(kind: .image, x: 180, y: 180, width: 480, height: 340, cornerRadius: 22, hasShadow: true, imageData: data)
                                     vm.layers.append(l); vm.selectedLayerId = l.id
                                 }
                             }
+                            .buttonStyle(RibbonChipStyle())
                         }
                     }
 
-                    GroupBox("Background & Backdrop") {
+                    GroupBox("Backdrop & Photo") {
                         VStack(alignment: .leading, spacing: 8) {
-                            Toggle("Linear Gradient", isOn: $vm.useGradient)
+                            Toggle("Gradient Sky", isOn: $vm.useGradient)
                             HStack {
                                 ColorPicker("Color A", selection: $vm.bgColorA)
                                 ColorPicker("Color B", selection: $vm.bgColorB)
@@ -149,16 +163,16 @@ struct CanvaDesignStudioView: View {
                                 }
                             }
                             HStack {
-                                Button("Choose Bg Photo...") {
-                                    pickImage { data in vm.bgPhotoData = data }
-                                }
+                                Button("Bg Photo...") { pickImage { vm.bgPhotoData = $0 } }
+                                    .buttonStyle(RibbonChipStyle())
                                 if vm.bgPhotoData != nil {
                                     Button("Clear") { vm.bgPhotoData = nil }
+                                        .buttonStyle(RibbonChipStyle())
                                 }
                             }
                             if vm.bgPhotoData != nil {
                                 HStack {
-                                    Text("Dim").font(.caption)
+                                    Text("Scrim").font(.caption)
                                     Slider(value: $vm.bgScrim, in: 0...0.85)
                                 }
                             }
@@ -167,9 +181,12 @@ struct CanvaDesignStudioView: View {
                 }
                 .padding(12)
             }
-            .frame(minWidth: 250, idealWidth: 270, maxWidth: 310)
+            .frame(width: 275)
+            .background(StudioTheme.blushBgLight.opacity(0.65))
 
-            // Center Interactive Canvas Area
+            Divider()
+
+            // Center Interactive Upright Artboard
             VStack(spacing: 0) {
                 HStack(spacing: 10) {
                     Text("\(Int(vm.preset.size.width)) × \(Int(vm.preset.size.height)) px")
@@ -179,17 +196,20 @@ struct CanvaDesignStudioView: View {
                     HStack(spacing: 4) {
                         Image(systemName: "minus.magnifyingglass")
                         Slider(value: $vm.zoom, in: 0.25...1.0)
-                            .frame(width: 110)
+                            .frame(width: 100)
                         Image(systemName: "plus.magnifyingglass")
                     }
-                    Button("Save PNG...") { exportFile(png: true) }
-                    Button("Save JPG...") { exportFile(png: false) }
+                    Button("Save PNG") { exportFile(png: true) }
+                        .buttonStyle(RibbonChipStyle())
+                    Button("Save JPG") { exportFile(png: false) }
+                        .buttonStyle(RibbonChipStyle())
                     Button {
                         Task { await uploadAndSetAsCover() }
                     } label: {
                         Label(vm.uploadingR2 ? "Uploading..." : "Set as Article Cover", systemImage: "icloud.and.arrow.up.fill")
                     }
                     .buttonStyle(.borderedProminent)
+                    .tint(StudioTheme.rosePrimary)
                     .disabled(vm.uploadingR2)
                 }
                 .padding(.horizontal, 14)
@@ -208,16 +228,15 @@ struct CanvaDesignStudioView: View {
                             Image(nsImage: vm.renderPreviewImage())
                                 .resizable()
                                 .frame(width: canvasSz.width * displayScale, height: canvasSz.height * displayScale)
-                                .shadow(color: .black.opacity(0.22), radius: 18, y: 8)
+                                .shadow(color: StudioTheme.rosePrimary.opacity(0.16), radius: 20, y: 8)
 
-                            // Interactive Transparent Hitboxes & Drag Handles
                             ForEach($vm.layers) { $layer in
                                 let isSel = vm.selectedLayerId == layer.id
                                 ZStack(alignment: .bottomTrailing) {
                                     Rectangle()
                                         .fill(Color.clear)
                                         .contentShape(Rectangle())
-                                        .border(isSel ? Color.accentColor : Color.clear, width: 2)
+                                        .border(isSel ? StudioTheme.rosePrimary : Color.clear, width: 2)
                                         .gesture(
                                             DragGesture(minimumDistance: 1)
                                                 .onChanged { val in
@@ -232,7 +251,7 @@ struct CanvaDesignStudioView: View {
                                         Circle()
                                             .fill(Color.white)
                                             .frame(width: 12, height: 12)
-                                            .overlay(Circle().stroke(Color.accentColor, lineWidth: 2))
+                                            .overlay(Circle().stroke(StudioTheme.rosePrimary, lineWidth: 2))
                                             .offset(x: 5, y: 5)
                                             .gesture(
                                                 DragGesture(minimumDistance: 1)
@@ -250,12 +269,14 @@ struct CanvaDesignStudioView: View {
                         .padding(32)
                         .frame(minWidth: geo.size.width, minHeight: geo.size.height)
                     }
-                    .background(Color(nsColor: .underPageBackgroundColor))
+                    .background(StudioTheme.windowBackdrop)
                 }
             }
             .frame(minWidth: 460)
 
-            // Right Panel: Selected Layer Properties & Stack
+            Divider()
+
+            // Right Properties Inspector
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     if let idx = vm.selectedIndex {
@@ -265,19 +286,28 @@ struct CanvaDesignStudioView: View {
                                     TextEditor(text: $vm.layers[idx].text)
                                         .font(.body)
                                         .frame(height: 80)
-                                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(.quaternary))
+                                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(StudioTheme.petalBorder))
 
                                     Picker("Font", selection: $vm.layers[idx].fontName) {
                                         Text("Pyidaungsu (Myanmar)").tag("Pyidaungsu")
                                         Text("Plus Jakarta Sans").tag("Plus Jakarta Sans")
                                         Text("Georgia / Serif").tag("Georgia")
-                                        Text("SF Pro Rounded").tag(".SFNSRounded")
                                         Text("Menlo Mono").tag("Menlo")
                                     }
 
                                     HStack {
                                         Text("Size \(Int(vm.layers[idx].fontSize))pt").font(.caption.monospaced())
                                         Slider(value: $vm.layers[idx].fontSize, in: 14...140)
+                                    }
+
+                                    if vm.layers[idx].kind == .text {
+                                        HStack(spacing: 4) {
+                                            Text("Align").font(.caption)
+                                            Spacer()
+                                            Button("L") { vm.layers[idx].textAlignment = .left }.buttonStyle(RibbonChipStyle(active: vm.layers[idx].textAlignment == .left))
+                                            Button("C") { vm.layers[idx].textAlignment = .center }.buttonStyle(RibbonChipStyle(active: vm.layers[idx].textAlignment == .center))
+                                            Button("R") { vm.layers[idx].textAlignment = .right }.buttonStyle(RibbonChipStyle(active: vm.layers[idx].textAlignment == .right))
+                                        }
                                     }
 
                                     Toggle("Bold Text", isOn: $vm.layers[idx].bold)
@@ -298,16 +328,16 @@ struct CanvaDesignStudioView: View {
                                     Slider(value: $vm.layers[idx].cornerRadius, in: 0...120)
                                 }
 
-                                Toggle("Drop Shadow", isOn: $vm.layers[idx].hasShadow)
+                                Toggle("Soft Drop Shadow", isOn: $vm.layers[idx].hasShadow)
 
                                 HStack(spacing: 6) {
-                                    Button("↑") { moveLayer(idx: idx, by: 1) }
-                                    Button("↓") { moveLayer(idx: idx, by: -1) }
+                                    Button("↑") { moveLayer(idx: idx, by: 1) }.buttonStyle(RibbonChipStyle())
+                                    Button("↓") { moveLayer(idx: idx, by: -1) }.buttonStyle(RibbonChipStyle())
                                     Button("Duplicate") {
                                         var copy = vm.layers[idx]
                                         copy.id = UUID(); copy.x += 28; copy.y += 28
                                         vm.layers.append(copy); vm.selectedLayerId = copy.id
-                                    }
+                                    }.buttonStyle(RibbonChipStyle())
                                     Spacer()
                                     Button(role: .destructive) {
                                         let id = vm.layers[idx].id
@@ -318,9 +348,10 @@ struct CanvaDesignStudioView: View {
                                     }
                                 }
                             }
+                            .padding(4)
                         }
                     } else {
-                        Text("Canvas ပေါ်မှ Layer တစ်ခုခုကို Click နှိပ်၍ ပြင်ဆင်ပါ")
+                        Text("Canvas ပေါ်မှ Element တစ်ခုခုကို Click နှိပ်၍ ပြင်ဆင်ပါ 🌸")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .padding()
@@ -338,7 +369,7 @@ struct CanvaDesignStudioView: View {
                                         Text(layer.kind.rawValue).font(.caption2.monospaced()).foregroundStyle(.secondary)
                                     }
                                     .padding(6)
-                                    .background(vm.selectedLayerId == layer.id ? Color.accentColor.opacity(0.18) : Color.clear, in: RoundedRectangle(cornerRadius: 6))
+                                    .background(vm.selectedLayerId == layer.id ? StudioTheme.rosePrimary.opacity(0.15) : Color.clear, in: RoundedRectangle(cornerRadius: 8))
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -347,7 +378,8 @@ struct CanvaDesignStudioView: View {
                 }
                 .padding(12)
             }
-            .frame(minWidth: 240, idealWidth: 265, maxWidth: 300)
+            .frame(width: 270)
+            .background(StudioTheme.blushBgLight.opacity(0.65))
         }
     }
 
@@ -384,13 +416,13 @@ struct CanvaDesignStudioView: View {
         panel.allowedContentTypes = [png ? .png : .jpeg]
         if panel.runModal() == .OK, let url = panel.url {
             try? bytes.write(to: url)
-            appState.showToast("Saved cover graphic to \(url.lastPathComponent) ✓")
+            appState.showToast("Saved cover design to \(url.lastPathComponent) ✓")
         }
     }
 
     private func uploadAndSetAsCover() async {
-        guard appState.isAuthenticated else {
-            appState.showToast("Cloud R2 Upload လုပ်ရန် Account ဝင်ထားရန် လိုအပ်ပါသည် (သို့) Save PNG ဖြင့် သိမ်းနိုင်ပါသည်")
+        guard appState.isAuthenticated && !appState.authMethod.contains("Offline") else {
+            appState.showToast("Cloud R2 Upload လုပ်ရန် Account Sign-In ဝင်ထားရန် လိုအပ်ပါသည် (Save PNG ဖြင့် သိမ်းနိုင်ပါသည်)")
             return
         }
         vm.uploadingR2 = true

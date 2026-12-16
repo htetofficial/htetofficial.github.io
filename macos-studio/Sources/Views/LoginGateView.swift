@@ -11,25 +11,32 @@ struct LoginGateView: View {
 
     var body: some View {
         ZStack {
-            LinearGradient(
-                colors: [Color(nsColor: .windowBackgroundColor), Color(red: 0.72, green: 0.23, blue: 0.18).opacity(0.08)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-            .ignoresSafeArea()
+            StudioTheme.windowBackdrop.ignoresSafeArea()
+
+            Circle()
+                .fill(StudioTheme.rosePrimary.opacity(0.12))
+                .frame(width: 460, height: 460)
+                .blur(radius: 60)
+                .offset(x: -260, y: -180)
 
             VStack(spacing: 22) {
                 VStack(spacing: 10) {
-                    Image(systemName: "shield.lefthalf.filled.badge.checkmark")
-                        .font(.system(size: 46))
-                        .foregroundStyle(Color(red: 0.72, green: 0.23, blue: 0.18))
-                    Text("Htet Studio — Native macOS")
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 20)
+                            .fill(StudioTheme.heroGradient)
+                            .frame(width: 64, height: 64)
+                            .shadow(color: StudioTheme.rosePrimary.opacity(0.32), radius: 14, y: 6)
+                        Image(systemName: "sparkles")
+                            .font(.system(size: 28, weight: .bold))
+                            .foregroundStyle(.white)
+                    }
+                    Text("🌸 Htet Studio — Rose Edition")
                         .font(.system(size: 28, weight: .bold, design: .serif))
-                    Text("တစ်ဦးတည်းအသုံးပြုခွင့်ရှိသော ကိုယ်ပိုင်စာရေးသားထုတ်ဝေရေး၊ Canva Design Studio နှင့် Nara Shoon Speech Engine")
+                    Text("ကိုယ်ပိုင်စာရေးသားထုတ်ဝေရေး (MS Word Mode) · Canva Cover Studio · Built-in ရွှန်း (Shoon) Speech")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
-                        .frame(maxWidth: 440)
+                        .frame(maxWidth: 480)
                 }
 
                 if let err = appState.authError, !err.isEmpty {
@@ -38,7 +45,7 @@ struct LoginGateView: View {
                         Text(err).font(.caption)
                     }
                     .padding(12)
-                    .frame(maxWidth: 420, alignment: .leading)
+                    .frame(maxWidth: 430, alignment: .leading)
                     .background(Color.red.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
                     .foregroundStyle(.red)
                 }
@@ -53,7 +60,7 @@ struct LoginGateView: View {
                             .padding(.vertical, 8)
                     }
                     .buttonStyle(.borderedProminent)
-                    .tint(Color(red: 0.14, green: 0.13, blue: 0.12))
+                    .tint(Color(red: 0.16, green: 0.11, blue: 0.14))
                     .disabled(appState.isAuthenticating)
 
                     Text(TouchIDPasskeyEngine.shared.currentCredentialId() != nil
@@ -78,35 +85,41 @@ struct LoginGateView: View {
                             .padding(.vertical, 7)
                     }
                     .buttonStyle(.borderedProminent)
-                    .tint(Color(red: 0.72, green: 0.23, blue: 0.18))
+                    .tint(StudioTheme.rosePrimary)
                     .disabled(form.password.isEmpty || form.passcode.isEmpty || appState.isAuthenticating)
                 }
                 .padding(24)
-                .frame(maxWidth: 430)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
-                .overlay(RoundedRectangle(cornerRadius: 20).stroke(.primary.opacity(0.08)))
+                .frame(maxWidth: 440)
+                .roseGlassCard(cornerRadius: 22)
 
-                // Direct Offline Access to Native Tools (Canva Cover Designer & Built-in Shoon Speech!)
                 HStack(spacing: 12) {
+                    Button {
+                        appState.selectedSection = .compose
+                        appState.isAuthenticated = true
+                        appState.authMethod = "Offline Local Mode"
+                    } label: {
+                        Label("MS Word Compose", systemImage: "doc.richtext.fill")
+                    }
+                    .buttonStyle(RibbonChipStyle())
+
                     Button {
                         appState.selectedSection = .design
                         appState.isAuthenticated = true
                         appState.authMethod = "Offline Local Mode"
                     } label: {
-                        Label("Offline Canva Design Studio", systemImage: "paintpalette.fill")
+                        Label("Canva Cover Studio", systemImage: "paintpalette.fill")
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(RibbonChipStyle())
 
                     Button {
                         appState.selectedSection = .speech
                         appState.isAuthenticated = true
                         appState.authMethod = "Offline Local Mode"
                     } label: {
-                        Label("Built-in ရွှန်း (Shoon) Speech", systemImage: "waveform")
+                        Label("Built-in ရွှန်း Speech", systemImage: "waveform")
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(RibbonChipStyle())
                 }
-                .font(.caption)
             }
             .padding(32)
         }
