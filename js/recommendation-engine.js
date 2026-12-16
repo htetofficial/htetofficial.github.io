@@ -735,7 +735,8 @@
     },
 
     /**
-     * Setup Floating "Up Next" Recommendation Drawer on article.html
+     * Setup Compact Floating "Up Next" Recommendation Card on article.html
+     * Uses native Popover API ("manual") + explicit bottom-left positioning clear of nav & FABs.
      */
     setupUpNextDrawer(currentArticle, allArticles) {
       if (!currentArticle || !Array.isArray(allArticles)) return;
@@ -748,33 +749,48 @@
       const lang = (window.I18n ? window.I18n.getLang() : 'mm');
       const title = (lang === 'mm') ? (topRec.title_mm || topRec.title_en) : (topRec.title_en || topRec.title_mm);
       const readTime = (lang === 'mm') ? (topRec.read_time_mm || '၁၂ မိနစ်') : (topRec.read_time_en || '12 min');
+      const dismissStorageKey = `htet_upnext_dismissed_${currentArticle.id}`;
 
-      const toast = document.createElement('div');
+      const toast = document.createElement('aside');
       toast.id = 'article-up-next-toast';
-      toast.className = 'fixed bottom-20 right-4 sm:right-6 max-w-sm w-full z-40 p-4 rounded-2xl bg-card/95 dark:bg-[#181614]/95 border border-hairline/90 shadow-2xl backdrop-blur-xl translate-y-24 opacity-0 pointer-events-none transition-all duration-500 font-sans-ui';
+      toast.setAttribute('role', 'region');
+      toast.setAttribute('aria-label', lang === 'mm' ? 'ဆက်လက်ဖတ်ရှုရန် အကြံပြုချက်' : 'Up Next Recommendation');
+      toast.setAttribute('aria-live', 'polite');
+
+      const supportsPopover = Object.prototype.hasOwnProperty.call(HTMLElement.prototype, 'popover');
+      if (supportsPopover) {
+        toast.setAttribute('popover', 'manual');
+      }
+      toast.className = 'font-sans-ui no-print';
+
+      const thumbSrc = topRec.cover_image || topRec.image || '';
+      const thumbHtml = thumbSrc
+        ? `<img src="${thumbSrc}" alt="" loading="lazy" class="w-12 h-12 rounded-xl object-cover shrink-0 border border-hairline/70 shadow-xs">`
+        : '';
 
       toast.innerHTML = `
-        <div class="flex items-start justify-between gap-3">
-          <div class="flex-grow min-w-0">
-            <div class="flex items-center space-x-1.5 text-[10px] font-bold text-vermilion uppercase tracking-wider mb-1">
-              <i class="ri-book-read-line"></i>
-              <span data-mm="ဆက်လက်ဖတ်ရှုရန် အကြံပြုချက်" data-en="Up Next Recommendation">ဆက်လက်ဖတ်ရှုရန် အကြံပြုချက်</span>
-              <span>•</span>
-              <span class="text-muted font-normal">${items[0].matchPercent}% Match</span>
+        <div class="up-next-accent-bar" aria-hidden="true"></div>
+        <div class="flex items-start justify-between gap-2.5 pl-1.5">
+          ${thumbHtml}
+          <div class="flex-1 min-w-0">
+            <div class="flex flex-wrap items-center gap-1.5 text-[10px] font-bold text-vermilion uppercase tracking-wider">
+              <i class="ri-book-read-line" aria-hidden="true"></i>
+              <span data-mm="ဆက်လက်ဖတ်ရှုရန်" data-en="Up Next">${lang === 'mm' ? 'ဆက်လက်ဖတ်ရှုရန်' : 'Up Next'}</span>
+              <span class="px-1.5 py-0.5 rounded-full bg-vermilion/10 text-vermilion font-mono text-[9px]">${items[0].matchPercent}% Match</span>
             </div>
-            <h5 class="font-serif-editorial text-sm font-bold text-charcoal leading-snug line-clamp-2 mb-2">
-              <a href="article.html?id=${topRec.id}" class="hover:underline">${title}</a>
+            <h5 class="up-next-title">
+              <a href="article.html?id=${topRec.id}" class="hover:text-vermilion transition-colors">${title}</a>
             </h5>
-            <div class="flex items-center space-x-3 text-xs">
-              <a href="article.html?id=${topRec.id}" class="inline-flex items-center space-x-1 px-3 py-1 rounded-full bg-vermilion text-white font-medium hover:bg-vermilion-hover transition-colors shadow-xs">
-                <span>ဖတ်ရှုမည်</span>
-                <i class="ri-arrow-right-line text-xs"></i>
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <a href="article.html?id=${topRec.id}" class="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-vermilion text-white text-[11px] font-semibold hover:bg-vermilion-hover transition-colors shadow-xs">
+                <span data-mm="ဖတ်ရှုမည်" data-en="Read Next">${lang === 'mm' ? 'ဖတ်ရှုမည်' : 'Read Next'}</span>
+                <i class="ri-arrow-right-line text-xs" aria-hidden="true"></i>
               </a>
-              <span class="text-faint text-[11px]">${readTime}</span>
+              <span class="text-faint text-[11px] font-mono">${readTime}</span>
             </div>
           </div>
-          <button type="button" id="dismiss-up-next" class="text-muted hover:text-charcoal p-1 rounded-full hover:bg-cream transition-colors" title="ပိတ်ရန်" aria-label="Dismiss">
-            <i class="ri-close-line text-base"></i>
+          <button type="button" id="dismiss-up-next" class="shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-muted hover:text-charcoal hover:bg-cream transition-colors cursor-pointer" title="ပိတ်ရန်" aria-label="Dismiss recommendation">
+            <i class="ri-close-line text-base" aria-hidden="true"></i>
           </button>
         </div>
       `;
@@ -783,28 +799,57 @@
 
       let shown = false;
       let dismissed = false;
+      try {
+        if (sessionStorage.getItem(dismissStorageKey) === '1') dismissed = true;
+      } catch (e) {}
+
+      const revealToast = () => {
+        if (dismissed || shown) return;
+        shown = true;
+        if (supportsPopover) {
+          try {
+            if (!toast.matches(':popover-open')) toast.showPopover();
+          } catch (e) {}
+        }
+        toast.classList.add('is-visible');
+      };
+
+      const hideToast = (permanent = false) => {
+        if (permanent) {
+          dismissed = true;
+          try { sessionStorage.setItem(dismissStorageKey, '1'); } catch (e) {}
+        }
+        shown = false;
+        toast.classList.remove('is-visible');
+        if (supportsPopover) {
+          try {
+            if (toast.matches(':popover-open')) toast.hidePopover();
+          } catch (e) {}
+        }
+      };
 
       toast.querySelector('#dismiss-up-next')?.addEventListener('click', () => {
-        dismissed = true;
-        toast.classList.add('translate-y-24', 'opacity-0');
-        toast.classList.remove('pointer-events-auto');
-        toast.classList.add('pointer-events-none');
+        hideToast(true);
       });
 
       window.addEventListener('scroll', () => {
         if (dismissed) return;
         const total = document.documentElement.scrollHeight - window.innerHeight;
-        if (total <= 0) return;
+        if (total <= 360) return;
         const currentScroll = window.scrollY || window.pageYOffset || 0;
         const pct = (currentScroll / total) * 100;
 
         // Auto track reading depth
         AffinityTracker.recordScroll(currentArticle.id, pct);
 
-        if (pct >= 80 && !shown) {
-          shown = true;
-          toast.classList.remove('translate-y-24', 'opacity-0', 'pointer-events-none');
-          toast.classList.add('translate-y-0', 'opacity-100', 'pointer-events-auto');
+        // Show only when reader reaches 76%–95% (auto-hide back up or when already looking at footer related cards)
+        const relatedEl = document.getElementById('related-articles-list');
+        const nearBottomCards = relatedEl ? (relatedEl.getBoundingClientRect().top < window.innerHeight - 120) : false;
+
+        if (pct >= 76 && !nearBottomCards && !shown) {
+          revealToast();
+        } else if ((pct < 68 || nearBottomCards) && shown) {
+          hideToast(false);
         }
       }, { passive: true });
     }
