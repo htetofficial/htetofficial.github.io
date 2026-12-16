@@ -164,32 +164,56 @@
     const clean = word.toLowerCase().replace(/[^a-z']/g, '');
     if (!clean) return '';
     if (EN_DICT[clean]) return EN_DICT[clean];
-    // Simple grapheme-to-IPA heuristic for unknown English tokens in mixed text
-    let s = clean
+    // Grapheme-to-IPA rules for unknown English words in mixed text (prevents fast collapsed vowels)
+    let core = (clean.length > 3 && clean.endsWith('e') && !/[aeiouy]/.test(clean[clean.length - 2]))
+      ? clean.slice(0, -1)
+      : clean;
+    let s = core
       .replace(/tion\b/g, 'ʃən')
       .replace(/sion\b/g, 'ʒən')
+      .replace(/cian\b/g, 'ʃən')
+      .replace(/ment\b/g, 'mənt')
+      .replace(/ness\b/g, 'nəs')
+      .replace(/able\b/g, 'əbəl')
+      .replace(/ible\b/g, 'əbəl')
+      .replace(/ing\b/g, 'ɪŋ')
       .replace(/ough/g, 'oʊ')
+      .replace(/augh/g, 'ɔː')
       .replace(/ight/g, 'aɪt')
+      .replace(/igh/g, 'aɪ')
       .replace(/ph/g, 'f')
       .replace(/sh/g, 'ʃ')
       .replace(/ch/g, 'ʧ')
       .replace(/th/g, 'θ')
+      .replace(/wh/g, 'w')
       .replace(/ng/g, 'ŋ')
       .replace(/ck/g, 'k')
       .replace(/qu/g, 'kw')
-      .replace(/ee/g, 'i')
-      .replace(/oo/g, 'u')
-      .replace(/ea/g, 'i')
+      .replace(/ee/g, 'iː')
+      .replace(/oo/g, 'uː')
+      .replace(/ea/g, 'iː')
+      .replace(/oa/g, 'oʊ')
       .replace(/ai|ay/g, 'eɪ')
       .replace(/oi|oy/g, 'ɔɪ')
       .replace(/ou|ow/g, 'aʊ')
+      .replace(/er/g, 'əɹ')
+      .replace(/ir|ur/g, 'ɜːɹ')
+      .replace(/ar/g, 'ɑːɹ')
+      .replace(/or/g, 'ɔːɹ')
       .replace(/c(?=[eiy])/g, 's')
       .replace(/c/g, 'k')
+      .replace(/g(?=[eiy])/g, 'ʤ')
       .replace(/x/g, 'ks')
       .replace(/y\b/g, 'i')
       .replace(/j/g, 'ʤ')
-      .replace(/r/g, 'ɹ')
-      .replace(/([a-z])e\b/g, '$1');
+      .replace(/r/g, 'ɹ');
+    s = s
+      .replace(/a/g, 'æ')
+      .replace(/e/g, 'ɛ')
+      .replace(/i/g, 'ɪ')
+      .replace(/o/g, 'ɑ')
+      .replace(/u/g, 'ʌ')
+      .replace(/y/g, 'j');
     return s;
   }
 
@@ -587,7 +611,8 @@
     'ဖြစ်သောကြောင့်', 'ဖြစ်သော်လည်း', 'သို့သော်လည်း', 'သို့သော်', 'သို့မဟုတ်',
     'ထို့အပြင်', 'ထို့ကြောင့်', 'တစ်ပြိုင်နက်တည်းတွင်', 'အမှန်စင်စစ်', 'အထူးသဖြင့်',
     'ထို့နောက်', 'ဖြစ်စေရန်', 'ဖြစ်သည်မှာ', 'ပါသည်ဟု', 'ပါသော်လည်း', 'သောအခါ',
-    'ပြီးနောက်', 'ကြောင့်', 'အတွက်', 'အဖြစ်', 'အကြောင်း', 'အပေါ်', 'သဖြင့်'
+    'ပြီးနောက်', 'ကြောင့်', 'အတွက်', 'အဖြစ်', 'အကြောင်း', 'အပေါ်', 'သဖြင့်',
+    'however', 'therefore', 'nevertheless', 'furthermore', 'moreover', 'although', 'because', 'whereas'
   ];
 
   function findClauseCut(text, limit = 135, minLen = 40) {
@@ -614,7 +639,7 @@
     for (const para of rawParagraphs) {
       const p = para.trim();
       if (!p) continue;
-      const sentences = p.split(/(?<=[။!?…])\s+|\n+/);
+      const sentences = p.split(/(?<=[။!?…\.\u3002\uff01\uff1f])\s+|\n+/);
       for (const sent of sentences) {
         const s = sent.trim();
         if (!s) continue;
@@ -623,7 +648,7 @@
         if (s.length <= cap) {
           pieces.push(s);
         } else {
-          const clauses = s.split(/(?<=[၊,;])\s*/);
+          const clauses = s.split(/(?<=[၊,;:\—\–、，])\s*/);
           for (let clause of clauses) {
             clause = clause.trim();
             if (!clause) continue;

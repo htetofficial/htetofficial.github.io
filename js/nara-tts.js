@@ -874,25 +874,30 @@
         }
         if (runId !== state.playRunId) return;
 
+        const chunkText = (state.chunks[scheduleIdx] || '').trim();
+        const latinLen = (chunkText.match(/[A-Za-z]/g) || []).length;
+        const myLen = (chunkText.match(/[\u1000-\u109F]/g) || []).length;
+        const isEnHeavy = latinLen > 8 && latinLen > myLen;
+        const effectiveRate = isEnHeavy ? Math.max(0.72, Math.min(1.35, state.speed * 0.87)) : state.speed;
+
         const audioBuf = ctx.createBuffer(1, pcm.length, SAMPLE_RATE);
         audioBuf.copyToChannel(pcm, 0);
         const src = ctx.createBufferSource();
         src.buffer = audioBuf;
-        src.playbackRate.value = state.speed;
+        src.playbackRate.value = effectiveRate;
         src.connect(ctx.destination);
 
         const now = ctx.currentTime;
         const startAt = Math.max(now + 0.015, state.nextStartTime);
-        const playDur = audioBuf.duration / state.speed;
+        const playDur = audioBuf.duration / effectiveRate;
 
-        // Contextual human breath pause between sentences/clauses
-        const chunkText = (state.chunks[scheduleIdx] || '').trim();
-        const pauseSec = (chunkText.endsWith('။') || chunkText.endsWith('.') || chunkText.endsWith('?') || chunkText.endsWith('!'))
-          ? 0.38
-          : (chunkText.endsWith('၊') || chunkText.endsWith(','))
-          ? 0.20
-          : 0.09;
-        state.nextStartTime = startAt + playDur + (pauseSec / state.speed);
+        // Contextual human breath pause between sentences/clauses for MM, EN, and other languages
+        const pauseSec = /[။.!?…。！？]$/.test(chunkText)
+          ? 0.40
+          : /[၊,;:\—\–、，]$/.test(chunkText)
+          ? 0.22
+          : 0.11;
+        state.nextStartTime = startAt + playDur + (pauseSec / Math.max(0.75, state.speed));
 
         const thisIdx = scheduleIdx;
         state.scheduledSources.add(src);

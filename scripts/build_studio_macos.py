@@ -77,6 +77,7 @@ def main():
         "-framework", "Cocoa",
         "-framework", "SwiftUI",
         "-framework", "AVFoundation",
+        "-framework", "PDFKit",
         "-framework", "LocalAuthentication",
         "-framework", "Security",
         "-framework", "CryptoKit",
@@ -128,9 +129,9 @@ def main():
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
-  <string>3.2.0</string>
+  <string>3.3.0</string>
   <key>CFBundleVersion</key>
-  <string>320</string>
+  <string>330</string>
   <key>LSMinimumSystemVersion</key>
   <string>14.0</string>
   <key>NSHighResolutionCapable</key>

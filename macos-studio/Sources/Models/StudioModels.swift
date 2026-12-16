@@ -182,6 +182,81 @@ enum NaraVoiceChoice: String, CaseIterable, Identifiable {
     }
 }
 
+enum SpeechEngineMode: String, CaseIterable, Identifiable {
+    case autoHybrid = "✨ Auto (MM Shoon + Apple EN/World)"
+    case naraShoon = "🇲🇲 Nara Mini v1 (Shoon / Burmese)"
+    case appleBuiltIn = "🍎 Apple Built-in (English & World)"
+
+    var id: String { rawValue }
+
+    var shortLabel: String {
+        switch self {
+        case .autoHybrid: return "✨ Auto Bilingual"
+        case .naraShoon: return "🇲🇲 Shoon Neural"
+        case .appleBuiltIn: return "🍎 Apple Voice"
+        }
+    }
+}
+
+enum ProsodyPausePreset: String, CaseIterable, Identifiable {
+    case storytelling = "🌸 Storytelling"
+    case academic = "📖 Academic"
+    case poetry = "🐢 Calm Poetry"
+    case podcast = "🎙️ Crisp Podcast"
+
+    var id: String { rawValue }
+
+    var commaPause: Double {
+        switch self {
+        case .storytelling: return 0.22
+        case .academic: return 0.24
+        case .poetry: return 0.34
+        case .podcast: return 0.16
+        }
+    }
+
+    var sentencePause: Double {
+        switch self {
+        case .storytelling: return 0.42
+        case .academic: return 0.46
+        case .poetry: return 0.65
+        case .podcast: return 0.32
+        }
+    }
+
+    var paragraphPause: Double {
+        switch self {
+        case .storytelling: return 0.68
+        case .academic: return 0.72
+        case .poetry: return 0.95
+        case .podcast: return 0.50
+        }
+    }
+
+    var recommendedRate: Double {
+        switch self {
+        case .storytelling: return 0.96
+        case .academic: return 0.98
+        case .poetry: return 0.86
+        case .podcast: return 1.05
+        }
+    }
+}
+
+struct AppleVoiceOption: Identifiable, Hashable {
+    var id: String
+    var name: String
+    var language: String
+    var isEnhanced: Bool
+    var flag: String
+    var groupLabel: String
+
+    var displayLabel: String {
+        let tier = isEnhanced ? " ★" : ""
+        return "\(flag) \(name) (\(language))\(tier)"
+    }
+}
+
 // MARK: - Canva Design Studio Models
 enum CanvasPreset: String, CaseIterable, Identifiable {
     case cover16x9 = "Article Cover (1600×900)"

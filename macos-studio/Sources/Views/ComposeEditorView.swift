@@ -42,6 +42,7 @@ final class ComposeUIState: ObservableObject {
     @Published var showLinkSheet: Bool = false
     @Published var linkTitle: String = ""
     @Published var linkUrl: String = "https://"
+    @Published var showDraftPreview: Bool = false
 }
 
 struct ComposeEditorView: View {
@@ -214,6 +215,8 @@ struct ComposeEditorView: View {
                         .buttonStyle(.plain).font(.caption.bold()).foregroundStyle(StudioTheme.roseDeep)
                     Button("🎙️ ရွှန်း") { appState.selectedSection = .speech }
                         .buttonStyle(.plain).font(.caption.bold()).foregroundStyle(StudioTheme.roseDeep)
+                    Button("👁 Preview") { ui.showDraftPreview = true }
+                        .buttonStyle(.plain).font(.caption.bold()).foregroundStyle(StudioTheme.rosePrimary)
                     Button(ui.focusMode ? "Exit Focus" : "⛶ Focus") {
                         withAnimation(.spring()) {
                             ui.focusMode.toggle()
@@ -253,6 +256,16 @@ struct ComposeEditorView: View {
 
                         GroupBox("🎨 Cover Photo & 🎙️ Speech") {
                             VStack(alignment: .leading, spacing: 8) {
+                                if !appState.draftCoverUrl.isEmpty, let covURL = resolvePublicAssetURL(appState.draftCoverUrl) {
+                                    AsyncImage(url: covURL) { phase in
+                                        if case .success(let img) = phase {
+                                            img.resizable()
+                                                .aspectRatio(contentMode: .fill)
+                                                .frame(maxWidth: .infinity, maxHeight: 110)
+                                                .clipShape(RoundedRectangle(cornerRadius: 10))
+                                        }
+                                    }
+                                }
                                 TextField("Cover URL", text: $appState.draftCoverUrl)
                                     .textFieldStyle(.roundedBorder)
                                 Button {
@@ -322,6 +335,65 @@ struct ComposeEditorView: View {
             }
             .padding(20)
             .frame(width: 380)
+        }
+        .sheet(isPresented: $ui.showDraftPreview) {
+            VStack(spacing: 0) {
+                HStack {
+                    Text("👁 Live Article Draft Preview").font(.headline)
+                    Spacer()
+                    Button("Close") { ui.showDraftPreview = false }.buttonStyle(RibbonChipStyle())
+                }
+                .padding(14)
+                .background(.ultraThinMaterial)
+                Divider()
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        if let cov = resolvePublicAssetURL(appState.draftCoverUrl) {
+                            AsyncImage(url: cov) { phase in
+                                if case .success(let img) = phase {
+                                    img.resizable().aspectRatio(contentMode: .fill)
+                                        .frame(maxWidth: .infinity, maxHeight: 240)
+                                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                                }
+                            }
+                        }
+                        Text(appState.draftTitleMm.isEmpty ? appState.draftTitleEn : appState.draftTitleMm)
+                            .font(.system(size: 24, weight: .bold, design: .serif))
+                        if !appState.draftCategoryMm.isEmpty || !appState.draftCategoryEn.isEmpty {
+                            Text("\(appState.draftCategoryMm) \(appState.draftCategoryEn)")
+                                .font(.caption.bold())
+                                .padding(.horizontal, 10).padding(.vertical, 4)
+                                .background(StudioTheme.rosePrimary.opacity(0.14), in: Capsule())
+                        }
+                        if !appState.draftAudioUrl.isEmpty {
+                            Text("🎧 Audio Attached: \(appState.draftAudioUrl)")
+                                .font(.caption.monospaced())
+                                .padding(10)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .roseGlassCard(cornerRadius: 10)
+                        }
+                        if !appState.draftExcerptMm.isEmpty {
+                            Text(appState.draftExcerptMm)
+                                .font(.callout.italic())
+                                .padding(12)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .roseGlassCard(cornerRadius: 12)
+                        }
+                        let bodyMm = appState.speechEngine.stripMarkup(appState.draftBodyMm)
+                        Text(bodyMm.isEmpty ? "(No manuscript body written yet)" : bodyMm)
+                            .font(.system(size: 15))
+                            .lineSpacing(6)
+                            .textSelection(.enabled)
+                        let bodyEn = appState.speechEngine.stripMarkup(appState.draftBodyEn)
+                        if !bodyEn.isEmpty {
+                            Divider()
+                            Text(bodyEn).font(.system(size: 15, design: .serif)).lineSpacing(6).textSelection(.enabled)
+                        }
+                    }
+                    .padding(22)
+                }
+            }
+            .frame(width: 780, height: 600)
         }
     }
 

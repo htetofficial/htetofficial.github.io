@@ -1,8 +1,297 @@
 import SwiftUI
 import AppKit
+import AVFoundation
+import PDFKit
 import UniformTypeIdentifiers
 
-// MARK: - 1. Native Media Gallery (R2 CDN + Filter + 1-Click Direct Upload)
+func resolvePublicAssetURL(_ raw: String) -> URL? {
+    let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty else { return nil }
+    if trimmed.hasPrefix("http://") || trimmed.hasPrefix("https://") {
+        return URL(string: trimmed)
+    }
+    let path = trimmed.hasPrefix("/") ? trimmed : "/\(trimmed)"
+    return URL(string: "https://htet.uk\(path)")
+}
+
+final class RemoteAudioPlayerModel: ObservableObject {
+    @Published var isPlaying = false
+    @Published var progress: Double = 0
+    @Published var currentTime: Double = 0
+    @Published var duration: Double = 0
+    @Published var statusText = "Ready"
+
+    private var player: AVPlayer?
+    private var timeObserver: Any?
+
+    func load(urlString: String) {
+        stop()
+        guard let url = resolvePublicAssetURL(urlString) else {
+            statusText = "Invalid Audio URL"
+            return
+        }
+        statusText = "Streaming..."
+        let item = AVPlayerItem(url: url)
+        let p = AVPlayer(playerItem: item)
+        self.player = p
+
+        timeObserver = p.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.25, preferredTimescale: 600), queue: .main) { [weak self] t in
+            guard let self = self else { return }
+            let sec = CMTimeGetSeconds(t)
+            self.currentTime = sec.isFinite ? sec : 0
+            if let dur = p.currentItem?.duration {
+                let dSec = CMTimeGetSeconds(dur)
+                if dSec.isFinite && dSec > 0 {
+                    self.duration = dSec
+                    self.progress = min(1.0, max(0.0, self.currentTime / dSec))
+                    self.statusText = self.isPlaying ? "Playing" : "Ready"
+                }
+            }
+        }
+
+        NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
+            self?.isPlaying = false
+            self?.progress = 0
+            p.seek(to: .zero)
+        }
+    }
+
+    func togglePlay() {
+        guard let p = player else { return }
+        if isPlaying {
+            p.pause()
+            isPlaying = false
+            statusText = "Paused"
+        } else {
+            p.play()
+            isPlaying = true
+            statusText = "Playing"
+        }
+    }
+
+    func seek(by seconds: Double) {
+        guard let p = player else { return }
+        let next = max(0, currentTime + seconds)
+        p.seek(to: CMTime(seconds: next, preferredTimescale: 600))
+    }
+
+    func stop() {
+        if let obs = timeObserver, let p = player {
+            p.removeTimeObserver(obs)
+        }
+        timeObserver = nil
+        player?.pause()
+        player = nil
+        isPlaying = false
+        progress = 0
+        currentTime = 0
+        duration = 0
+    }
+}
+
+struct PDFPreviewContainer: NSViewRepresentable {
+    let url: URL
+    func makeNSView(context: Context) -> PDFView {
+        let view = PDFView()
+        view.autoScales = true
+        view.displayMode = .singlePageContinuous
+        view.backgroundColor = .clear
+        Task.detached {
+            if let doc = PDFDocument(url: url) {
+                await MainActor.run { view.document = doc }
+            }
+        }
+        return view
+    }
+    func updateNSView(_ nsView: PDFView, context: Context) {}
+}
+
+final class MediaPreviewSheetState: ObservableObject {
+    @Published var textPreview: String = ""
+    @Published var isLoadingText: Bool = false
+    @Published var showPreview: Bool = false
+    @Published var selectedItem: MediaRecord?
+}
+
+struct MediaPreviewModalView: View {
+    @EnvironmentObject var appState: AppState
+    let item: MediaRecord
+    @ObservedObject var state: MediaPreviewSheetState
+    @StateObject private var audioVM = RemoteAudioPlayerModel()
+
+    private var assetURL: URL? { resolvePublicAssetURL(item.url) }
+    private var kind: String { (item.media_kind ?? "file").lowercased() }
+    private var ext: String { URL(fileURLWithPath: item.url).pathExtension.lowercased() }
+
+    var body: some View {
+        VStack(spacing: 14) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.filename ?? item.url).font(.title3.bold()).lineLimit(1)
+                    Text(item.url).font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer()
+                Button("Close") {
+                    audioVM.stop()
+                    state.showPreview = false
+                }
+                .buttonStyle(RibbonChipStyle())
+            }
+
+            Divider()
+
+            if kind == "image" || ["png", "jpg", "jpeg", "webp", "gif", "svg"].contains(ext) {
+                if let url = assetURL {
+                    AsyncImage(url: url) { phase in
+                        switch phase {
+                        case .empty:
+                            ProgressView("Loading image preview...").frame(maxWidth: .infinity, minHeight: 340)
+                        case .success(let img):
+                            img.resizable()
+                                .aspectRatio(contentMode: .fit)
+                                .frame(maxWidth: .infinity, maxHeight: 420)
+                                .clipShape(RoundedRectangle(cornerRadius: 14))
+                                .shadow(color: StudioTheme.rosePrimary.opacity(0.18), radius: 14, y: 6)
+                        case .failure:
+                            VStack(spacing: 8) {
+                                Image(systemName: "photo.badge.exclamationmark").font(.largeTitle).foregroundStyle(.secondary)
+                                Text("Could not load preview from \(url.absoluteString)").font(.caption).foregroundStyle(.secondary)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 320)
+                        @unknown default:
+                            EmptyView()
+                        }
+                    }
+                }
+            } else if kind == "audio" || ["mp3", "wav", "m4a", "ogg"].contains(ext) {
+                VStack(spacing: 16) {
+                    Image(systemName: "waveform.circle.fill")
+                        .font(.system(size: 64))
+                        .foregroundStyle(StudioTheme.heroGradient)
+                    Text(item.filename ?? "Audio Track").font(.headline)
+                    HStack(spacing: 16) {
+                        Button { audioVM.seek(by: -10) } label: {
+                            Image(systemName: "gobackward.10").font(.title2)
+                        }
+                        .buttonStyle(.plain)
+
+                        Button { audioVM.togglePlay() } label: {
+                            Image(systemName: audioVM.isPlaying ? "pause.circle.fill" : "play.circle.fill")
+                                .font(.system(size: 48))
+                                .foregroundStyle(StudioTheme.rosePrimary)
+                        }
+                        .buttonStyle(.plain)
+
+                        Button { audioVM.seek(by: 10) } label: {
+                            Image(systemName: "goforward.10").font(.title2)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    ProgressView(value: audioVM.progress, total: 1.0)
+                        .tint(StudioTheme.rosePrimary)
+                        .frame(maxWidth: 420)
+                    Text("\(Int(audioVM.currentTime))s / \(Int(audioVM.duration))s · \(audioVM.statusText)")
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                }
+                .padding(24)
+                .frame(maxWidth: .infinity, minHeight: 280)
+                .roseGlassCard(cornerRadius: 16)
+                .onAppear { audioVM.load(urlString: item.url) }
+                .onDisappear { audioVM.stop() }
+            } else if ext == "pdf", let url = assetURL {
+                PDFPreviewContainer(url: url)
+                    .frame(maxWidth: .infinity, minHeight: 420)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(StudioTheme.petalBorder))
+            } else {
+                ScrollView {
+                    if state.isLoadingText {
+                        ProgressView("Fetching file preview...").padding(40)
+                    } else if !state.textPreview.isEmpty {
+                        Text(state.textPreview)
+                            .font(.system(.caption, design: .monospaced))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .textSelection(.enabled)
+                            .padding(12)
+                    } else {
+                        VStack(spacing: 10) {
+                            Image(systemName: "doc.richtext.fill").font(.system(size: 44)).foregroundStyle(StudioTheme.rosePrimary)
+                            Text("Preview ready in Safari or Save File for .\(ext.isEmpty ? "bin" : ext)")
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 220)
+                    }
+                }
+                .frame(maxWidth: .infinity, minHeight: 320, maxHeight: 420)
+                .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
+                .onAppear { loadTextPreviewIfReadable() }
+            }
+
+            Divider()
+
+            HStack(spacing: 10) {
+                if kind == "image" {
+                    Button("Set as Article Cover") {
+                        appState.draftCoverUrl = item.url
+                        state.showPreview = false
+                        appState.selectedSection = .compose
+                        appState.showToast("Set Cover URL ✓")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(StudioTheme.rosePrimary)
+                } else if kind == "audio" {
+                    Button("Attach Audio to Article") {
+                        appState.draftAudioUrl = item.url
+                        audioVM.stop()
+                        state.showPreview = false
+                        appState.selectedSection = .compose
+                        appState.showToast("Attached Audio Track ✓")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(StudioTheme.rosePrimary)
+                }
+
+                Button("Copy URL") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(item.url, forType: .string)
+                    appState.showToast("Copied URL ✓")
+                }
+                .buttonStyle(RibbonChipStyle())
+
+                if let url = assetURL {
+                    Button("Open in Browser") {
+                        NSWorkspace.shared.open(url)
+                    }
+                    .buttonStyle(RibbonChipStyle())
+                }
+                Spacer()
+            }
+        }
+        .padding(20)
+        .frame(width: 720, height: 590)
+    }
+
+    private func loadTextPreviewIfReadable() {
+        guard ["md", "txt", "bib", "json", "html", "svg", "css", "js"].contains(ext),
+              let url = assetURL else { return }
+        state.isLoadingText = true
+        state.textPreview = ""
+        Task {
+            if let (data, _) = try? await URLSession.shared.data(from: url),
+               let str = String(data: data, encoding: .utf8) {
+                await MainActor.run {
+                    state.textPreview = String(str.prefix(16000))
+                    state.isLoadingText = false
+                }
+            } else {
+                await MainActor.run { state.isLoadingText = false }
+            }
+        }
+    }
+}
+
+// MARK: - 1. Native Media Gallery (R2 CDN + Live Thumbnails + Preview Modal + Upload)
 final class MediaGalleryState: ObservableObject {
     @Published var filterKind: String = "all"
     @Published var searchText: String = ""
@@ -12,6 +301,7 @@ final class MediaGalleryState: ObservableObject {
 struct MediaGalleryView: View {
     @EnvironmentObject var appState: AppState
     @StateObject private var ui = MediaGalleryState()
+    @StateObject private var preview = MediaPreviewSheetState()
 
     private var filteredItems: [MediaRecord] {
         appState.mediaItems.filter { item in
@@ -28,7 +318,7 @@ struct MediaGalleryView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Cloudflare R2 Media Library")
                         .font(.title2.bold())
-                    Text("\(appState.mediaItems.count) Uploaded Assets · Images, Audio, PDFs")
+                    Text("\(appState.mediaItems.count) Uploaded Assets · Click any card for Live Preview")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -77,51 +367,9 @@ struct MediaGalleryView: View {
                     }
                 } else {
                     ScrollView {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 205), spacing: 14)], spacing: 14) {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 14)], spacing: 14) {
                             ForEach(filteredItems, id: \.stableId) { item in
-                                VStack(alignment: .leading, spacing: 8) {
-                                    HStack {
-                                        Image(systemName: (item.media_kind ?? "") == "audio" ? "waveform" : ((item.media_kind ?? "") == "image" ? "photo.fill" : "doc.fill"))
-                                            .foregroundStyle(StudioTheme.rosePrimary)
-                                        Text((item.media_kind ?? "file").uppercased())
-                                            .font(.caption2.bold())
-                                            .foregroundStyle(.secondary)
-                                        Spacer()
-                                    }
-                                    Text(item.filename ?? item.url)
-                                        .font(.caption.bold())
-                                        .lineLimit(2)
-                                    Text(item.url)
-                                        .font(.caption2.monospaced())
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
-
-                                    HStack(spacing: 6) {
-                                        if (item.media_kind ?? "image") == "image" {
-                                            Button("Set Cover") {
-                                                appState.draftCoverUrl = item.url
-                                                appState.selectedSection = .compose
-                                                appState.showToast("Set Cover URL ✓")
-                                            }
-                                            .buttonStyle(RibbonChipStyle(active: true))
-                                        } else if (item.media_kind ?? "") == "audio" {
-                                            Button("Set Audio") {
-                                                appState.draftAudioUrl = item.url
-                                                appState.selectedSection = .compose
-                                                appState.showToast("Attached Audio Track ✓")
-                                            }
-                                            .buttonStyle(RibbonChipStyle(active: true))
-                                        }
-                                        Button("Copy URL") {
-                                            NSPasteboard.general.clearContents()
-                                            NSPasteboard.general.setString(item.url, forType: .string)
-                                            appState.showToast("Copied URL ✓")
-                                        }
-                                        .buttonStyle(RibbonChipStyle())
-                                    }
-                                }
-                                .padding(12)
-                                .roseGlassCard(cornerRadius: 16)
+                                mediaCard(item)
                             }
                         }
                         .padding(18)
@@ -129,6 +377,118 @@ struct MediaGalleryView: View {
                 }
             }
         }
+        .sheet(isPresented: $preview.showPreview) {
+            if let target = preview.selectedItem {
+                MediaPreviewModalView(item: target, state: preview)
+                    .environmentObject(appState)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func mediaCard(_ item: MediaRecord) -> some View {
+        let k = (item.media_kind ?? "file").lowercased()
+        let ext = URL(fileURLWithPath: item.url).pathExtension.lowercased()
+        let isImg = k == "image" || ["png", "jpg", "jpeg", "webp", "gif"].contains(ext)
+
+        VStack(alignment: .leading, spacing: 8) {
+            // Live Thumbnail / Icon Header (Click to Preview!)
+            Button {
+                preview.selectedItem = item
+                preview.showPreview = true
+            } label: {
+                ZStack {
+                    if isImg, let url = resolvePublicAssetURL(item.url) {
+                        AsyncImage(url: url) { phase in
+                            switch phase {
+                            case .success(let img):
+                                img.resizable()
+                                    .aspectRatio(contentMode: .fill)
+                                    .frame(height: 112)
+                                    .clipped()
+                            default:
+                                ZStack {
+                                    StudioTheme.rosePrimary.opacity(0.08)
+                                    Image(systemName: "photo.fill")
+                                        .font(.title2)
+                                        .foregroundStyle(StudioTheme.rosePrimary)
+                                }
+                                .frame(height: 112)
+                            }
+                        }
+                    } else {
+                        ZStack {
+                            LinearGradient(
+                                colors: [StudioTheme.rosePrimary.opacity(0.14), Color.purple.opacity(0.10)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                            VStack(spacing: 6) {
+                                Image(systemName: k == "audio" ? "waveform.circle.fill" : "doc.richtext.fill")
+                                    .font(.system(size: 32))
+                                    .foregroundStyle(StudioTheme.rosePrimary)
+                                Text(ext.isEmpty ? k.uppercased() : ".\(ext.uppercased())")
+                                    .font(.caption2.monospaced().bold())
+                                    .foregroundStyle(StudioTheme.roseDeep)
+                            }
+                        }
+                        .frame(height: 112)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .overlay(alignment: .topTrailing) {
+                    Text("👁 Preview")
+                        .font(.system(size: 10, weight: .bold))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(.ultraThinMaterial, in: Capsule())
+                        .padding(6)
+                }
+            }
+            .buttonStyle(.plain)
+
+            Text(item.filename ?? item.url)
+                .font(.caption.bold())
+                .lineLimit(1)
+            Text(item.url)
+                .font(.caption2.monospaced())
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+
+            HStack(spacing: 6) {
+                Button("Preview") {
+                    preview.selectedItem = item
+                    preview.showPreview = true
+                }
+                .buttonStyle(RibbonChipStyle())
+
+                if k == "image" {
+                    Button("Set Cover") {
+                        appState.draftCoverUrl = item.url
+                        appState.selectedSection = .compose
+                        appState.showToast("Set Cover URL ✓")
+                    }
+                    .buttonStyle(RibbonChipStyle(active: true))
+                } else if k == "audio" {
+                    Button("Set Audio") {
+                        appState.draftAudioUrl = item.url
+                        appState.selectedSection = .compose
+                        appState.showToast("Attached Audio Track ✓")
+                    }
+                    .buttonStyle(RibbonChipStyle(active: true))
+                } else {
+                    Button("Copy") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(item.url, forType: .string)
+                        appState.showToast("Copied URL ✓")
+                    }
+                    .buttonStyle(RibbonChipStyle())
+                }
+            }
+        }
+        .padding(10)
+        .roseGlassCard(cornerRadius: 16)
     }
 
     private func uploadNewMediaFile() {
