@@ -641,7 +641,7 @@ header.sticky *{box-sizing: border-box;}
 #floating-reader-toolbar button{touch-action: manipulation;user-select: none;}
 @media (max-width: 639px){#floating-reading-companion{bottom: 1rem;right: 1rem;}
 }
-body.zen-focus-active #floating-reading-companion{display: flex !important;}
+body.zen-focus-active #floating-reading-companion:not(.all-in-one-dismissed){display: flex !important;}
 .adjacent-article-card{transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);}
 .adjacent-article-card:hover{transform: translateY(-2px);border-color: var(--accent-vermilion);box-shadow: 0 10px 25px -4px rgba(184, 58, 45, 0.12);}
 header.sticky{padding-top: env(safe-area-inset-top, 0px);}

@@ -1806,28 +1806,25 @@
         if (!restoreBtn) {
           restoreBtn = document.createElement('button');
           restoreBtn.id = 'article-scroll-restore-btn';
-          restoreBtn.className = 'hidden fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-40 w-9 h-9 rounded-full bg-card/90 dark:bg-stone-900/90 border border-hairline/80 shadow-lg flex items-center justify-center text-muted hover:text-vermilion hover:scale-110 active:scale-95 transition-all text-sm cursor-pointer glass-3d-pill no-print';
-          restoreBtn.title = 'ဖတ်ရှုမှု ကိရိယာများ ပြန်ဖော်ရန် (Restore Reading Hub)';
-          restoreBtn.setAttribute('aria-label', 'Restore Reading Hub');
+          restoreBtn.className = 'fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-40 w-9 h-9 rounded-full bg-card/90 dark:bg-stone-900/90 border border-hairline/80 shadow-lg flex items-center justify-center text-muted opacity-75 hover:opacity-100 hover:text-vermilion hover:scale-110 active:scale-95 transition-all text-sm cursor-pointer glass-3d-pill no-print';
+          restoreBtn.title = 'ဖတ်ရှုမှု ကိရိယာများ ဖွင့်ရန် (Open Reading Hub)';
+          restoreBtn.setAttribute('aria-label', 'Open Reading Hub');
           restoreBtn.innerHTML = '<i class="ri-compass-3-line text-sm"></i>';
           document.body.appendChild(restoreBtn);
 
           restoreBtn.addEventListener('click', () => {
-            localStorage.removeItem('htet_all_in_one_hidden');
             restoreBtn.classList.add('hidden');
             if (companion) {
               companion.classList.remove('all-in-one-dismissed');
-              companion.style.display = '';
-            }
-            if (window.HtetUI && typeof window.HtetUI.showToast === 'function') {
-              window.HtetUI.showToast('ဖတ်ရှုမှု ကိရိယာများ ပြန်လည်ဖော်ပြပြီးပါပြီ ✓');
+              companion.style.display = 'flex';
             }
           });
         }
         return restoreBtn;
       }
 
-      if (localStorage.getItem('htet_all_in_one_hidden') === 'true' && companion) {
+      // Always keep the expanded Reading Companion Hub hidden by default everywhere; show only on click
+      if (companion) {
         companion.classList.add('all-in-one-dismissed');
         companion.style.display = 'none';
         const restoreBtn = getOrCreateArticleRestoreBtn();
@@ -1837,15 +1834,14 @@
       if (hideBtn && companion) {
         hideBtn.addEventListener('click', (e) => {
           e.stopPropagation();
-          localStorage.setItem('htet_all_in_one_hidden', 'true');
           companion.classList.add('all-in-one-dismissed');
           companion.style.display = 'none';
-          if (flyout) flyout.classList.add('hidden');
+          if (flyout) {
+            flyout.classList.add('hidden');
+            flyout.classList.remove('is-open');
+          }
           const restoreBtn = getOrCreateArticleRestoreBtn();
           restoreBtn.classList.remove('hidden');
-          if (window.HtetUI && typeof window.HtetUI.showToast === 'function') {
-            window.HtetUI.showToast('ဖတ်ရှုမှု ကိရိယာခလုတ်ကို ဖျောက်ထားပါသည် (ပြန်ဖော်ရန် ညာဘက်အောက်ထောင့်ရှိ အိုင်ကွန်ကို နှိပ်ပါ)');
-          }
         });
       }
 

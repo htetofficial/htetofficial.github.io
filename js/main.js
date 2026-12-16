@@ -190,27 +190,28 @@
       return;
     }
 
-    // Helper: get or create floating restore trigger icon
+    // Always keep expanded Navigation Hub hidden by default everywhere; user opens via launcher button
+    let isHubOpen = false;
+
+    // Helper: get or create compact floating toggle icon
     function getOrCreateRestoreBtn() {
       let restoreBtn = document.getElementById('smart-scroll-restore-btn');
       if (!restoreBtn) {
         restoreBtn = document.createElement('button');
         restoreBtn.id = 'smart-scroll-restore-btn';
-        restoreBtn.className = 'hidden fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-40 w-9 h-9 rounded-full bg-card/90 dark:bg-stone-900/90 border border-hairline/80 shadow-lg flex items-center justify-center text-muted hover:text-vermilion hover:scale-110 active:scale-95 transition-all text-sm cursor-pointer glass-3d-pill no-print';
-        restoreBtn.title = 'All-in-One ပြန်ဖော်ရန် (Restore Navigation Hub)';
-        restoreBtn.setAttribute('aria-label', 'Restore All-in-One Navigation Hub');
+        restoreBtn.className = 'fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-40 w-9 h-9 rounded-full bg-card/90 dark:bg-stone-900/90 border border-hairline/80 shadow-lg flex items-center justify-center text-muted opacity-75 hover:opacity-100 hover:text-vermilion hover:scale-110 active:scale-95 transition-all text-sm cursor-pointer glass-3d-pill no-print';
+        restoreBtn.title = 'Navigation Hub ဖွင့်ရန် (Open Tools)';
+        restoreBtn.setAttribute('aria-label', 'Open Navigation Hub');
         restoreBtn.innerHTML = '<i class="ri-compass-3-line text-sm"></i>';
         document.body.appendChild(restoreBtn);
 
         restoreBtn.addEventListener('click', () => {
-          localStorage.removeItem('htet_all_in_one_hidden');
+          isHubOpen = true;
           restoreBtn.classList.add('hidden');
           if (pill) {
-            pill.classList.remove('all-in-one-dismissed');
+            pill.classList.remove('all-in-one-dismissed', 'opacity-0', 'pointer-events-none', 'translate-y-3');
+            pill.classList.add('visible');
             onScroll();
-          }
-          if (window.HtetUI && typeof window.HtetUI.showToast === 'function') {
-            window.HtetUI.showToast('All-in-One Navigation Hub ပြန်လည်ဖော်ပြပြီးပါပြီ ✓');
           }
         });
       }
@@ -283,17 +284,15 @@
     if (hideBtn) {
       hideBtn.addEventListener('click', (e) => {
         e.stopPropagation();
-        localStorage.setItem('htet_all_in_one_hidden', 'true');
+        isHubOpen = false;
         pill.classList.add('all-in-one-dismissed', 'opacity-0', 'pointer-events-none');
+        pill.classList.remove('visible');
         if (flyout) {
           flyout.classList.add('hidden');
           flyout.classList.remove('is-open');
         }
         const restoreBtn = getOrCreateRestoreBtn();
         restoreBtn.classList.remove('hidden');
-        if (window.HtetUI && typeof window.HtetUI.showToast === 'function') {
-          window.HtetUI.showToast('All-in-One ခလုတ်ကို ဖျောက်ထားပါသည် (ပြန်ဖော်ရန် ညာဘက်အောက်ထောင့်ရှိ အိုင်ကွန်ကို နှိပ်ပါ)');
-        }
       });
     }
 
@@ -376,36 +375,9 @@
 
     const circumference = 87.96; // 2 * PI * 14
     const onScroll = () => {
-      const isHiddenByUser = localStorage.getItem('htet_all_in_one_hidden') === 'true';
       const doc = document.documentElement;
       const total = doc.scrollHeight - window.innerHeight;
       const current = window.pageYOffset || window.scrollY;
-
-      if (isHiddenByUser) {
-        pill.classList.add('all-in-one-dismissed', 'opacity-0', 'pointer-events-none');
-        const restoreBtn = getOrCreateRestoreBtn();
-        if (current > 120) {
-          restoreBtn.classList.remove('hidden');
-        } else {
-          restoreBtn.classList.add('hidden');
-        }
-        return;
-      } else {
-        const restoreBtn = document.getElementById('smart-scroll-restore-btn');
-        if (restoreBtn) restoreBtn.classList.add('hidden');
-      }
-
-      if (current > 120) {
-        pill.classList.add('visible');
-        pill.classList.remove('opacity-0', 'pointer-events-none', 'translate-y-3', 'all-in-one-dismissed');
-      } else {
-        pill.classList.remove('visible');
-        pill.classList.add('opacity-0', 'pointer-events-none', 'translate-y-3');
-        if (flyout) {
-          flyout.classList.add('hidden');
-          flyout.classList.remove('is-open');
-        }
-      }
 
       if (total > 0) {
         const percent = Math.min(100, Math.max(0, Math.round((current / total) * 100)));
@@ -414,6 +386,23 @@
           const offset = circumference - (percent / 100) * circumference;
           progressCircle.style.strokeDashoffset = Math.max(0, Math.min(circumference, offset));
         }
+      }
+
+      if (!isHubOpen) {
+        pill.classList.add('all-in-one-dismissed', 'opacity-0', 'pointer-events-none');
+        pill.classList.remove('visible');
+        if (flyout) {
+          flyout.classList.add('hidden');
+          flyout.classList.remove('is-open');
+        }
+        const restoreBtn = getOrCreateRestoreBtn();
+        restoreBtn.classList.remove('hidden');
+        return;
+      } else {
+        const restoreBtn = document.getElementById('smart-scroll-restore-btn');
+        if (restoreBtn) restoreBtn.classList.add('hidden');
+        pill.classList.add('visible');
+        pill.classList.remove('opacity-0', 'pointer-events-none', 'translate-y-3', 'all-in-one-dismissed');
       }
     };
 

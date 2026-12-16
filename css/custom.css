@@ -2783,7 +2783,7 @@ header.sticky * {
   }
 }
 
-body.zen-focus-active #floating-reading-companion {
+body.zen-focus-active #floating-reading-companion:not(.all-in-one-dismissed) {
   display: flex !important;
 }
 
