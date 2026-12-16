@@ -121,9 +121,9 @@ export default {
       if (env.ASSETS) {
         const resp = await env.ASSETS.fetch(request);
         if (resp.ok) return decorateAsset(resp, url);
-        if (resp.status === 404 && request.method === 'GET' && !path.startsWith('/api/')) {
+        if (resp.status === 404 && isGetOrHead && !path.startsWith('/api/')) {
           try {
-            const gh = await fetch(`https://htetofficial.github.io${path}${url.search}`);
+            const gh = await fetch(`https://htetofficial.github.io${path}${url.search}`, { method: request.method });
             if (gh.ok) return decorateAsset(gh, url);
           } catch {}
         }

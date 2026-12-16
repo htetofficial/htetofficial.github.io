@@ -8036,13 +8036,20 @@ html[data-theme="dark"] .article-reader-highlight {
 }
 .article-bilingual-compare-grid {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1.5rem;
 }
-@media (min-width: 900px) {
+.article-bilingual-compare-grid > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (min-width: 768px) {
+  body.article-compare-active main > article {
+    max-width: 76rem !important;
+  }
   .article-bilingual-compare-grid {
-    grid-template-columns: 1fr 1fr;
-    gap: 2rem;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 2.25rem;
     align-items: start;
   }
 }

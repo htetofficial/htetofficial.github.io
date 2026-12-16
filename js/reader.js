@@ -366,6 +366,9 @@
         compareBtn.setAttribute('aria-pressed', this.bilingualCompare ? 'true' : 'false');
         compareBtn.classList.toggle('border-vermilion', !!this.bilingualCompare);
         compareBtn.classList.toggle('text-vermilion', !!this.bilingualCompare);
+        document.body.classList.toggle('article-compare-active', !!(this.bilingualCompare && hasBoth));
+      } else {
+        document.body.classList.remove('article-compare-active');
       }
 
       // Title & Excerpt
