@@ -266,6 +266,19 @@
   <!-- Top Sticky Reading Progress Bar (Starts invisible until reading scroll begins) -->
   <div id="reading-progress" class="opacity-0 pointer-events-none" style="width: 0%;"></div>
 
+  <!-- Compact Sticky Section Pill Bar (Visible while scrolling long essays) -->
+  <div id="article-sticky-section-bar" class="is-hidden fixed top-3 left-1/2 -translate-x-1/2 z-50 no-print max-w-[calc(100vw-24px)]" aria-live="polite">
+    <div class="liquid-glass-pill px-3 py-1.5 rounded-full border border-hairline shadow-xl flex items-center gap-2 text-xs font-sans-ui bg-ivory/92 dark:bg-stone-900/92 backdrop-blur-xl">
+      <span id="sticky-section-percent" class="px-1.5 py-0.5 rounded-full bg-vermilion text-white font-mono text-[10px] font-bold shrink-0">0%</span>
+      <span id="sticky-section-label" class="truncate max-w-[160px] sm:max-w-[280px] font-medium text-charcoal">စာမူ ဖတ်ရှုနေသည်</span>
+      <div class="hidden sm:flex items-center gap-1 border-l border-hairline pl-2 shrink-0">
+        <button type="button" data-font-action="decrease" class="px-1.5 py-0.5 rounded hover:bg-cream text-[10px] font-bold cursor-pointer" title="Smaller Text">A-</button>
+        <button type="button" data-font-action="increase" class="px-1.5 py-0.5 rounded hover:bg-cream text-[10px] font-bold cursor-pointer" title="Larger Text">A+</button>
+        <button type="button" id="sticky-notes-btn" class="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[10px] font-bold cursor-pointer" title="Highlights &amp; Notes">📝 <span id="sticky-notes-count">0</span></button>
+      </div>
+    </div>
+  </div>
+
   <!-- Top Announcement Bar / Solidarity Note -->
   <div class="bg-cream border-b border-hairline py-2 px-4 text-center text-xs text-muted flex flex-wrap items-center justify-center gap-1.5 font-sans-ui">
     <span class="inline-block w-2 h-2 rounded-full bg-vermilion animate-pulse"></span>
@@ -785,6 +798,19 @@
             <button id="article-lang-toggle-btn" class="article-action-btn-glass btn-3d-tactile flex items-center space-x-1.5 px-3 py-1.5 rounded-xl border border-hairline text-charcoal text-xs font-sans-ui font-medium transition-all shadow-2xs cursor-pointer no-print" title="မူရင်းဘာသာစကား (မြန်မာ) / ဘာသာပြန်ချက် ပြောင်းလဲဖတ်ရှုရန်">
               <span id="article-lang-flag" class="text-xs">🇲🇲</span>
               <span id="article-lang-text" class="text-xs">မူရင်းစာမူ</span>
+            </button>
+
+            <!-- Bilingual Parallel Compare Mode (MM | EN Side-by-Side) -->
+            <button id="article-bilingual-compare-btn" type="button" aria-pressed="false" class="hidden article-action-btn-glass btn-3d-tactile items-center space-x-1 px-2.5 py-1.5 rounded-xl border border-hairline text-charcoal text-xs font-sans-ui font-medium transition-all shadow-2xs cursor-pointer no-print" title="မြန်မာနှင့် အင်္ဂလိပ် နှစ်ဘာသာ ယှဉ်တွဲဖတ်ရှုရန် (Bilingual Compare)">
+              <i class="ri-layout-column-line text-vermilion"></i>
+              <span class="text-xs" data-mm="⇄ နှစ်ဘာသာယှဉ်ဖတ်" data-en="⇄ Compare MM/EN">⇄ Compare</span>
+            </button>
+
+            <!-- Personal Highlights & Margin Notes Button -->
+            <button id="article-notes-trigger-btn" type="button" class="article-action-btn-glass btn-3d-tactile flex items-center space-x-1 px-2.5 py-1.5 rounded-xl border border-hairline text-charcoal text-xs font-sans-ui font-medium transition-all shadow-2xs cursor-pointer no-print" title="ကိုယ်ပိုင် Highlight နှင့် မှတ်စုများ (Highlights &amp; Notes)">
+              <i class="ri-mark-pen-line text-amber-600"></i>
+              <span class="text-xs" data-mm="မှတ်စု" data-en="Notes">မှတ်စု</span>
+              <span id="article-notes-badge" class="px-1.5 py-0.2 rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-300 font-mono text-[10px] font-bold">0</span>
             </button>
 
             <!-- Zen Focus Mode: အာရုံစူးစိုက် ဖတ်ရှုခြင်းစနစ် -->
@@ -1454,6 +1480,36 @@
     </div>
   </dialog>
 
+  <!-- Reader Highlights Selection Bubble -->
+  <div id="reader-highlight-bubble" class="hidden fixed z-[80] liquid-glass-pill px-2 py-1 rounded-full border border-hairline shadow-xl bg-ivory/95 dark:bg-stone-900/95 flex items-center gap-1 text-xs font-sans-ui no-print">
+    <button type="button" id="btn-reader-save-highlight" class="px-2.5 py-1 rounded-full bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-300 font-bold flex items-center gap-1 cursor-pointer">
+      <i class="ri-mark-pen-line"></i><span>Highlight + Note</span>
+    </button>
+    <button type="button" id="btn-reader-copy-quote" class="px-2 py-1 rounded-full hover:bg-cream text-charcoal font-medium cursor-pointer" title="Copy with Citation">📋 Quote</button>
+  </div>
+
+  <!-- Reader Personal Margin Notes Drawer Dialog -->
+  <dialog id="article-notes-dialog" class="rounded-2xl border border-hairline bg-ivory dark:bg-stone-900 text-charcoal shadow-2xl w-full max-w-lg p-0 backdrop:bg-black/50 no-print">
+    <div class="p-5 space-y-4 text-xs font-sans-ui">
+      <div class="flex items-center justify-between border-b border-hairline pb-3">
+        <div class="flex items-center gap-2">
+          <i class="ri-mark-pen-fill text-amber-600 text-base"></i>
+          <h2 class="font-serif-editorial text-lg font-bold" data-mm="စာဖတ်သူ မှတ်စုနှင့် Highlight များ" data-en="Personal Highlights &amp; Margin Notes">Personal Highlights &amp; Margin Notes</h2>
+        </div>
+        <button type="button" id="btn-close-notes-dialog" class="p-1.5 rounded-lg hover:bg-cream text-muted cursor-pointer" aria-label="Close Notes"><i class="ri-close-line text-lg"></i></button>
+      </div>
+      <p class="text-muted" data-mm="ဆောင်းပါးအတွင်း မည်သည့်စာကြောင်းကိုမဆို Select ဆွဲ၍ Highlight + Note ပြုလုပ်နိုင်ပါသည်။ သင့် Browser ထဲတွင်သာ သီးသန့်သိမ်းဆည်းပေးထားပါသည်။" data-en="Select any passage in the article to highlight and attach personal study notes. Saved privately in your browser.">Select any passage in the article to highlight and attach personal study notes. Saved privately in your browser.</p>
+      <div id="article-notes-list" class="space-y-2.5 max-h-72 overflow-y-auto pr-1"></div>
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-hairline">
+        <button type="button" id="btn-add-general-note" class="px-3 py-1.5 rounded-xl bg-vermilion text-white font-bold cursor-pointer">+ Add Study Note</button>
+        <div class="flex items-center gap-2">
+          <button type="button" id="btn-export-notes-md" class="px-3 py-1.5 rounded-xl bg-cream border border-hairline font-semibold cursor-pointer">⬇ Export .md</button>
+          <button type="button" id="btn-clear-article-notes" class="px-2.5 py-1.5 rounded-xl text-rose-600 hover:bg-rose-500/10 font-semibold cursor-pointer">Clear All</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
   <!-- Core UI Engines First (Zero Latency Execution) -->
   <script src="js/i18n.js"></script>
   <script src="js/pwa.js"></script>
@@ -1472,7 +1528,7 @@
   <script src="js/chart.min.js"></script>
   <script src="js/leaflet.js"></script>
   <script src="js/recommendation-engine.js"></script>
-  <script src="js/reader.js?v=8.0"></script>
+  <script src="js/reader.js?v=8.1"></script>
   <script src="js/vocab-lookup.js"></script>
   <script src="js/burmesenlp.js"></script>
   <script src="js/pdf/pdf.min.js"></script>

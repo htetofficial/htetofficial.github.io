@@ -233,6 +233,17 @@
           <span id="studio-auth-method-label" class="font-medium truncate max-w-[125px]">Owner Active</span>
         </div>
 
+        <button id="btn-studio-cmd-palette" type="button" aria-label="Command Palette (⌘K)" class="studio-focusable studio-glass-pill px-2.5 py-1 rounded-full text-[11px] font-bold text-charcoal inline-flex items-center gap-1 cursor-pointer" title="Command Palette (⌘K / Ctrl+K)">
+          <i class="ri-command-line text-vermilion" aria-hidden="true"></i>
+          <span class="hidden sm:inline">Commands</span>
+          <kbd class="hidden md:inline px-1 py-0.2 rounded bg-cream/90 border border-hairline font-mono text-[9px]">⌘K</kbd>
+        </button>
+
+        <a id="studio-mac-app-badge" href="downloads/Htet-Studio-macOS-arm64.dmg" download="Htet-Studio-macOS-arm64.dmg" class="studio-focusable studio-glass-pill hidden md:inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold text-charcoal hover:border-vermilion/40 transition-colors" title="Download Htet Studio Native macOS App (macOS Apple Silicon)">
+          <i class="ri-apple-fill text-xs" aria-hidden="true"></i>
+          <span id="studio-mac-app-label">Mac App</span>
+        </a>
+
         <button id="studio-christmas-toggle" type="button" aria-pressed="true" aria-label="Toggle Christmas UI" class="studio-focusable studio-glass-pill px-2 py-1.5 rounded-full text-xs font-bold cursor-pointer" title="Toggle Christmas &amp; Snow UI">🎄</button>
 
         <button id="studio-theme-cycle-btn" type="button" aria-label="Switch Theme" class="studio-focusable studio-glass-pill p-1.5 rounded-full text-charcoal transition-colors cursor-pointer" title="Switch Light / Dark Theme">
@@ -512,6 +523,18 @@
         </div>
       </div>
 
+      <!-- Emergency Client Recovery Snapshot Banner (Shows when unsaved recovery exists) -->
+      <div id="studio-recovery-banner" class="hidden rounded-2xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="flex items-center gap-2 min-w-0">
+          <i class="ri-shield-flash-line text-emerald-600 text-base shrink-0" aria-hidden="true"></i>
+          <span class="truncate"><strong>Emergency Recovery Snapshot</strong> — <span id="studio-recovery-meta" class="text-muted">မသိမ်းဆည်းရသေးသည့် စာမူမူကြမ်း တွေ့ရှိပါသည်</span></span>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button id="btn-restore-recovery" type="button" class="studio-focusable px-3 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer">Restore Draft</button>
+          <button id="btn-dismiss-recovery" type="button" class="studio-focusable px-2.5 py-1 rounded-xl bg-card border border-hairline text-muted hover:text-charcoal font-semibold cursor-pointer">Dismiss</button>
+        </div>
+      </div>
+
       <!-- Editing Banner -->
       <div id="editing-banner" class="hidden rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
         <div class="flex items-center gap-2">
@@ -778,11 +801,17 @@
                 <span>ဖတ်ရှုချိန်: <strong id="stat-read-time" class="text-charcoal">1</strong> min</span>
                 <span>Headings (TOC): <strong id="stat-heading-count" class="text-charcoal">0</strong></span>
               </div>
-              <div class="flex items-center gap-2">
+              <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <button id="btn-typewriter-focus" type="button" aria-pressed="false" class="studio-focusable px-2 py-0.5 rounded-lg bg-card border border-hairline hover:border-vermilion/50 text-[11px] font-semibold text-charcoal cursor-pointer" title="Dim inactive paragraphs to stay centered on current paragraph">
+                  ✍️ Typewriter
+                </button>
+                <button id="btn-writing-goal" type="button" class="studio-focusable px-2 py-0.5 rounded-lg bg-card border border-hairline hover:border-vermilion/50 text-[11px] font-semibold text-charcoal font-mono cursor-pointer" title="Click to set your word target for this essay">
+                  🎯 0 / 1,500
+                </button>
                 <button id="btn-generate-bib" type="button" class="studio-focusable px-2 py-0.5 rounded-lg bg-card border border-hairline hover:border-vermilion/50 text-[11px] font-semibold text-charcoal cursor-pointer">
                   + Bibliography
                 </button>
-                <span>XSS Sanitized on Save</span>
+                <span class="hidden sm:inline text-muted">· Press <kbd class="px-1 py-0.2 rounded bg-card border border-hairline font-mono text-[10px]">/</kbd> for blocks · <kbd class="px-1 py-0.2 rounded bg-card border border-hairline font-mono text-[10px]">⌘K</kbd></span>
               </div>
             </div>
           </div>
@@ -2996,6 +3025,41 @@
     <button type="button" data-float-act="focus" title="Focus Writing Mode" class="studio-float-btn text-emerald-600 dark:text-emerald-300 cursor-pointer"><i class="ri-fullscreen-line text-base" aria-hidden="true"></i></button>
   </div>
 
+  <!-- Floating Slash Command Menu ('/' inside editor) -->
+  <div id="studio-slash-menu" role="listbox" aria-label="Insert Block Slash Menu" class="hidden fixed z-[140] w-72 max-w-[calc(100vw-24px)] rounded-2xl studio-glass-card border border-hairline shadow-2xl p-1.5 text-xs">
+    <div class="px-2.5 py-1.5 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-muted border-b border-hairline/70 mb-1">
+      <span>⚡ Insert Block / Action</span>
+      <span id="studio-slash-filter" class="font-mono text-vermilion">/</span>
+    </div>
+    <div id="studio-slash-items" class="max-h-64 overflow-y-auto studio-scroll space-y-0.5"></div>
+  </div>
+
+  <!-- Floating Selection Bubble Formatting Toolbar -->
+  <div id="studio-selection-bubble" role="toolbar" aria-label="Selection Quick Format" class="hidden fixed z-[138] studio-glass-pill px-1.5 py-1 rounded-full border border-hairline shadow-xl flex items-center gap-0.5 text-xs">
+    <button type="button" data-bubble-cmd="bold" class="studio-toolbar-btn !h-7 !px-2 font-bold" title="Bold (⌘B)">B</button>
+    <button type="button" data-bubble-cmd="italic" class="studio-toolbar-btn !h-7 !px-2 italic font-serif-editorial" title="Italic (⌘I)">I</button>
+    <button type="button" data-bubble-cmd="underline" class="studio-toolbar-btn !h-7 !px-2 underline" title="Underline (⌘U)">U</button>
+    <button type="button" data-bubble-cmd="highlight" class="studio-toolbar-btn !h-7 !px-2 text-amber-600 font-bold" title="Highlight Selection">🖍</button>
+    <button type="button" data-bubble-cmd="link" class="studio-toolbar-btn !h-7 !px-2" title="Insert Link (⌘K)"><i class="ri-link"></i></button>
+    <button type="button" data-bubble-cmd="cite" class="studio-toolbar-btn !h-7 !px-2 text-vermilion font-mono font-bold text-[11px]" title="Insert Citation">[Cite]</button>
+    <button type="button" data-bubble-cmd="translate" class="studio-toolbar-btn !h-7 !px-2 text-sky-600 font-semibold text-[11px]" title="AI Translate Selection">🌐</button>
+  </div>
+
+  <!-- Command Palette Dialog (⌘K / Ctrl+K) -->
+  <dialog id="studio-cmd-dialog" closedby="any" aria-labelledby="studio-cmd-title" class="studio-dialog w-full max-w-xl p-0 overflow-hidden">
+    <div class="p-3.5 border-b border-hairline flex items-center gap-2.5 bg-cream/60">
+      <i class="ri-search-2-line text-vermilion text-lg shrink-0" aria-hidden="true"></i>
+      <input id="studio-cmd-search" type="search" autocomplete="off" placeholder="Search commands, tabs, blocks, AI tools, exports... (⌘K)" class="flex-1 bg-transparent text-sm text-charcoal focus:outline-none">
+      <h1 id="studio-cmd-title" class="sr-only">Htet Studio Command Palette</h1>
+      <kbd class="px-1.5 py-0.5 rounded bg-card border border-hairline text-[10px] font-mono text-muted">ESC</kbd>
+    </div>
+    <div id="studio-cmd-results" role="listbox" aria-label="Command Palette Results" class="max-h-80 overflow-y-auto studio-scroll p-2 space-y-1 text-xs"></div>
+    <div class="px-3.5 py-2 border-t border-hairline bg-cream/40 flex items-center justify-between text-[10px] text-muted font-mono">
+      <span>↑↓ Navigate · ↵ Run · ESC Close</span>
+      <span id="studio-cmd-mac-hint">Htet Studio Pro</span>
+    </div>
+  </dialog>
+
   <script src="js/theme.js"></script>
   <script src="js/data-loader.js?v=10.1"></script>
   <script src="js/nara-g2p.js?v=2.0"></script>
@@ -3008,6 +3072,6 @@
   <script src="js/studio-export.js?v=9.0"></script>
   <script src="js/studio-local.js?v=9.6" defer></script>
   <script src="js/studio-voice.js?v=9.6" defer></script>
-  <script src="js/studio.js?v=10.2" defer></script>
+  <script src="js/studio.js?v=10.3" defer></script>
 </body>
 </html>

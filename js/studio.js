@@ -1443,6 +1443,7 @@
     $('#stat-heading-count').textContent = String(outline.length);
     if ($('#toc-quick-count')) $('#toc-quick-count').textContent = outline.length ? `${outline.length} sections (TOC)` : '';
     renderLiveOutline(html);
+    if (typeof updateWritingGoalUi === 'function') updateWritingGoalUi(words);
   }
 
   function applyWritingMode(mode) {
@@ -1769,8 +1770,10 @@
     try {
       const res = await apiFetch(`/api/admin/${state.kind}`, { method: 'POST', body: JSON.stringify(payload) });
       localStorage.removeItem(DRAFT_KEY);
+      try { localStorage.removeItem('htet_studio_emergency_recovery_v1'); $('#studio-recovery-banner')?.classList.add('hidden'); } catch {}
       $('#draft-autosave-status').textContent = `Saved (${res.status}) ✓`;
       toast(`"${payload.title_mm.slice(0, 28)}" ကို ${res.status} အဖြစ် သိမ်းဆည်းပြီးပါပြီ ✓`, 'ok');
+      try { window.webkit?.messageHandlers?.htetStudioMac?.postMessage({ type: 'notify', title: 'Htet Studio Saved', body: `"${payload.title_mm.slice(0, 42)}" (${res.status})` }); } catch {}
       state.editingId = res.id;
       $('#editing-banner').classList.remove('hidden');
       $('#editing-item-id').textContent = res.id;
@@ -1887,12 +1890,44 @@
   let draftTimer = null;
   let localController = null;
   let voiceController = null;
+  const EMERGENCY_RECOVERY_KEY = 'htet_studio_emergency_recovery_v1';
+
+  let writingGoalTarget = (() => {
+    try { return Math.max(100, Number(localStorage.getItem('htet_studio_word_goal_v1')) || 1500); } catch { return 1500; }
+  })();
+
+  function updateWritingGoalUi(words = null) {
+    const btn = $('#btn-writing-goal');
+    if (!btn) return;
+    if (words === null) {
+      const txt = (activeEditor()?.innerText || '').trim();
+      words = txt ? txt.split(/\s+/).length : 0;
+    }
+    const pct = Math.min(100, Math.round((words / Math.max(1, writingGoalTarget)) * 100));
+    btn.textContent = `🎯 ${words.toLocaleString()} / ${writingGoalTarget.toLocaleString()} (${pct}%)`;
+    btn.classList.toggle('border-emerald-500/60', pct >= 100);
+    btn.classList.toggle('text-emerald-700', pct >= 100);
+  }
+
   function scheduleDraftSave() {
     clearTimeout(draftTimer);
     draftTimer = setTimeout(() => {
-      if (state.editingId) return;
       try {
         const draft = collectPayload();
+        const hasBody = (draft.title_mm || draft.title_en || (draft.content_mm || '').replace(/<[^>]+>/g, '').trim() || (draft.content_en || '').replace(/<[^>]+>/g, '').trim());
+        if (hasBody) {
+          localStorage.setItem(EMERGENCY_RECOVERY_KEY, JSON.stringify({
+            savedAt: Date.now(),
+            editingId: state.editingId || null,
+            kind: state.kind,
+            writingMode: state.writingMode,
+            payload: draft
+          }));
+        }
+        if (state.editingId) {
+          $('#draft-autosave-status').textContent = `Snapshot ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+          return;
+        }
         localStorage.setItem(DRAFT_KEY, JSON.stringify({ kind: state.kind, writingMode: state.writingMode, payload: draft }));
         $('#draft-autosave-status').textContent = `Draft saved ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
       } catch {}
@@ -5002,6 +5037,368 @@
       scheduleDraftSave,
       uploadFileToR2
     });
+
+    /* ======================================================================
+     * Studio Pro Writing Upgrade: Recovery, Typewriter, Goal, Slash Menu,
+     * Floating Selection Bubble, ⌘K Command Palette & Native macOS Bridge
+     * ====================================================================== */
+    try {
+      // 1. Emergency Snapshot Recovery Banner
+      const recRaw = localStorage.getItem(EMERGENCY_RECOVERY_KEY);
+      if (recRaw) {
+        const rec = JSON.parse(recRaw);
+        const recTitle = rec?.payload?.title_mm || rec?.payload?.title_en || 'Untitled Draft';
+        const ageMins = Math.max(1, Math.round((Date.now() - (rec?.savedAt || Date.now())) / 60000));
+        if (rec?.payload && (recTitle !== 'Untitled Draft' || (rec.payload.content_mm || '').length > 30 || (rec.payload.content_en || '').length > 30)) {
+          const metaEl = $('#studio-recovery-meta');
+          if (metaEl) metaEl.textContent = `"${recTitle.slice(0, 40)}" (${ageMins} min ago)`;
+          $('#studio-recovery-banner')?.classList.remove('hidden');
+        }
+      }
+      $('#btn-restore-recovery')?.addEventListener('click', () => {
+        try {
+          const rec = JSON.parse(localStorage.getItem(EMERGENCY_RECOVERY_KEY) || 'null');
+          if (!rec?.payload) return;
+          const p = rec.payload;
+          if (rec.writingMode && $('#compose-writing-mode')) { $('#compose-writing-mode').value = rec.writingMode; applyWritingMode(rec.writingMode); }
+          if (rec.editingId) state.editingId = rec.editingId;
+          $('#field-title-mm').value = p.title_mm || '';
+          $('#field-title-en').value = p.title_en || '';
+          $('#field-excerpt-mm').value = p.excerpt_mm || '';
+          $('#field-excerpt-en').value = p.excerpt_en || '';
+          if ($('#field-references') && Array.isArray(p.references)) $('#field-references').value = p.references.join('\n');
+          $('#editor-mm').innerHTML = p.content_mm || '';
+          $('#editor-en').innerHTML = p.content_en || '';
+          renderStudioReferencesList();
+          updateStickyHeaderTitle();
+          updateWordStats();
+          $('#studio-recovery-banner')?.classList.add('hidden');
+          toast('Emergency Draft Snapshot ကို အပြည့်အစုံ ပြန်ယူပြီးပါပြီ ✓', 'ok');
+        } catch {}
+      });
+      $('#btn-dismiss-recovery')?.addEventListener('click', () => {
+        try { localStorage.removeItem(EMERGENCY_RECOVERY_KEY); } catch {}
+        $('#studio-recovery-banner')?.classList.add('hidden');
+      });
+
+      // 2. Writing Goal Tracker
+      updateWritingGoalUi();
+      $('#btn-writing-goal')?.addEventListener('click', () => {
+        const val = window.prompt('ဤစာမူအတွက် Word Count Target (စာလုံးအရေအတွက် ပန်းတိုင်) သတ်မှတ်ပါ:', String(writingGoalTarget));
+        if (!val) return;
+        const n = Math.max(100, Math.min(100000, parseInt(val.replace(/[^0-9]/g, ''), 10) || 1500));
+        writingGoalTarget = n;
+        try { localStorage.setItem('htet_studio_word_goal_v1', String(n)); } catch {}
+        updateWritingGoalUi();
+        toast(`🎯 Writing Goal: ${n.toLocaleString()} words သတ်မှတ်ပြီးပါပြီ`, 'ok');
+      });
+
+      // 3. Typewriter Active-Paragraph Focus Mode
+      const refreshActiveParagraphHighlight = () => {
+        if (!document.body.classList.contains('studio-typewriter-active')) return;
+        const sel = window.getSelection();
+        if (!sel || !sel.rangeCount) return;
+        const ed = activeEditor();
+        if (!ed) return;
+        ed.querySelectorAll('.studio-active-block').forEach(el => el.classList.remove('studio-active-block'));
+        const blk = getBlockAncestor(sel.anchorNode, ed);
+        if (blk && blk !== ed) blk.classList.add('studio-active-block');
+      };
+      const setTypewriterFocus = (on) => {
+        document.body.classList.toggle('studio-typewriter-active', !!on);
+        $('#btn-typewriter-focus')?.setAttribute('aria-pressed', on ? 'true' : 'false');
+        $('#btn-typewriter-focus')?.classList.toggle('border-vermilion', !!on);
+        $('#btn-typewriter-focus')?.classList.toggle('text-vermilion', !!on);
+        try { localStorage.setItem('htet_studio_typewriter_v1', on ? '1' : '0'); } catch {}
+        if (on) refreshActiveParagraphHighlight();
+      };
+      if (localStorage.getItem('htet_studio_typewriter_v1') === '1') setTypewriterFocus(true);
+      $('#btn-typewriter-focus')?.addEventListener('click', () => setTypewriterFocus(!document.body.classList.contains('studio-typewriter-active')));
+      document.addEventListener('selectionchange', refreshActiveParagraphHighlight);
+
+      // 4. Floating Selection Bubble Formatting Toolbar
+      const selBubble = $('#studio-selection-bubble');
+      const updateSelectionBubble = () => {
+        if (!selBubble) return;
+        const sel = window.getSelection();
+        const edMm = $('#editor-mm'), edEn = $('#editor-en');
+        if (!sel || sel.isCollapsed || !sel.rangeCount || !sel.toString().trim()) {
+          selBubble.classList.add('hidden');
+          return;
+        }
+        const range = sel.getRangeAt(0);
+        const insideEditor = (edMm && edMm.contains(range.commonAncestorContainer)) || (edEn && edEn.contains(range.commonAncestorContainer));
+        if (!insideEditor) { selBubble.classList.add('hidden'); return; }
+        const rect = range.getBoundingClientRect();
+        if (!rect || (rect.width === 0 && rect.height === 0)) { selBubble.classList.add('hidden'); return; }
+        selBubble.classList.remove('hidden');
+        const bw = selBubble.offsetWidth || 260;
+        const left = Math.max(12, Math.min(window.innerWidth - bw - 12, rect.left + rect.width / 2 - bw / 2));
+        const top = Math.max(58, rect.top - 44);
+        selBubble.style.left = `${Math.round(left)}px`;
+        selBubble.style.top = `${Math.round(top)}px`;
+      };
+      document.addEventListener('mouseup', () => setTimeout(updateSelectionBubble, 15));
+      document.addEventListener('keyup', (e) => {
+        if (e.shiftKey || e.key.startsWith('Arrow')) setTimeout(updateSelectionBubble, 15);
+      });
+      selBubble?.addEventListener('mousedown', (e) => e.preventDefault());
+      selBubble?.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-bubble-cmd]');
+        if (!btn) return;
+        const cmd = btn.getAttribute('data-bubble-cmd');
+        if (cmd === 'bold' || cmd === 'italic' || cmd === 'underline') execFormat(cmd);
+        else if (cmd === 'highlight') execFormat('hiliteColor', '#FEF08A');
+        else if (cmd === 'link') {
+          const url = window.prompt('URL Link ထည့်ပါ:', 'https://');
+          if (url && /^https?:\/\//i.test(url)) execFormat('createLink', url);
+        } else if (cmd === 'cite') $('#tb-cite-btn')?.click();
+        else if (cmd === 'translate') $('#btn-compose-translate')?.click();
+        selBubble.classList.add('hidden');
+      });
+
+      // 5. '/' Slash Command Block Menu
+      const slashMenu = $('#studio-slash-menu');
+      const slashItemsEl = $('#studio-slash-items');
+      const slashFilterBadge = $('#studio-slash-filter');
+      const SLASH_ACTIONS = [
+        { id: 'h2', icon: 'H2', label: 'Section Heading (H2)', hint: 'အခန်းခေါင်းစဉ်ကြီး', run: () => applyBlockStyle('H2') },
+        { id: 'h3', icon: 'H3', label: 'Subsection Heading (H3)', hint: 'ခေါင်းစဉ်ခွဲ', run: () => applyBlockStyle('H3') },
+        { id: 'quote', icon: '❝', label: 'Editorial Blockquote', hint: 'ကိုးကားစာပိုဒ်', run: () => applyBlockStyle('BLOCKQUOTE') },
+        { id: 'callout', icon: '💡', label: 'Research Callout Box', hint: 'Editorial Info Box', run: () => insertCallout('editorial') },
+        { id: 'table', icon: '▦', label: '3×3 Academic Table', hint: 'ဇယား ထည့်ရန်', run: () => $('#tb-insert-table')?.click() },
+        { id: 'toc', icon: '📑', label: 'Auto Table of Contents', hint: 'Headings မာတိကာ', run: () => insertTocBlockIntoEditor() },
+        { id: 'cite', icon: '[N]', label: 'Inline Citation [N]', hint: 'ကိုးကားချက် ချိတ်ရန်', run: () => $('#tb-cite-btn')?.click() },
+        { id: 'fn', icon: '[^]', label: 'Academic Footnote [^]', hint: 'အောက်ခြေမှတ်စု', run: () => insertFootnoteAtCursor('fn') },
+        { id: 'hr', icon: '—', label: 'Section Divider Line', hint: 'Horizontal Rule', run: () => execFormat('insertHorizontalRule') },
+        { id: 'bib', icon: '📚', label: 'Generate Bibliography', hint: 'References Section', run: () => $('#btn-generate-bib')?.click() },
+        { id: 'ai', icon: '🤖', label: 'AI Auto-Complete & Audit', hint: 'Meta / SEO / Quality', run: () => $('#btn-compose-ai-audit')?.click() },
+        { id: 'voice', icon: '🎙️', label: 'Open Female Voice Studio', hint: 'MP3 / WAV Audio', run: () => switchStudioTab('voice') },
+        { id: 'focus', icon: '⛶', label: 'Toggle Zen Focus Mode', hint: 'Distraction-Free', run: () => toggleFocusMode() },
+        { id: 'typewriter', icon: '✍️', label: 'Toggle Typewriter Dimming', hint: 'Active paragraph highlight', run: () => $('#btn-typewriter-focus')?.click() }
+      ];
+      let slashState = { open: false, activeIdx: 0, query: '' };
+      const closeSlashMenu = () => { slashState.open = false; slashMenu?.classList.add('hidden'); };
+      const stripTypedSlashToken = () => {
+        const sel = window.getSelection();
+        if (!sel || !sel.rangeCount) return;
+        const node = sel.anchorNode;
+        if (node && node.nodeType === 3) {
+          const offset = sel.anchorOffset;
+          const before = node.textContent.slice(0, offset);
+          const m = before.match(/(?:^|\s)(\/[a-z0-9_-]*)$/i);
+          if (m) {
+            const start = offset - m[1].length;
+            const r = document.createRange();
+            r.setStart(node, start);
+            r.setEnd(node, offset);
+            r.deleteContents();
+          }
+        }
+      };
+      const renderSlashItems = () => {
+        if (!slashItemsEl) return;
+        const q = slashState.query.toLowerCase();
+        const filtered = SLASH_ACTIONS.filter(a => !q || a.id.includes(q) || a.label.toLowerCase().includes(q) || a.hint.toLowerCase().includes(q));
+        if (!filtered.length) { closeSlashMenu(); return; }
+        slashState.activeIdx = Math.min(slashState.activeIdx, filtered.length - 1);
+        if (slashFilterBadge) slashFilterBadge.textContent = `/${slashState.query}`;
+        slashItemsEl.innerHTML = filtered.map((a, i) => `
+          <button type="button" data-slash-idx="${i}" class="slash-item w-full text-left px-2.5 py-1.5 rounded-xl flex items-center gap-2.5 hover:bg-cream cursor-pointer ${i === slashState.activeIdx ? 'is-active' : ''}">
+            <span class="w-7 h-7 rounded-lg bg-cream border border-hairline flex items-center justify-center font-mono text-[11px] font-bold shrink-0">${escapeHtml(a.icon)}</span>
+            <div class="min-w-0 flex-1">
+              <div class="font-semibold truncate">${escapeHtml(a.label)}</div>
+              <div class="text-[10px] text-muted truncate">${escapeHtml(a.hint)}</div>
+            </div>
+          </button>`).join('');
+        slashItemsEl.querySelectorAll('[data-slash-idx]').forEach(btn => {
+          btn.addEventListener('mousedown', (e) => e.preventDefault());
+          btn.addEventListener('click', () => {
+            const act = filtered[Number(btn.getAttribute('data-slash-idx'))];
+            closeSlashMenu();
+            stripTypedSlashToken();
+            act?.run();
+          });
+        });
+      };
+      const handleSlashTrigger = () => {
+        const sel = window.getSelection();
+        if (!sel || !sel.rangeCount || !sel.isCollapsed) { closeSlashMenu(); return; }
+        const ed = activeEditor();
+        if (!ed || !ed.contains(sel.anchorNode)) { closeSlashMenu(); return; }
+        const node = sel.anchorNode;
+        const textBefore = node.nodeType === 3 ? node.textContent.slice(0, sel.anchorOffset) : '';
+        const match = textBefore.match(/(?:^|\s)\/([a-z0-9_-]*)$/i);
+        if (!match) { closeSlashMenu(); return; }
+        slashState.open = true;
+        slashState.query = match[1] || '';
+        slashState.activeIdx = 0;
+        const rect = sel.getRangeAt(0).getBoundingClientRect();
+        slashMenu.classList.remove('hidden');
+        slashMenu.style.left = `${Math.max(12, Math.min(window.innerWidth - 300, Math.round(rect.left || 40)))}px`;
+        slashMenu.style.top = `${Math.min(window.innerHeight - 280, Math.round((rect.bottom || 200) + 6))}px`;
+        renderSlashItems();
+      };
+      ['#editor-mm', '#editor-en'].forEach(selId => {
+        const el = $(selId);
+        el?.addEventListener('keyup', (e) => {
+          if (['ArrowDown', 'ArrowUp', 'Enter', 'Escape'].includes(e.key) && slashState.open) return;
+          handleSlashTrigger();
+        });
+        el?.addEventListener('keydown', (e) => {
+          if (!slashState.open) return;
+          const items = $$('#studio-slash-items .slash-item');
+          if (e.key === 'Escape') { e.preventDefault(); closeSlashMenu(); }
+          else if (e.key === 'ArrowDown' && items.length) {
+            e.preventDefault();
+            slashState.activeIdx = (slashState.activeIdx + 1) % items.length;
+            items.forEach((b, i) => b.classList.toggle('is-active', i === slashState.activeIdx));
+          } else if (e.key === 'ArrowUp' && items.length) {
+            e.preventDefault();
+            slashState.activeIdx = (slashState.activeIdx - 1 + items.length) % items.length;
+            items.forEach((b, i) => b.classList.toggle('is-active', i === slashState.activeIdx));
+          } else if (e.key === 'Enter' && items.length) {
+            e.preventDefault();
+            items[slashState.activeIdx]?.click();
+          }
+        });
+      });
+
+      // 6. ⌘K / Ctrl+K Spotlight Command Palette
+      const cmdDlg = $('#studio-cmd-dialog');
+      const cmdInput = $('#studio-cmd-search');
+      const cmdResults = $('#studio-cmd-results');
+      const COMMANDS = [
+        { group: 'Write', label: 'New Blank Draft', hint: 'Clear canvas & start fresh', run: () => resetComposer() },
+        { group: 'Write', label: 'Save / Publish Item', hint: 'Save or publish current article (⌘S)', run: () => publishCurrentItem() },
+        { group: 'Write', label: 'Sync Cloud Draft Now', hint: 'Cross-device backup', run: () => $('#btn-save-cloud-draft')?.click() },
+        { group: 'Write', label: 'Import .DOCX / .MD / .TXT', hint: 'Open manuscript file picker (⌘O)', run: () => $('#import-md-input')?.click() },
+        { group: 'Write', label: 'Switch Language: Burmese (MM)', hint: 'Burmese Editor', run: () => switchEditorLang('mm') },
+        { group: 'Write', label: 'Switch Language: English (EN)', hint: 'English Editor', run: () => switchEditorLang('en') },
+        { group: 'Write', label: 'Switch Language: Bilingual Split', hint: 'MM + EN side-by-side', run: () => switchEditorLang('split') },
+        { group: 'Write', label: 'Toggle Zen Focus Mode', hint: 'Hide chrome while writing (⌘⇧F)', run: () => toggleFocusMode() },
+        { group: 'Write', label: 'Toggle Typewriter Paragraph Dim', hint: 'Focus active paragraph', run: () => $('#btn-typewriter-focus')?.click() },
+        { group: 'Write', label: 'Set Word Count Target', hint: 'Configure writing goal', run: () => $('#btn-writing-goal')?.click() },
+        { group: 'Tools', label: 'AI Auto-Complete & Audit', hint: 'Generate missing Meta / SEO / Summary', run: () => $('#btn-compose-ai-audit')?.click() },
+        { group: 'Tools', label: 'Bilingual AI Translator', hint: 'Translate MM ↔ EN ↔ SHN', run: () => $('#btn-compose-translate')?.click() },
+        { group: 'Tools', label: 'Auto-Extract Metadata & Citations', hint: 'Parse headings, citations & abstract', run: () => $('#btn-extract-manuscript-meta')?.click() },
+        { group: 'Tools', label: 'Link Inline Citations [N]', hint: 'Bind bracketed citations to Bibliography', run: () => $('#btn-auto-link-citations')?.click() },
+        { group: 'Navigate', label: 'Go to Compose Desk', hint: 'Tab 1 (⌘1)', run: () => switchStudioTab('compose') },
+        { group: 'Navigate', label: 'Go to Articles & Posts Library', hint: 'Tab 2 (⌘2)', run: () => switchStudioTab('manage') },
+        { group: 'Navigate', label: 'Go to Female Voice & Model Hub', hint: 'Generate MP3 / WAV audio (⌘3)', run: () => switchStudioTab('voice') },
+        { group: 'Navigate', label: 'Go to Media Library (R2)', hint: 'Images, PDFs, Audio', run: () => switchStudioTab('media') },
+        { group: 'Navigate', label: 'Go to Local AI & Mac Bridge', hint: 'Mac Companion Engine', run: () => switchStudioTab('local') },
+        { group: 'Navigate', label: 'Go to Analytics & Outreach', hint: 'Traffic, Country & Campaign stats', run: () => switchStudioTab('analytics') },
+        { group: 'Navigate', label: 'Go to Security & Passkeys', hint: 'Intrusion Radar & Backups', run: () => switchStudioTab('security') },
+        { group: 'Theme', label: 'Cycle Light / Dark Theme', hint: 'Switch Studio appearance', run: () => $('#studio-theme-cycle-btn')?.click() },
+        { group: 'Theme', label: 'Toggle Rose / Christmas UI', hint: 'Winter garland & snowflakes', run: () => $('#studio-christmas-toggle')?.click() }
+      ];
+      let cmdIdx = 0;
+      const renderCommands = () => {
+        if (!cmdResults) return;
+        const q = (cmdInput?.value || '').trim().toLowerCase();
+        const matches = COMMANDS.filter(c => !q || c.label.toLowerCase().includes(q) || c.group.toLowerCase().includes(q) || c.hint.toLowerCase().includes(q));
+        cmdIdx = Math.min(cmdIdx, Math.max(0, matches.length - 1));
+        cmdResults.innerHTML = matches.map((c, i) => `
+          <button type="button" data-cmd-idx="${i}" class="w-full text-left px-3 py-2 rounded-xl flex items-center justify-between gap-2 cursor-pointer transition-colors ${i === cmdIdx ? 'bg-vermilion text-white' : 'hover:bg-cream text-charcoal'}">
+            <div class="min-w-0">
+              <span class="font-bold truncate block">${escapeHtml(c.label)}</span>
+              <span class="text-[10px] ${i === cmdIdx ? 'text-white/80' : 'text-muted'} truncate block">${escapeHtml(c.hint)}</span>
+            </div>
+            <span class="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold uppercase ${i === cmdIdx ? 'bg-white/20 text-white' : 'bg-cream border border-hairline text-muted'}">${escapeHtml(c.group)}</span>
+          </button>`).join('') || '<p class="p-4 text-center text-muted italic">No matching Studio commands found.</p>';
+        cmdResults.querySelectorAll('[data-cmd-idx]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const picked = matches[Number(btn.getAttribute('data-cmd-idx'))];
+            cmdDlg?.close();
+            picked?.run();
+          });
+        });
+      };
+      const openCmdPalette = () => {
+        if (!cmdDlg) return;
+        cmdIdx = 0;
+        if (cmdInput) cmdInput.value = '';
+        renderCommands();
+        openDialog('studio-cmd-dialog');
+        setTimeout(() => cmdInput?.focus(), 30);
+      };
+      $('#btn-studio-cmd-palette')?.addEventListener('click', openCmdPalette);
+      cmdInput?.addEventListener('input', () => { cmdIdx = 0; renderCommands(); });
+      cmdInput?.addEventListener('keydown', (e) => {
+        const btns = $$('#studio-cmd-results [data-cmd-idx]');
+        if (e.key === 'ArrowDown' && btns.length) {
+          e.preventDefault(); cmdIdx = (cmdIdx + 1) % btns.length; renderCommands();
+        } else if (e.key === 'ArrowUp' && btns.length) {
+          e.preventDefault(); cmdIdx = (cmdIdx - 1 + btns.length) % btns.length; renderCommands();
+        } else if (e.key === 'Enter' && btns.length) {
+          e.preventDefault(); btns[cmdIdx]?.click();
+        }
+      });
+      document.addEventListener('keydown', (e) => {
+        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && !e.shiftKey) {
+          const insideEditor = activeEditor()?.contains(document.activeElement);
+          if (!insideEditor || e.altKey) {
+            e.preventDefault();
+            if (cmdDlg?.open) cmdDlg.close();
+            else openCmdPalette();
+          }
+        }
+      });
+
+      // 7. Native macOS App Two-Way Bridge (Htet Studio.app)
+      const isMacNativeShell = !!(window.webkit?.messageHandlers?.htetStudioMac || navigator.userAgent.includes('HtetStudioMac'));
+      if (isMacNativeShell) {
+        const macBadge = $('#studio-mac-app-badge');
+        if (macBadge) {
+          macBadge.removeAttribute('download');
+          macBadge.href = '#';
+          macBadge.title = 'Connected to Htet Studio Native macOS App';
+          const lbl = $('#studio-mac-app-label');
+          if (lbl) lbl.textContent = 'macOS App Live';
+          macBadge.classList.add('border-emerald-500/40', 'text-emerald-700', 'dark:text-emerald-300');
+          macBadge.addEventListener('click', (e) => { e.preventDefault(); openCmdPalette(); });
+        }
+        if ($('#studio-cmd-mac-hint')) $('#studio-cmd-mac-hint').textContent = 'Connected to Htet Studio macOS App ✓';
+      }
+      window.HtetMacBridge = {
+        isNativeMac: isMacNativeShell,
+        triggerAction: (act) => {
+          if (act === 'new_draft') resetComposer();
+          else if (act === 'save') publishCurrentItem();
+          else if (act === 'sync') $('#btn-save-cloud-draft')?.click();
+          else if (act === 'focus') toggleFocusMode();
+          else if (act === 'cmd_palette') openCmdPalette();
+          else if (act === 'lang_mm') switchEditorLang('mm');
+          else if (act === 'lang_en') switchEditorLang('en');
+          else if (act === 'lang_split') switchEditorLang('split');
+          else if (act === 'lang_cycle') {
+            const order = ['mm', 'en', 'split'];
+            switchEditorLang(order[(order.indexOf(state.editorLang) + 1) % order.length]);
+          } else if (act?.startsWith('tab:')) switchStudioTab(act.slice(4));
+        },
+        openFileFromMac: async (fileName, base64Data, mimeType = 'application/octet-stream') => {
+          try {
+            const bin = atob(base64Data);
+            const bytes = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+            const f = new File([bytes], fileName || 'manuscript.docx', { type: mimeType });
+            switchStudioTab('compose');
+            await handleManuscriptFileImport(f);
+            return true;
+          } catch (err) {
+            toast(`Mac Import Error: ${err.message}`, 'error');
+            return false;
+          }
+        },
+        getState: () => ({
+          authenticated: !!state.authenticated,
+          activeTab: state.activeTab,
+          editorLang: state.editorLang,
+          title: $('#field-title-mm')?.value || $('#field-title-en')?.value || ''
+        })
+      };
+    } catch (proErr) { console.warn('Studio Pro Init:', proErr); }
 
     checkSession();
   }

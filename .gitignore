@@ -17,6 +17,8 @@ __pycache__/
 downloads/*.zip
 downloads/*.apk
 downloads/*.dmg
+!downloads/Htet-Studio-macOS-arm64.dmg
+macos-studio/build/
 android-native/
 macos-native/
 .wrangler/

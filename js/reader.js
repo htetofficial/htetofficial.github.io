@@ -48,6 +48,7 @@
       this.initZenFocusMode();
       this.initLangToggle();
       this.initFloatingCompanion();
+      this.initProReaderFeatures();
     },
 
     // --------------------------------------------------------------------------
@@ -356,6 +357,17 @@
         }
       }
 
+      const compareBtn = document.getElementById('article-bilingual-compare-btn');
+      if (compareBtn) {
+        const hasBoth = Boolean(article.content_mm && article.content_en);
+        compareBtn.classList.toggle('hidden', !hasBoth);
+        compareBtn.classList.toggle('inline-flex', hasBoth);
+        if (!hasBoth) this.bilingualCompare = false;
+        compareBtn.setAttribute('aria-pressed', this.bilingualCompare ? 'true' : 'false');
+        compareBtn.classList.toggle('border-vermilion', !!this.bilingualCompare);
+        compareBtn.classList.toggle('text-vermilion', !!this.bilingualCompare);
+      }
+
       // Title & Excerpt
       const titleEl = document.getElementById('article-title');
       if (titleEl) {
@@ -494,6 +506,14 @@
           }).join('\n');
         }
 
+        if (this.bilingualCompare && article.content_mm && article.content_en) {
+          const mmPane = `<div class="space-y-4"><div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-cream border border-hairline text-[11px] font-bold font-sans-ui">🇲🇲 မြန်မာ (Original)</div><div>${article.content_mm}</div></div>`;
+          const enPane = `<div class="space-y-4"><div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-cream border border-hairline text-[11px] font-bold font-sans-ui">🇬🇧 English Version</div><div>${article.content_en}</div></div>`;
+          bodyHtml = (methHtml ? `<div class="callout-card callout-editorial mb-6"><p><strong>🔬 Research Methodology</strong></p>${methHtml}</div>` : '')
+            + `<div class="article-bilingual-compare-grid">${mmPane}${enPane}</div>`
+            + (pubCardHtml || '');
+        }
+
         contentContainer.innerHTML = bodyHtml;
         const previewTok = new URLSearchParams(window.location.search).get('preview');
         if (previewTok && article._isPreview) {
@@ -580,6 +600,9 @@
         this.updateProgress();
       }
       window.HTET_CURRENT_ARTICLE = article;
+      if (typeof this.applySavedHighlights === 'function') {
+        this.applySavedHighlights();
+      }
       window.dispatchEvent(new CustomEvent('htet:article-rendered', { detail: { article, lang } }));
     },
 
@@ -1473,6 +1496,22 @@
             link.classList.remove('toc-active');
           }
         });
+
+        const stickyBar = document.getElementById('article-sticky-section-bar');
+        const stickyLabel = document.getElementById('sticky-section-label');
+        const stickyPct = document.getElementById('sticky-section-percent');
+        if (stickyBar) {
+          const show = window.scrollY > 360 && !document.body.classList.contains('zen-focus-active');
+          stickyBar.classList.toggle('is-hidden', !show);
+          const docH = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+          const pct = Math.max(0, Math.min(100, Math.round((window.scrollY / docH) * 100)));
+          if (stickyPct) stickyPct.textContent = `${pct}%`;
+          if (stickyLabel) {
+            const activeH = currentSectionId ? document.getElementById(currentSectionId) : null;
+            const titleFallback = (document.getElementById('article-title')?.textContent || '').trim();
+            stickyLabel.textContent = (activeH ? activeH.textContent.replace(/#$/, '').trim() : titleFallback) || 'Reading';
+          }
+        }
       }, { passive: true });
     },
 
@@ -2816,6 +2855,167 @@
           const focusBanner = document.getElementById('zen-focus-indicator-banner');
           if (focusBanner) focusBanner.remove();
         }
+      });
+    },
+
+    initProReaderFeatures() {
+      const compareBtn = document.getElementById('article-bilingual-compare-btn');
+      compareBtn?.addEventListener('click', () => {
+        this.bilingualCompare = !this.bilingualCompare;
+        this.renderArticle();
+        if (window.HtetUI?.showToast) {
+          window.HtetUI.showToast(this.bilingualCompare ? '⇄ နှစ်ဘာသာ ယှဉ်တွဲဖတ်ရှုစနစ် ဖွင့်ထားပါသည်' : 'Single Language View သို့ ပြန်ပြောင်းထားပါသည်');
+        }
+      });
+
+      const notesKey = () => `htet_reader_notes_v1_${(this.articleData?.id || 'default').replace(/[^a-zA-Z0-9_-]/g, '')}`;
+      const loadNotes = () => {
+        try { return JSON.parse(localStorage.getItem(notesKey()) || '[]') || []; } catch { return []; }
+      };
+      const saveNotes = (arr) => {
+        try { localStorage.setItem(notesKey(), JSON.stringify(arr)); } catch {}
+        this.updateNotesBadges(arr.length);
+      };
+      this.updateNotesBadges = (count) => {
+        const b1 = document.getElementById('article-notes-badge');
+        const b2 = document.getElementById('sticky-notes-count');
+        if (b1) b1.textContent = String(count);
+        if (b2) b2.textContent = String(count);
+      };
+      const renderNotesList = () => {
+        const list = document.getElementById('article-notes-list');
+        if (!list) return;
+        const notes = loadNotes();
+        this.updateNotesBadges(notes.length);
+        if (!notes.length) {
+          list.innerHTML = '<p class="p-4 rounded-xl bg-cream/60 border border-hairline text-muted italic text-center">မှတ်စု / Highlight မရှိသေးပါ။ စာသား Select ဆွဲ၍ဖြစ်စေ "+ Add Study Note" နှိပ်၍ဖြစ်စေ သိမ်းဆည်းနိုင်ပါသည်။</p>';
+          return;
+        }
+        list.innerHTML = notes.map((n, idx) => `
+          <div class="p-3 rounded-xl bg-cream/70 border border-hairline space-y-1.5">
+            ${n.quote ? `<blockquote class="text-xs italic border-l-2 border-amber-500 pl-2.5 text-charcoal">"${n.quote.replace(/</g, '&lt;')}"</blockquote>` : ''}
+            ${n.note ? `<p class="text-xs text-muted m-0">${n.note.replace(/</g, '&lt;')}</p>` : ''}
+            <div class="flex items-center justify-between text-[10px] text-faint pt-1">
+              <span>${new Date(n.createdAt || Date.now()).toLocaleDateString()}</span>
+              <button type="button" data-del-note-idx="${idx}" class="text-rose-600 hover:underline font-semibold cursor-pointer">Delete</button>
+            </div>
+          </div>`).join('');
+        list.querySelectorAll('[data-del-note-idx]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const idx = Number(btn.getAttribute('data-del-note-idx'));
+            const cur = loadNotes();
+            cur.splice(idx, 1);
+            saveNotes(cur);
+            renderNotesList();
+          });
+        });
+      };
+      this.applySavedHighlights = () => {
+        const notes = loadNotes();
+        this.updateNotesBadges(notes.length);
+        const body = document.getElementById('article-content-body');
+        if (!body || !notes.length) return;
+        const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+        const textNodes = [];
+        let node;
+        while ((node = walker.nextNode())) {
+          if (node.parentElement?.closest('script, style, .article-reader-highlight, .inline-citation-badge')) continue;
+          if (node.nodeValue && node.nodeValue.trim().length > 4) textNodes.push(node);
+        }
+        notes.forEach(n => {
+          if (!n.quote || n.quote.length < 6) return;
+          for (const tn of textNodes) {
+            const idx = tn.nodeValue.indexOf(n.quote.slice(0, 60));
+            if (idx !== -1 && tn.parentNode) {
+              const snippetLen = Math.min(n.quote.length, tn.nodeValue.length - idx);
+              const before = document.createTextNode(tn.nodeValue.slice(0, idx));
+              const mark = document.createElement('mark');
+              mark.className = 'article-reader-highlight';
+              mark.title = n.note || 'Saved Reader Highlight';
+              mark.textContent = tn.nodeValue.slice(idx, idx + snippetLen);
+              const after = document.createTextNode(tn.nodeValue.slice(idx + snippetLen));
+              const frag = document.createDocumentFragment();
+              frag.appendChild(before); frag.appendChild(mark); frag.appendChild(after);
+              tn.parentNode.replaceChild(frag, tn);
+              break;
+            }
+          }
+        });
+      };
+
+      const dlg = document.getElementById('article-notes-dialog');
+      const openNotes = () => {
+        renderNotesList();
+        if (dlg && typeof dlg.showModal === 'function') dlg.showModal();
+      };
+      document.getElementById('article-notes-trigger-btn')?.addEventListener('click', openNotes);
+      document.getElementById('sticky-notes-btn')?.addEventListener('click', openNotes);
+      document.getElementById('btn-close-notes-dialog')?.addEventListener('click', () => dlg?.close());
+      document.getElementById('btn-add-general-note')?.addEventListener('click', () => {
+        const text = window.prompt('သုတေသန / စာဖတ်သူ မှတ်စု ထည့်ပါ:');
+        if (!text || !text.trim()) return;
+        const cur = loadNotes();
+        cur.unshift({ quote: '', note: text.trim(), createdAt: Date.now() });
+        saveNotes(cur);
+        renderNotesList();
+      });
+      document.getElementById('btn-clear-article-notes')?.addEventListener('click', () => {
+        if (!window.confirm('ဤဆောင်းပါးအတွက် မှတ်စုအားလုံး ဖျက်မည်လား?')) return;
+        saveNotes([]);
+        renderNotesList();
+      });
+      document.getElementById('btn-export-notes-md')?.addEventListener('click', () => {
+        const notes = loadNotes();
+        if (!notes.length) return;
+        const title = document.getElementById('article-title')?.textContent?.trim() || 'Htet Official Article';
+        const md = [`# Notes — ${title}`, `Source: ${window.location.href}`, '']
+          .concat(notes.map((n, i) => `## Note ${i + 1}\n${n.quote ? `> ${n.quote}\n\n` : ''}${n.note || ''}\n`))
+          .join('\n');
+        const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `notes-${(this.articleData?.id || 'article').slice(0, 40)}.md`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+      });
+
+      const hlBubble = document.getElementById('reader-highlight-bubble');
+      const bodyEl = document.getElementById('article-content-body');
+      let lastPickedText = '';
+      document.addEventListener('mouseup', () => {
+        if (!hlBubble || !bodyEl) return;
+        setTimeout(() => {
+          const sel = window.getSelection();
+          const txt = sel ? sel.toString().trim() : '';
+          if (!sel || sel.isCollapsed || txt.length < 4 || !sel.rangeCount || !bodyEl.contains(sel.getRangeAt(0).commonAncestorContainer)) {
+            hlBubble.classList.add('hidden');
+            return;
+          }
+          lastPickedText = txt.slice(0, 420);
+          const rect = sel.getRangeAt(0).getBoundingClientRect();
+          hlBubble.classList.remove('hidden');
+          const bw = hlBubble.offsetWidth || 210;
+          hlBubble.style.left = `${Math.max(12, Math.min(window.innerWidth - bw - 12, Math.round(rect.left + rect.width / 2 - bw / 2)))}px`;
+          hlBubble.style.top = `${Math.max(58, Math.round(rect.top - 44))}px`;
+        }, 15);
+      });
+      document.getElementById('btn-reader-save-highlight')?.addEventListener('click', () => {
+        if (!lastPickedText) return;
+        const note = window.prompt('မှတ်စု (Note) ထပ်ထည့်လိုပါက ရေးပါ (မထည့်လိုပါက OK နှိပ်ပါ):') || '';
+        const cur = loadNotes();
+        cur.unshift({ quote: lastPickedText, note: note.trim(), createdAt: Date.now() });
+        saveNotes(cur);
+        hlBubble?.classList.add('hidden');
+        this.renderArticle();
+        if (window.HtetUI?.showToast) window.HtetUI.showToast('🖍 Highlight & Note သိမ်းဆည်းပြီးပါပြီ ✓');
+      });
+      document.getElementById('btn-reader-copy-quote')?.addEventListener('click', async () => {
+        if (!lastPickedText) return;
+        const title = document.getElementById('article-title')?.textContent?.trim() || 'Htet Official';
+        const out = `"${lastPickedText}"\n— ${title} (${window.location.href})`;
+        try { await navigator.clipboard.writeText(out); } catch {}
+        hlBubble?.classList.add('hidden');
+        if (window.HtetUI?.showToast) window.HtetUI.showToast('📋 Quote + Citation Copied ✓');
       });
     },
 
