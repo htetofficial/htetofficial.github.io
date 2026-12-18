@@ -60,18 +60,119 @@
     controlsBound: false,
 
     init() {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      this.currentLang = (saved && VALID_LANGS.includes(saved)) ? saved : DEFAULT_LANG;
+      let urlLang = null;
+      try {
+        urlLang = new URLSearchParams(window.location.search).get('lang');
+      } catch (e) {}
+
+      if (urlLang && VALID_LANGS.includes(urlLang)) {
+        this.currentLang = urlLang;
+        try { localStorage.setItem(STORAGE_KEY, urlLang); } catch (e) {}
+      } else {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        this.currentLang = (saved && VALID_LANGS.includes(saved)) ? saved : DEFAULT_LANG;
+      }
+
       this.applyLanguage(this.currentLang);
       document.documentElement.classList.remove('i18n-cloaked');
       if (!this.controlsBound) {
         this.bindControls();
         this.controlsBound = true;
+        this.maybeOfferIntlEdition();
       }
     },
 
     getLang() {
       return this.currentLang;
+    },
+
+    t(dict, fallback = '') {
+      if (!dict || typeof dict !== 'object') return fallback;
+      const lang = this.currentLang || DEFAULT_LANG;
+      return dict[lang] || dict.en || dict.mm || fallback;
+    },
+
+    formatDate(dateInput, options) {
+      if (!dateInput) return '';
+      try {
+        const d = (dateInput instanceof Date) ? dateInput : new Date(dateInput);
+        if (isNaN(d.getTime())) return String(dateInput);
+        const localeMap = { mm: 'my-MM', en: 'en-US', zh: 'zh-CN', th: 'th-TH', ja: 'ja-JP' };
+        const loc = localeMap[this.currentLang] || 'en-US';
+        return new Intl.DateTimeFormat(loc, options || { year: 'numeric', month: 'short', day: 'numeric' }).format(d);
+      } catch (e) {
+        return String(dateInput);
+      }
+    },
+
+    formatNumber(val) {
+      const n = Number(val);
+      if (!Number.isFinite(n)) return String(val ?? '');
+      try {
+        const localeMap = { mm: 'my-MM', en: 'en-US', zh: 'zh-CN', th: 'th-TH', ja: 'ja-JP' };
+        return new Intl.NumberFormat(localeMap[this.currentLang] || 'en-US').format(n);
+      } catch (e) {
+        return String(n);
+      }
+    },
+
+    maybeOfferIntlEdition() {
+      try {
+        if (localStorage.getItem(STORAGE_KEY) || sessionStorage.getItem('htet_intl_hint_dismissed')) return;
+        const params = new URLSearchParams(window.location.search);
+        if (params.get('lang')) return;
+        if (this.currentLang !== 'mm') return;
+
+        const browserLangs = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || ''])
+          .map(l => String(l).toLowerCase());
+        let detected = null;
+        for (const bl of browserLangs) {
+          if (bl.startsWith('my')) return; // Native Burmese browser: keep quiet
+          if (!detected && bl.startsWith('zh')) detected = 'zh';
+          else if (!detected && bl.startsWith('th')) detected = 'th';
+          else if (!detected && bl.startsWith('ja')) detected = 'ja';
+          else if (!detected && bl.startsWith('en')) detected = 'en';
+        }
+        if (!detected) return;
+
+        const prompts = {
+          en: { msg: 'International Edition available', btn: 'Read in English' },
+          zh: { msg: '提供简体中文版本', btn: '切换至中文' },
+          th: { msg: 'มีฉบับภาษาไทยให้อ่าน', btn: 'เปลี่ยนเป็นภาษาไทย' },
+          ja: { msg: '日本語エディションを利用できます', btn: '日本語に切り替える' }
+        };
+        const p = prompts[detected] || prompts.en;
+        const meta = this.getMeta(detected);
+
+        setTimeout(() => {
+          if (document.getElementById('htet-intl-welcome-pill') || this.currentLang !== 'mm') return;
+          const bar = document.createElement('aside');
+          bar.id = 'htet-intl-welcome-pill';
+          bar.setAttribute('role', 'status');
+          bar.className = 'flex items-center justify-between gap-2.5 text-xs font-sans-ui no-print';
+          bar.innerHTML = `
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="text-base shrink-0">${meta.flag}</span>
+              <span class="truncate font-medium">${p.msg}</span>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button" id="htet-intl-accept-btn" class="px-3 py-1 rounded-full bg-vermilion text-white font-semibold hover:bg-vermilion-hover transition-colors cursor-pointer">${p.btn}</button>
+              <button type="button" id="htet-intl-dismiss-btn" class="w-6 h-6 rounded-full flex items-center justify-center text-muted hover:text-charcoal hover:bg-cream transition-colors cursor-pointer" aria-label="Dismiss language suggestion">
+                <i class="ri-close-line text-sm"></i>
+              </button>
+            </div>
+          `;
+          document.body.appendChild(bar);
+          bar.querySelector('#htet-intl-accept-btn')?.addEventListener('click', () => {
+            this.setLang(detected);
+            bar.remove();
+          });
+          bar.querySelector('#htet-intl-dismiss-btn')?.addEventListener('click', () => {
+            try { sessionStorage.setItem('htet_intl_hint_dismissed', '1'); } catch (e) {}
+            bar.remove();
+          });
+        }, 1200);
+      } catch (e) {}
     },
 
     getMeta(lang) {
@@ -84,9 +185,9 @@
       localStorage.setItem(STORAGE_KEY, lang);
       this.applyLanguage(lang);
 
-      // Feedback toast with haptic vibration if supported
+      // Feedback toast with haptic vibration only after user activation (prevents browser intervention warnings)
       if (!silent) {
-        if (navigator.vibrate) {
+        if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) {
           try { navigator.vibrate(15); } catch(e) {}
         }
         if (window.HtetUI && typeof window.HtetUI.showToast === 'function') {
@@ -215,6 +316,13 @@
       // 6. Synchronize International Evaluator Dossier tabs if present on page
       if (typeof window.switchDossierLang === 'function') {
         window.switchDossierLang(lang, false);
+      }
+
+      // 7. Update OG locale hint dynamically
+      const ogLoc = document.querySelector('meta[property="og:locale"]');
+      if (ogLoc) {
+        const ogMap = { mm: 'my_MM', en: 'en_US', zh: 'zh_CN', th: 'th_TH', ja: 'ja_JP' };
+        ogLoc.setAttribute('content', ogMap[lang] || 'my_MM');
       }
 
       // Ensure anti-flicker cloak is removed after translation completes

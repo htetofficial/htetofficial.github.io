@@ -989,20 +989,25 @@
           <div class="max-w-7xl mx-auto w-full flex items-center justify-between gap-2">
             <div class="flex items-center space-x-2 overflow-hidden text-left flex-1 min-w-0">
               <span class="w-2 h-2 rounded-full bg-white animate-pulse shrink-0"></span>
-              <span class="truncate font-medium">${config.announcementText}</span>
+              <span class="truncate font-medium" data-mm="${config.announcementText}" data-en="Htet Official App (Beta) — Currently in testing. Share feedback or bug reports via @htetmmofficial." data-zh="Htet Official App（测试版）— 目前正在测试中，欢迎通过 @htetmmofficial 反馈意见。" data-th="Htet Official App (Beta) — อยู่ในช่วงทดลองใช้งาน แจ้งข้อเสนอแนะได้ที่ @htetmmofficial" data-ja="Htet Official App (ベータ版) — 現在テスト中です。ご意見・不具合報告は @htetmmofficial まで。">${config.announcementText}</span>
             </div>
             <div class="flex items-center space-x-2 shrink-0">
-              <a href="downloads/htet-official.apk" download="htet-official.apk" class="px-2.5 py-1 rounded-full bg-white text-[#8A2B1D] hover:bg-cream font-bold text-[11px] flex items-center space-x-1 transition-all shadow-xs" aria-label="Android App ရယူရန်">
+              <a href="downloads/htet-official.apk" download="htet-official.apk" class="px-2.5 py-1 rounded-full bg-white text-[#8A2B1D] hover:bg-cream font-bold text-[11px] flex items-center space-x-1 transition-all shadow-xs" aria-label="Download Android App">
                 <i class="ri-android-line text-xs"></i>
                 <span class="hidden sm:inline">Android App</span>
-                <span>ရယူရန်</span>
+                <span data-mm="ရယူရန်" data-en="Get App" data-zh="下载应用" data-th="ดาวน์โหลด" data-ja="入手">ရယူရန်</span>
               </a>
-              <button id="htet-announcement-close-btn" class="w-6 h-6 rounded-full hover:bg-black/20 flex items-center justify-center text-white transition-colors cursor-pointer" title="ပိတ်ရန်" aria-label="Close Announcement">
+              <button id="htet-announcement-close-btn" class="w-6 h-6 rounded-full hover:bg-black/20 flex items-center justify-center text-white transition-colors cursor-pointer" title="Close" aria-label="Close Announcement">
                 <i class="ri-close-line text-sm"></i>
               </button>
             </div>
           </div>
         `;
+        setTimeout(() => {
+          if (window.I18n && typeof window.I18n.applyLanguage === 'function') {
+            window.I18n.applyLanguage(window.I18n.getLang());
+          }
+        }, 0);
 
         const header = document.querySelector('header');
         if (header && header.parentNode) {

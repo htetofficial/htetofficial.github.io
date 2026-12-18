@@ -326,13 +326,25 @@
       const langText = document.getElementById('article-lang-text');
       if (langToggleBtn) {
         if (siteLang !== 'mm') {
+          const backToSiteLabels = {
+            en: 'English Translation',
+            zh: '中文译本',
+            th: 'ฉบับแปลภาษาไทย',
+            ja: '日本語版'
+          };
+          const viewOrigLabels = {
+            en: 'Burmese Original (🇲🇲)',
+            zh: '缅甸语原文 (🇲🇲)',
+            th: 'ต้นฉบับพม่า (🇲🇲)',
+            ja: 'ビルマ語原文 (🇲🇲)'
+          };
           if (this.overrideLang === 'mm') {
             if (langFlag) langFlag.textContent = '🌐';
-            if (langText) langText.textContent = `ပြန်ဆိုချက် (${siteLang.toUpperCase()})`;
+            if (langText) langText.textContent = backToSiteLabels[siteLang] || `${siteLang.toUpperCase()} Edition`;
             langToggleBtn.title = `Switch back to ${siteLang.toUpperCase()} translation`;
           } else {
             if (langFlag) langFlag.textContent = '🇲🇲';
-            if (langText) langText.textContent = 'မူရင်းစာမူ (မြန်မာ)';
+            if (langText) langText.textContent = viewOrigLabels[siteLang] || 'Burmese Original';
             langToggleBtn.title = 'View original Burmese text (မူရင်းမြန်မာဘာသာဖြင့် ဖတ်ရှုရန်)';
           }
         } else {

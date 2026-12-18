@@ -9,17 +9,18 @@
   'use strict';
 
   var tg = (typeof window !== 'undefined' && window.Telegram && window.Telegram.WebApp) ? window.Telegram.WebApp : null;
+  var isRealTelegramApp = Boolean(tg && (tg.initData || (tg.platform && tg.platform !== 'unknown')));
 
   var TelegramMiniApp = {
-    isAvailable: !!tg,
-    user: (tg && tg.initDataUnsafe && tg.initDataUnsafe.user) ? tg.initDataUnsafe.user : null,
+    isAvailable: isRealTelegramApp,
+    user: (isRealTelegramApp && tg.initDataUnsafe && tg.initDataUnsafe.user) ? tg.initDataUnsafe.user : null,
     platform: (tg && tg.platform) ? tg.platform : 'unknown',
     version: (tg && tg.version) ? tg.version : 'unknown',
     colorScheme: (tg && tg.colorScheme) ? tg.colorScheme : 'light',
 
     init: function() {
-      if (!tg) {
-        // Not running inside Telegram WebApp
+      if (!isRealTelegramApp) {
+        // Not running inside Telegram Mini App — do not alter browser theme/DOM
         return;
       }
 
@@ -111,20 +112,27 @@
       var currentTheme = document.documentElement.getAttribute('data-theme') || 'light';
       var isDark = (scheme === 'dark');
 
-      // If user theme mode doesn't match Telegram color scheme, sync it
-      if (isDark && currentTheme !== 'dark' && currentTheme !== 'amoled') {
-        if (window.ThemeManager && typeof window.ThemeManager.setTheme === 'function') {
-          window.ThemeManager.setTheme('dark');
-        } else {
-          document.documentElement.setAttribute('data-theme', 'dark');
-          document.documentElement.classList.add('dark');
-        }
-      } else if (!isDark && (currentTheme === 'dark' || currentTheme === 'amoled')) {
-        if (window.ThemeManager && typeof window.ThemeManager.setTheme === 'function') {
-          window.ThemeManager.setTheme('light');
-        } else {
-          document.documentElement.setAttribute('data-theme', 'light');
-          document.documentElement.classList.remove('dark');
+      // If user hasn't manually picked a theme in Telegram, sync safely with window.Theme
+      var themeCtrl = window.ThemeManager || window.Theme;
+      var hasCustomSaved = false;
+      try { hasCustomSaved = !!localStorage.getItem('site_theme'); } catch (e) {}
+      if (!hasCustomSaved) {
+        if (isDark && currentTheme !== 'dark' && currentTheme !== 'amoled') {
+          if (themeCtrl && typeof themeCtrl.setTheme === 'function') {
+            themeCtrl.setTheme('dark', true);
+          } else {
+            document.documentElement.setAttribute('data-theme', 'dark');
+            document.documentElement.classList.add('dark');
+            if (document.body) document.body.classList.add('dark');
+          }
+        } else if (!isDark && (currentTheme === 'dark' || currentTheme === 'amoled')) {
+          if (themeCtrl && typeof themeCtrl.setTheme === 'function') {
+            themeCtrl.setTheme('light', true);
+          } else {
+            document.documentElement.setAttribute('data-theme', 'light');
+            document.documentElement.classList.remove('dark');
+            if (document.body) document.body.classList.remove('dark');
+          }
         }
       }
 

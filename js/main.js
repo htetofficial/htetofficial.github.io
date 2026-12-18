@@ -431,22 +431,22 @@
       nav.innerHTML = `
         <a href="index.html" class="app-tab-btn flex flex-col items-center justify-center py-1 px-2 ${isHome ? 'text-vermilion font-bold active-tab' : 'text-muted hover:text-vermilion'} transition-all active:scale-95" data-nav="home">
           <i class="${isHome ? 'ri-home-5-fill' : 'ri-home-5-line'} text-lg"></i>
-          <span class="text-[10px] mt-0.5 tracking-tight" data-mm="ပင်မ" data-en="Home">ပင်မ</span>
+          <span class="text-[10px] mt-0.5 tracking-tight" data-mm="ပင်မ" data-en="Home" data-zh="首页" data-th="หน้าแรก" data-ja="ホーム">ပင်မ</span>
           ${isHome ? '<span class="w-1 h-1 rounded-full bg-vermilion mt-0.5"></span>' : ''}
         </a>
         <a href="articles.html" class="app-tab-btn flex flex-col items-center justify-center py-1 px-2 ${isArticles ? 'text-vermilion font-bold active-tab' : 'text-muted hover:text-vermilion'} transition-all active:scale-95" data-nav="articles">
           <i class="${isArticles ? 'ri-book-open-fill' : 'ri-book-open-line'} text-lg"></i>
-          <span class="text-[10px] mt-0.5 tracking-tight" data-mm="ဆောင်းပါး" data-en="Articles">ဆောင်းပါး</span>
+          <span class="text-[10px] mt-0.5 tracking-tight" data-mm="ဆောင်းပါး" data-en="Articles" data-zh="文章" data-th="บทความ" data-ja="記事">ဆောင်းပါး</span>
           ${isArticles ? '<span class="w-1 h-1 rounded-full bg-vermilion mt-0.5"></span>' : ''}
         </a>
         <a href="publications.html" class="app-tab-btn flex flex-col items-center justify-center py-1 px-2 ${isPublications ? 'text-vermilion font-bold active-tab' : 'text-muted hover:text-vermilion'} transition-all active:scale-95" data-nav="publications">
           <i class="${isPublications ? 'ri-file-paper-2-fill' : 'ri-file-paper-2-line'} text-lg"></i>
-          <span class="text-[10px] mt-0.5 tracking-tight" data-mm="စာစောင်များ" data-en="Publications">စာစောင်များ</span>
+          <span class="text-[10px] mt-0.5 tracking-tight" data-mm="စာစောင်များ" data-en="Works" data-zh="著作" data-th="ผลงาน" data-ja="著作">စာစောင်များ</span>
           ${isPublications ? '<span class="w-1 h-1 rounded-full bg-vermilion mt-0.5"></span>' : ''}
         </a>
         <a href="journal.html" class="app-tab-btn flex flex-col items-center justify-center py-1 px-2 ${isJournal ? 'text-vermilion font-bold active-tab' : 'text-muted hover:text-vermilion'} transition-all active:scale-95" data-nav="journal">
           <i class="${isJournal ? 'ri-quill-pen-fill' : 'ri-quill-pen-line'} text-lg"></i>
-          <span class="text-[10px] mt-0.5 tracking-tight" data-mm="ဂျာနယ်" data-en="Journal">ဂျာနယ်</span>
+          <span class="text-[10px] mt-0.5 tracking-tight" data-mm="ဂျာနယ်" data-en="Journal" data-zh="随笔" data-th="บันทึก" data-ja="日誌">ဂျာနယ်</span>
           ${isJournal ? '<span class="w-1 h-1 rounded-full bg-vermilion mt-0.5"></span>' : ''}
         </a>
         <button type="button" id="bottom-nav-theme-btn" class="app-tab-btn flex flex-col items-center justify-center py-1 px-2 text-muted hover:text-vermilion transition-all active:scale-95 cursor-pointer relative" data-nav="theme" title="Themes / ရောင်စဉ်">
@@ -454,11 +454,14 @@
             <i class="ri-palette-line text-lg"></i>
             <span class="absolute -top-0.5 -right-1 w-1.5 h-1.5 rounded-full theme-active-dot ring-1 ring-white/60"></span>
           </div>
-          <span class="text-[10px] mt-0.5 tracking-tight" data-mm="ရောင်စဉ်" data-en="Theme">ရောင်စဉ်</span>
+          <span class="text-[10px] mt-0.5 tracking-tight" data-mm="ရောင်စဉ်" data-en="Theme" data-zh="主题" data-th="ธีม" data-ja="テーマ">ရောင်စဉ်</span>
         </button>
       `;
       if (isNew) {
         document.body.appendChild(nav);
+      }
+      if (window.I18n && typeof window.I18n.applyLanguage === 'function') {
+        window.I18n.applyLanguage(window.I18n.getLang());
       }
 
       document.body.classList.add('has-bottom-nav');

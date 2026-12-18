@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light dark">
 
   <!-- Critical Anti-FOUC & Anti-Flash Engine & Trusted Types Policy -->
-  <script src="js/theme-init.js?v=2.1"></script>
+  <script src="js/theme-init.js?v=11.1"></script>
   <style>
     /* Critical zero-latency base paint to completely eliminate theme and language flash */
     html { color-scheme: light dark; }
@@ -304,15 +304,15 @@
   <link rel="stylesheet" href="css/aos.css">
 
   <!-- Custom Editorial CSS (Minified for Fast Paint) -->
-  <link rel="stylesheet" href="css/custom.min.css?v=10.0">
+  <link rel="stylesheet" href="css/custom.min.css?v=11.1">
 
   <!-- Tailwind CSS Configuration Defined Before Script -->
   <script src="js/tailwind.min.js"></script>
   <script src="js/tailwind-config.js"></script>
-  <script defer src="js/theme.js"></script>
+  <script defer src="js/theme.js?v=11.1"></script>
   <!-- Telegram WebApp SDK & Mini App Controller (Deferred) -->
   <script defer src="https://telegram.org/js/telegram-web-app.js"></script>
-  <script defer src="js/telegram-webapp.js?v=9.8"></script>
+  <script defer src="js/telegram-webapp.js?v=11.2"></script>
   <link rel="alternate" type="application/rss+xml" title="Htet Official — RSS Feed" href="https://htet.uk/rss.xml">
 </head>
 <body class="bg-ivory text-charcoal min-h-screen flex flex-col font-sans">
@@ -330,13 +330,13 @@
     <div class="max-w-7xl mx-auto w-full flex items-center justify-between gap-2">
       <div class="flex items-center space-x-2 overflow-hidden text-left flex-1 min-w-0">
         <span class="w-2 h-2 rounded-full bg-white animate-pulse shrink-0"></span>
-        <span class="truncate font-medium">Htet Official App (Beta) — လက်ရှိတွင် စမ်းသပ်ဆဲကာလ ဖြစ်ပါသည်။ အကြံပြုချက်များနှင့် အမှားအယွင်းများ တွေ့ရှိပါက @htetmmofficial သို့ ဆက်သွယ်အသိပေးနိုင်ပါသည်။</span>
+        <span class="truncate font-medium" data-mm="Htet Official App (Beta) — လက်ရှိတွင် စမ်းသပ်ဆဲကာလ ဖြစ်ပါသည်။ အကြံပြုချက်များနှင့် အမှားအယွင်းများ တွေ့ရှိပါက @htetmmofficial သို့ ဆက်သွယ်အသိပေးနိုင်ပါသည်။" data-en="Htet Official App (Beta) — Currently in testing. Share feedback or bug reports via @htetmmofficial." data-zh="Htet Official App（测试版）— 目前正在测试中，欢迎通过 @htetmmofficial 反馈意见。" data-th="Htet Official App (Beta) — อยู่ในช่วงทดลองใช้งาน แจ้งข้อเสนอแนะได้ที่ @htetmmofficial" data-ja="Htet Official App (ベータ版) — 現在テスト中です。ご意見・不具合報告は @htetmmofficial まで。">Htet Official App (Beta) — လက်ရှိတွင် စမ်းသပ်ဆဲကာလ ဖြစ်ပါသည်။ အကြံပြုချက်များနှင့် အမှားအယွင်းများ တွေ့ရှိပါက @htetmmofficial သို့ ဆက်သွယ်အသိပေးနိုင်ပါသည်။</span>
       </div>
       <div class="flex items-center space-x-2 shrink-0">
-        <a href="downloads/htet-official.apk" download="htet-official.apk" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-full bg-white text-[#8A2B1D] hover:bg-cream font-bold text-[11px] flex items-center space-x-1 transition-all shadow-xs" aria-label="Android App ရယူရန်">
+        <a href="downloads/htet-official.apk" download="htet-official.apk" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-full bg-white text-[#8A2B1D] hover:bg-cream font-bold text-[11px] flex items-center space-x-1 transition-all shadow-xs" aria-label="Download Android App">
           <i class="ri-android-line text-xs"></i>
           <span class="hidden sm:inline">Android App</span>
-          <span>ရယူရန်</span>
+          <span data-mm="ရယူရန်" data-en="Get App" data-zh="下载应用" data-th="ดาวน์โหลด" data-ja="入手">ရယူရန်</span>
         </a>
         <button id="htet-announcement-close-btn" class="w-6 h-6 rounded-full hover:bg-black/20 flex items-center justify-center text-white transition-colors cursor-pointer" title="ပိတ်ရန်" aria-label="Close Announcement">
           <i class="ri-close-line text-sm"></i>
@@ -587,7 +587,7 @@
             <span class="w-7 h-7 rounded-lg bg-cream dark:bg-stone-800/80 border border-hairline/70 flex items-center justify-center text-muted group-hover:text-vermilion group-hover:bg-vermilion/10 transition-colors shrink-0">
               <i class="ri-translate-2 text-sm"></i>
             </span>
-            <span class="whitespace-nowrap text-[13px]" data-mm="ဘာသာပြန်စတူဒီယို" data-en="Translate">ဘာသာပြန်စတူဒီယို</span>
+            <span class="whitespace-nowrap text-[13px]" data-mm="ဘာသာပြန်စတူဒီယို" data-en="Translate" data-zh="翻译工作室" data-th="สตูดิโอแปลภาษา" data-ja="翻訳スタジオ">ဘာသာပြန်စတူဒီယို</span>
           </span>
           <span class="text-[10px] px-2 py-0.5 rounded-full bg-cream dark:bg-stone-800 text-muted font-mono font-bold shrink-0">Neural</span>
         </a>
@@ -2192,14 +2192,14 @@
   <script defer fetchpriority="low" src="js/confetti.browser.min.js"></script>
 
   <!-- Core Localization & PWA Engine -->
-  <script defer src="js/i18n.js"></script>
-  <script defer src="js/pwa.js"></script>
+  <script defer src="js/i18n.js?v=11.1"></script>
+  <script defer src="js/pwa.js?v=11.1"></script>
 
   <!-- Core Data Loader & Main Application Engine -->
   <script defer src="js/data-loader.js?v=10.1"></script>
   <script defer fetchpriority="low" src="js/burmesenlp.js"></script>
-  <script defer src="js/recommendation-engine.js"></script>
-  <script defer fetchpriority="high" src="js/main.js?v=10.0"></script>
+  <script defer src="js/recommendation-engine.js?v=11.1"></script>
+  <script defer fetchpriority="high" src="js/main.js?v=11.1"></script>
   <script defer fetchpriority="low" src="js/vocab-lookup.js"></script>
 </body>
 </html>

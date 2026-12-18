@@ -58,12 +58,22 @@
     document.documentElement.setAttribute('data-theme', 'light');
   }
 
-  // 2. Instant Language Restore (Never hide page)
+  // 2. Instant Language Restore (Supports ?lang= query param + saved preference, never hides page)
   try {
     var validLangs = ['mm', 'en', 'zh', 'th', 'ja'];
+    var urlLang = null;
+    try {
+      var params = new URLSearchParams(window.location.search);
+      urlLang = params.get('lang');
+    } catch(e) {}
     var savedLang = null;
     try { savedLang = localStorage.getItem('site_lang') || localStorage.getItem('preferred_language'); } catch(e) {}
-    var lang = (savedLang && validLangs.indexOf(savedLang) !== -1) ? savedLang : 'mm';
+    var lang = (urlLang && validLangs.indexOf(urlLang) !== -1)
+      ? urlLang
+      : ((savedLang && validLangs.indexOf(savedLang) !== -1) ? savedLang : 'mm');
+    if (urlLang && validLangs.indexOf(urlLang) !== -1) {
+      try { localStorage.setItem('site_lang', urlLang); } catch(e) {}
+    }
     
     document.documentElement.setAttribute('data-lang', lang);
     var htmlLangMap = { mm: 'my', en: 'en', zh: 'zh-Hans', th: 'th', ja: 'ja' };

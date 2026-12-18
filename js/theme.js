@@ -251,8 +251,8 @@
         }
       }, 350);
 
-      // Haptic feedback on touch devices
-      if (!silent && navigator.vibrate) {
+      // Haptic feedback only after user gesture activation
+      if (!silent && navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) {
         try { navigator.vibrate(15); } catch(e) {}
       }
 
@@ -260,8 +260,14 @@
       if (!silent && window.HtetUI && typeof window.HtetUI.showToast === 'function') {
         const lang = window.I18n ? window.I18n.getLang() : 'mm';
         const meta = THEME_METADATA[theme];
-        const msg = meta ? (lang === 'mm' ? `${meta.name_mm} သို့ ပြောင်းလဲပြီးပါပြီ ✓` : `${meta.name_en} Activated ✓`) : theme;
-        window.HtetUI.showToast(msg);
+        const suffixes = {
+          mm: `${meta?.name_mm || theme} သို့ ပြောင်းလဲပြီးပါပြီ ✓`,
+          en: `${meta?.name_en || theme} Activated ✓`,
+          zh: `已切换至 ${meta?.name_en || theme} ✓`,
+          th: `เปลี่ยนเป็นธีม ${meta?.name_en || theme} แล้ว ✓`,
+          ja: `${meta?.name_en || theme} に切り替えました ✓`
+        };
+        window.HtetUI.showToast(suffixes[lang] || suffixes.en);
       }
 
       // Sync active state in modal if open
