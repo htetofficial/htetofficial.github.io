@@ -572,10 +572,11 @@
       const html = items.map((item, idx) => {
         const art = item.article;
         const id = art.id || art.slug;
-        const title = (lang === 'mm') ? (art.title_mm || art.title_en) : (art.title_en || art.title_mm);
-        const excerpt = (lang === 'mm') ? (art.excerpt_mm || art.excerpt_en) : (art.excerpt_en || art.excerpt_mm);
-        const readTime = (lang === 'mm') ? (art.read_time_mm || '၁၂ မိနစ် ဖတ်ရှုရန်') : (art.read_time_en || '12 min read');
-        const cat = (lang === 'mm') ? (art.category_mm || art.category_en || 'ဆောင်းပါး') : (art.category_en || 'Article');
+        const code = String(lang || 'mm').toLowerCase();
+        const title = art[`title_${code}`] || art.title_en || art.title_mm || '';
+        const excerpt = art[`excerpt_${code}`] || art.excerpt_en || art.excerpt_mm || '';
+        const readTime = art[`read_time_${code}`] || (lang === 'mm' ? (art.read_time_mm || '၁၂ မိနစ် ဖတ်ရှုရန်') : (art.read_time_en || '12 min read'));
+        const cat = art[`category_${code}`] || (lang === 'mm' ? (art.category_mm || art.category_en || 'ဆောင်းပါး') : (art.category_en || 'Article'));
         const reasonText = this.getReasonLabel(item.reasonType, lang);
         const imgSrc = art.image || art.cover_image || '';
 
@@ -747,8 +748,9 @@
 
       const topRec = items[0].article;
       const lang = (window.I18n ? window.I18n.getLang() : 'mm');
-      const title = (lang === 'mm') ? (topRec.title_mm || topRec.title_en) : (topRec.title_en || topRec.title_mm);
-      const readTime = (lang === 'mm') ? (topRec.read_time_mm || '၁၂ မိနစ်') : (topRec.read_time_en || '12 min');
+      const code = String(lang || 'mm').toLowerCase();
+      const title = topRec[`title_${code}`] || topRec.title_en || topRec.title_mm || '';
+      const readTime = topRec[`read_time_${code}`] || (lang === 'mm' ? (topRec.read_time_mm || '၁၂ မိနစ်') : (topRec.read_time_en || '12 min'));
       const dismissStorageKey = `htet_upnext_dismissed_${currentArticle.id}`;
 
       const toast = document.createElement('aside');

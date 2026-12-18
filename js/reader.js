@@ -26,6 +26,23 @@
   const FONT_SIZE_KEY = 'reader_font_size';
   const DEFAULT_FONT_SIZE = 19; // px optimal for Pyidaungsu & Cormorant Garamond
 
+  function pickLang(obj, base, lang) {
+    if (!obj) return '';
+    const code = String(lang || 'mm').toLowerCase();
+    return obj[`${base}_${code}`] || obj[`${base}_en`] || obj[`${base}_mm`] || obj[base] || '';
+  }
+
+  function pickLangCats(obj, lang) {
+    if (!obj) return [];
+    const code = String(lang || 'mm').toLowerCase();
+    if (Array.isArray(obj[`categories_${code}`]) && obj[`categories_${code}`].length) return obj[`categories_${code}`];
+    if (obj[`category_${code}`]) return [obj[`category_${code}`]];
+    if (Array.isArray(obj.categories_en) && obj.categories_en.length) return obj.categories_en;
+    if (obj.category_en) return [obj.category_en];
+    if (Array.isArray(obj.categories_mm) && obj.categories_mm.length) return obj.categories_mm;
+    return obj.category_mm ? [obj.category_mm] : [];
+  }
+
   const Reader = {
     fontSize: DEFAULT_FONT_SIZE,
     articleData: null,
@@ -371,7 +388,8 @@
 
       const compareBtn = document.getElementById('article-bilingual-compare-btn');
       if (compareBtn) {
-        const hasBoth = Boolean(article.content_mm && article.content_en);
+        const targetCompareLang = (siteLang !== 'mm' && article[`content_${siteLang}`]) ? siteLang : 'en';
+        const hasBoth = Boolean(article.content_mm && article[`content_${targetCompareLang}`]);
         compareBtn.classList.toggle('hidden', !hasBoth);
         compareBtn.classList.toggle('inline-flex', hasBoth);
         if (!hasBoth) this.bilingualCompare = false;
@@ -386,14 +404,12 @@
       // Title & Excerpt
       const titleEl = document.getElementById('article-title');
       if (titleEl) {
-        titleEl.textContent = (lang === 'mm' ? (article.title_mm || article.title_en) : (article.title_en || article.title_mm)) || '';
+        titleEl.textContent = pickLang(article, 'title', lang) || '';
       }
 
       const categoryEl = document.getElementById('article-category');
       if (categoryEl) {
-        const primaryCats = (lang === 'mm')
-          ? (article.categories_mm || (article.category_mm ? [article.category_mm] : []))
-          : (article.categories_en || (article.category_en ? [article.category_en] : []));
+        const primaryCats = pickLangCats(article, lang);
         const secondaryCats = Array.isArray(article.secondary_categories) ? article.secondary_categories : [];
         const primaryHtml = primaryCats.map(c => `
           <a href="articles.html?category=${encodeURIComponent(c)}" class="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-cream dark:bg-stone-900 hover:bg-taupe-light text-charcoal border border-hairline text-xs font-sans-ui transition-colors shadow-2xs">
@@ -414,12 +430,12 @@
 
       const readTimeEl = document.getElementById('article-read-time');
       if (readTimeEl) {
-        readTimeEl.textContent = (lang === 'mm' ? (article.read_time_mm || article.read_time_en) : (article.read_time_en || article.read_time_mm)) || (lang === 'mm' ? '၁၂ မိနစ် ဖတ်ရှုရန်' : '12 min read');
+        readTimeEl.textContent = pickLang(article, 'read_time', lang) || (lang === 'mm' ? '၁၂ မိနစ် ဖတ်ရှုရန်' : '12 min read');
       }
 
       const excerptEl = document.getElementById('article-lead-excerpt');
       if (excerptEl) {
-        excerptEl.textContent = (lang === 'mm' ? (article.excerpt_mm || article.excerpt_en) : (article.excerpt_en || article.excerpt_mm)) || '';
+        excerptEl.textContent = pickLang(article, 'excerpt', lang) || '';
       }
 
       // Full Version PDF Action Banner
@@ -482,9 +498,9 @@
         const imgSrc = article.image || article.cover_image;
         if (imgSrc) {
           imgEl.src = imgSrc;
-          imgEl.alt = (lang === 'mm') ? article.title_mm : article.title_en;
+          imgEl.alt = pickLang(article, 'title', lang);
           if (imgCaption) {
-            imgCaption.textContent = (lang === 'mm') ? article.title_mm : article.title_en;
+            imgCaption.textContent = pickLang(article, 'title', lang);
           }
           imgWrapper.classList.remove('hidden');
         } else {
@@ -495,11 +511,18 @@
       // Body Content
       const contentContainer = document.getElementById('article-content-body');
       if (contentContainer) {
-        let bodyHtml = (lang === 'mm') ? (article.content_mm || article.content_en || '') : (article.content_en || article.content_mm || '');
-        const rawMeth = (lang === 'mm') ? (article.methodology_mm || article.methodology_en || '') : (article.methodology_en || article.methodology_mm || '');
+        let bodyHtml = pickLang(article, 'content', lang) || '';
+        const rawMeth = pickLang(article, 'methodology', lang) || '';
         const methHtml = this.formatMethodologyHtml(rawMeth);
         if (methHtml) {
-          bodyHtml = `<div class="callout-card callout-editorial mb-6"><p><strong>${lang === 'mm' ? '🔬 သုတေသန နည်းစနစ် (Research Methodology)' : '🔬 Research Methodology'}</strong></p>${methHtml}</div>` + bodyHtml;
+          const methTitles = {
+            mm: '🔬 သုတေသန နည်းစနစ် (Research Methodology)',
+            en: '🔬 Research Methodology',
+            zh: '🔬 研究方法论 (Research Methodology)',
+            th: '🔬 ระเบียบวิธีวิจัย (Research Methodology)',
+            ja: '🔬 研究方法論 (Research Methodology)'
+          };
+          bodyHtml = `<div class="callout-card callout-editorial mb-6"><p><strong>${methTitles[lang] || methTitles.en}</strong></p>${methHtml}</div>` + bodyHtml;
         }
         if (article._isPreview) {
           bodyHtml = `<div class="callout-card callout-amber mb-6"><p><strong>🔒 Private Draft Preview</strong> — Unlisted reviewer link (noindex).</p></div>` + bodyHtml;
@@ -521,11 +544,19 @@
           }).join('\n');
         }
 
-        if (this.bilingualCompare && article.content_mm && article.content_en) {
+        const targetCompareLang = (siteLang !== 'mm' && article[`content_${siteLang}`]) ? siteLang : 'en';
+        const targetCompareContent = article[`content_${targetCompareLang}`];
+        if (this.bilingualCompare && article.content_mm && targetCompareContent) {
+          const paneLabels = {
+            en: '🇬🇧 English Version',
+            zh: '🇨🇳 中文版本',
+            th: '🇹🇭 ฉบับภาษาไทย',
+            ja: '🇯🇵 日本語版'
+          };
           const mmPane = `<div class="space-y-4"><div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-cream border border-hairline text-[11px] font-bold font-sans-ui">🇲🇲 မြန်မာ (Original)</div><div>${article.content_mm}</div></div>`;
-          const enPane = `<div class="space-y-4"><div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-cream border border-hairline text-[11px] font-bold font-sans-ui">🇬🇧 English Version</div><div>${article.content_en}</div></div>`;
+          const targetPane = `<div class="space-y-4"><div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-cream border border-hairline text-[11px] font-bold font-sans-ui">${paneLabels[targetCompareLang] || paneLabels.en}</div><div>${targetCompareContent}</div></div>`;
           bodyHtml = (methHtml ? `<div class="callout-card callout-editorial mb-6"><p><strong>🔬 Research Methodology</strong></p>${methHtml}</div>` : '')
-            + `<div class="article-bilingual-compare-grid">${mmPane}${enPane}</div>`
+            + `<div class="article-bilingual-compare-grid">${mmPane}${targetPane}</div>`
             + (pubCardHtml || '');
         }
 
@@ -630,8 +661,8 @@
       const slug = article.id || article.slug || '';
       const cleanArticleUrl = `${baseUrl}article.html?id=${encodeURIComponent(slug)}`;
       const pageUrl = article.canonical_url || cleanArticleUrl;
-      const title = article.seo_title || (((lang === 'mm' ? (article.title_mm || article.title_en) : (article.title_en || article.title_mm)) || 'Htet Official') + ' | Htet Official');
-      const desc = (article.seo_description || (lang === 'mm' ? (article.excerpt_mm || article.excerpt_en) : (article.excerpt_en || article.excerpt_mm)) || '').trim();
+      const title = article.seo_title || ((pickLang(article, 'title', lang) || 'Htet Official') + ' | Htet Official');
+      const desc = (article.seo_description || pickLang(article, 'excerpt', lang) || '').trim();
       const rawImg = article.image || article.cover_image || 'assets/images/phoenix-from-ashes-cover.jpg';
       const imageUrl = rawImg.startsWith('http') ? rawImg : (baseUrl + rawImg.replace(/^\//, ''));
 
@@ -1626,13 +1657,11 @@
       }
 
       container.innerHTML = related.map(item => {
-        const cats = (lang === 'mm')
-          ? (item.categories_mm || (item.category_mm ? [item.category_mm] : []))
-          : (item.categories_en || (item.category_en ? [item.category_en] : []));
-        const author = (lang === 'mm') ? (item.author_mm || "ထက်မြတ်ဧကရီ") : (item.author_en || "Htet Myat Ekri");
-        const relTitle = (lang === 'mm' ? (item.title_mm || item.title_en) : (item.title_en || item.title_mm)) || '';
-        const relExcerpt = (lang === 'mm' ? (item.excerpt_mm || item.excerpt_en) : (item.excerpt_en || item.excerpt_mm)) || '';
-        const relReadTime = (lang === 'mm' ? (item.read_time_mm || item.read_time_en) : (item.read_time_en || item.read_time_mm)) || (lang === 'mm' ? '၁၂ မိနစ် ဖတ်ရှုရန်' : '12 min read');
+        const cats = pickLangCats(item, lang);
+        const author = pickLang(item, 'author', lang) || (lang === 'mm' ? 'ထက်မြတ်ဧကရီ' : 'Htet Myat Ekri');
+        const relTitle = pickLang(item, 'title', lang) || '';
+        const relExcerpt = pickLang(item, 'excerpt', lang) || '';
+        const relReadTime = pickLang(item, 'read_time', lang) || (lang === 'mm' ? '၁၂ မိနစ် ဖတ်ရှုရန်' : '12 min read');
 
         return `
           <a href="article.html?id=${item.id}" class="related-article-card glass-3d-card card-3d-interactive group block p-6 rounded-2xl border border-taupe-light hover:border-vermilion transition-all shadow-sm">
@@ -1716,8 +1745,8 @@
 
       let html = '';
       if (prev) {
-        const prevTitle = (lang === 'mm' ? (prev.title_mm || prev.title_en) : (prev.title_en || prev.title_mm)) || '';
-        const prevReadTime = (lang === 'mm' ? (prev.read_time_mm || prev.read_time_en) : (prev.read_time_en || prev.read_time_mm)) || (lang === 'mm' ? '၁၂ မိနစ် ဖတ်ရှုရန်' : '12 min read');
+        const prevTitle = pickLang(prev, 'title', lang) || '';
+        const prevReadTime = pickLang(prev, 'read_time', lang) || (lang === 'mm' ? '၁၂ မိနစ် ဖတ်ရှုရန်' : '12 min read');
         html += `
           <a href="article.html?id=${prev.slug || prev.id}" class="adjacent-article-card glass-3d-card card-3d-interactive group p-5 rounded-2xl border border-taupe-light hover:border-vermilion transition-all flex flex-col justify-between shadow-sm">
             <span class="text-[11px] font-sans-ui text-faint flex items-center space-x-1.5 mb-2">
@@ -1738,8 +1767,8 @@
       }
 
       if (next) {
-        const nextTitle = (lang === 'mm' ? (next.title_mm || next.title_en) : (next.title_en || next.title_mm)) || '';
-        const nextReadTime = (lang === 'mm' ? (next.read_time_mm || next.read_time_en) : (next.read_time_en || next.read_time_mm)) || (lang === 'mm' ? '၁၂ မိနစ် ဖတ်ရှုရန်' : '12 min read');
+        const nextTitle = pickLang(next, 'title', lang) || '';
+        const nextReadTime = pickLang(next, 'read_time', lang) || (lang === 'mm' ? '၁၂ မိနစ် ဖတ်ရှုရန်' : '12 min read');
         html += `
           <a href="article.html?id=${next.slug || next.id}" class="adjacent-article-card glass-3d-card card-3d-interactive group p-5 rounded-2xl border border-taupe-light hover:border-vermilion transition-all flex flex-col justify-between items-end text-right shadow-sm">
             <span class="text-[11px] font-sans-ui text-faint flex items-center space-x-1.5 mb-2">
@@ -2144,8 +2173,8 @@
       if (!this.articleData) return;
       const article = this.articleData;
       const lang = window.I18n ? window.I18n.getLang() : 'mm';
-      const title = lang === 'mm' ? article.title_mm : article.title_en;
-      const content = lang === 'mm' ? article.content_mm : article.content_en;
+      const title = pickLang(article, 'title', lang);
+      const content = pickLang(article, 'content', lang);
 
       if (type === 'pdf') {
         if (article.pdf_file) {

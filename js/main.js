@@ -8,6 +8,23 @@
 (function() {
   'use strict';
 
+  function pickLang(obj, base, lang) {
+    if (!obj) return '';
+    const code = String(lang || 'mm').toLowerCase();
+    return obj[`${base}_${code}`] || obj[`${base}_en`] || obj[`${base}_mm`] || obj[base] || '';
+  }
+
+  function pickLangCats(obj, lang) {
+    if (!obj) return [];
+    const code = String(lang || 'mm').toLowerCase();
+    if (Array.isArray(obj[`categories_${code}`]) && obj[`categories_${code}`].length) return obj[`categories_${code}`];
+    if (obj[`category_${code}`]) return [obj[`category_${code}`]];
+    if (Array.isArray(obj.categories_en) && obj.categories_en.length) return obj.categories_en;
+    if (obj.category_en) return [obj.category_en];
+    if (Array.isArray(obj.categories_mm) && obj.categories_mm.length) return obj.categories_mm;
+    return obj.category_mm ? [obj.category_mm] : [];
+  }
+
   // Global fallbacks for interactive slide gallery and checklist
   window.setSlide = window.setSlide || function(n) {
     if (window.Reader && typeof window.Reader.setSlide === 'function') {
@@ -644,9 +661,9 @@
       }
 
       itemsContainer.innerHTML = savedArticles.map(a => {
-        const catStr = (lang === 'mm' ? (a.category_mm || a.category_en) : (a.category_en || a.category_mm)) || '';
-        const titleStr = (lang === 'mm' ? (a.title_mm || a.title_en) : (a.title_en || a.title_mm)) || '';
-        const readTimeStr = (lang === 'mm' ? (a.read_time_mm || a.read_time_en) : (a.read_time_en || a.read_time_mm)) || (lang === 'mm' ? '၁၂ မိနစ်' : '12 min');
+        const catStr = pickLang(a, 'category', lang) || '';
+        const titleStr = pickLang(a, 'title', lang) || '';
+        const readTimeStr = pickLang(a, 'read_time', lang) || (lang === 'mm' ? '၁၂ မိနစ်' : '12 min');
 
         return `
         <div class="p-3.5 rounded-xl border border-hairline bg-ivory hover:border-vermilion/50 transition-all flex items-start justify-between group">
@@ -853,12 +870,12 @@
 
         // Match articles
         const matchedArticles = articles.filter(a => {
-          const t = `${a.title_mm || ''} ${a.title_en || ''} ${a.excerpt_mm || ''} ${a.excerpt_en || ''} ${(a.tags || []).join(' ')}`.toLowerCase();
+          const t = `${a.title_mm || ''} ${a.title_en || ''} ${a.title_zh || ''} ${a.title_th || ''} ${a.title_ja || ''} ${a.excerpt_mm || ''} ${a.excerpt_en || ''} ${(a.tags || []).join(' ')}`.toLowerCase();
           return t.includes(query);
         }).map(a => ({
           type: 'Essay',
-          title: (lang === 'mm' ? (a.title_mm || a.title_en) : (a.title_en || a.title_mm)) || '',
-          subtitle: (lang === 'mm' ? (a.category_mm || a.category_en) : (a.category_en || a.category_mm)) || '',
+          title: pickLang(a, 'title', lang) || '',
+          subtitle: pickLang(a, 'category', lang) || '',
           url: `article.html?id=${a.id || a.slug}`,
           icon: 'ri-article-line'
         }));
@@ -877,11 +894,11 @@
 
         // Match posts
         const matchedPosts = posts.filter(p => {
-          const postText = `${p.title_mm || ''} ${p.title_en || ''} ${p.content_mm || ''} ${p.content_en || ''} ${p.category_mm || ''} ${p.category_en || ''}`.toLowerCase();
+          const postText = `${p.title_mm || ''} ${p.title_en || ''} ${p.title_zh || ''} ${p.title_th || ''} ${p.title_ja || ''} ${p.content_mm || ''} ${p.content_en || ''} ${p.category_mm || ''} ${p.category_en || ''}`.toLowerCase();
           return postText.includes(query);
         }).map(p => {
-          const postTitle = (lang === 'mm' ? (p.title_mm || p.title_en) : (p.title_en || p.title_mm));
-          const postContent = (lang === 'mm' ? (p.content_mm || p.content_en) : (p.content_en || p.content_mm)) || '';
+          const postTitle = pickLang(p, 'title', lang);
+          const postContent = pickLang(p, 'content', lang) || '';
           return {
             type: 'Journal',
             title: postTitle ? postTitle : (postContent.slice(0, 60) + '...'),
@@ -1822,14 +1839,12 @@
       listContainer.innerHTML = filtered.map((article, idx) => {
         const isSaved = BookmarkSystem.isBookmarked(article.id);
         const iconClass = isSaved ? "ri-bookmark-3-fill text-vermilion" : "ri-bookmark-3-line text-faint";
-        const cats = (lang === "mm")
-          ? (article.categories_mm || (article.category_mm ? [article.category_mm] : []))
-          : (article.categories_en || (article.category_en ? [article.category_en] : []));
-        const author = (lang === "mm") ? (article.author_mm || article.author || "ထက် (Htet)") : (article.author_en || article.author || "Htet");
-        const citationsCount = Array.isArray(article.citations) ? article.citations.length : 0;
-        const titleText = (lang === "mm" ? (article.title_mm || article.title_en) : (article.title_en || article.title_mm)) || "";
-        const excerptText = (lang === "mm" ? (article.excerpt_mm || article.excerpt_en) : (article.excerpt_en || article.excerpt_mm)) || "";
-        const readTimeText = lang === "mm" ? (article.read_time_mm || `${parseReadMinutes(article)} မိနစ် ဖတ်ရှုရန်`) : (article.read_time_en || `${parseReadMinutes(article)} min read`);
+        const cats = pickLangCats(article, lang);
+        const author = pickLang(article, 'author', lang) || (lang === "mm" ? "ထက် (Htet)" : "Htet");
+        const citationsCount = Array.isArray(article.citations) ? article.citations.length : (Array.isArray(article.references) ? article.references.length : 0);
+        const titleText = pickLang(article, 'title', lang) || "";
+        const excerptText = pickLang(article, 'excerpt', lang) || "";
+        const readTimeText = pickLang(article, 'read_time', lang) || (lang === "mm" ? `${parseReadMinutes(article)} မိနစ် ဖတ်ရှုရန်` : `${parseReadMinutes(article)} min read`);
         const imgSrc = article.image || article.cover_image || "";
         const primaryIds = getArticlePrimaryIds(article);
         const primaryBadgeLabel = primaryLabelMap.get(primaryIds[0]) || "";
@@ -2405,7 +2420,7 @@
     }
     const rawPosts = (await window.HtetData.getPosts()) || [];
 
-    // Normalize Articles (25 items)
+    // Normalize Articles
     const articlesList = rawArticles.map(a => ({
       id: a.id || a.slug,
       slug: a.slug || a.id,
@@ -2413,10 +2428,24 @@
       date: a.date || '2025-09-01',
       title_mm: a.title_mm || a.title || '',
       title_en: a.title_en || a.title || '',
+      title_zh: a.title_zh || '',
+      title_th: a.title_th || '',
+      title_ja: a.title_ja || '',
       excerpt_mm: a.excerpt_mm || '',
       excerpt_en: a.excerpt_en || '',
+      excerpt_zh: a.excerpt_zh || '',
+      excerpt_th: a.excerpt_th || '',
+      excerpt_ja: a.excerpt_ja || '',
       category_mm: a.category || a.category_mm || 'ဆောင်းပါးနှင့် စာတမ်း',
       category_en: a.category_en || 'Research Article',
+      category_zh: a.category_zh || '',
+      category_th: a.category_th || '',
+      category_ja: a.category_ja || '',
+      read_time_mm: a.read_time_mm || '',
+      read_time_en: a.read_time_en || '',
+      read_time_zh: a.read_time_zh || '',
+      read_time_th: a.read_time_th || '',
+      read_time_ja: a.read_time_ja || '',
       image: a.image || '',
       reading_time: a.reading_time || 5,
       tags: a.tags || [],
@@ -2487,10 +2516,19 @@
         date: p.date || '2025-08-31',
         title_mm: p.title_mm || '',
         title_en: p.title_en || '',
+        title_zh: p.title_zh || '',
+        title_th: p.title_th || '',
+        title_ja: p.title_ja || '',
         content_mm: p.content_mm || '',
         content_en: p.content_en || '',
+        content_zh: p.content_zh || '',
+        content_th: p.content_th || '',
+        content_ja: p.content_ja || '',
         category_mm: p.category_mm || (isPoem ? 'အချစ်ကဗျာနှင့် စာလွှာ' : (isActivism ? 'လှုပ်ရှားမှုနှင့် ထုတ်ပြန်ချက်' : 'အတွေးမှတ်စု')),
         category_en: p.category_en || (isPoem ? 'Poetry & Letters' : (isActivism ? 'Activism & Statement' : 'Micro-Note')),
+        category_zh: p.category_zh || '',
+        category_th: p.category_th || '',
+        category_ja: p.category_ja || '',
         location_mm: p.location_mm || 'ရန်ကုန်',
         location_en: p.location_en || 'Yangon',
         image: p.image || '',
@@ -2914,7 +2952,7 @@
           </div>
         `;
       } else if (isArticle) {
-        const excerptText = (lang === 'en' && item.excerpt_en) ? item.excerpt_en : item.excerpt_mm;
+        const excerptText = pickLang(item, 'excerpt', lang);
         modalBody.innerHTML = `
           <div class="space-y-5 animate-modal-content">
             ${item.image ? `
@@ -2924,7 +2962,7 @@
 
             <div class="space-y-2">
               <h2 id="modal-post-title" class="font-serif-editorial text-2xl sm:text-3xl font-bold text-charcoal leading-snug">
-                ${(lang === 'en' && item.title_en) ? item.title_en : item.title_mm}
+                ${pickLang(item, 'title', lang)}
               </h2>
               <div class="flex flex-wrap items-center gap-3 text-xs text-muted font-sans-ui">
                 <span class="flex items-center space-x-1">
@@ -2970,12 +3008,12 @@
         `;
       } else {
         // Micro-Note or Activism
-        const contentText = (lang === 'en' && item.content_en) ? item.content_en : item.content_mm;
+        const contentText = pickLang(item, 'content', lang);
         modalBody.innerHTML = `
           <div class="space-y-5 animate-modal-content">
             <div class="space-y-2">
               <h2 id="modal-post-title" class="font-serif-editorial text-2xl sm:text-3xl font-bold text-charcoal leading-snug">
-                ${(lang === 'en' && item.title_en) ? item.title_en : item.title_mm}
+                ${pickLang(item, 'title', lang)}
               </h2>
               <div class="flex items-center space-x-2 text-xs text-muted font-sans-ui">
                 <i class="ri-map-pin-line text-vermilion"></i>
@@ -3210,8 +3248,8 @@
           badgeClass = "bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300 border-blue-300 dark:border-blue-800";
           cardBorder = "border-blue-500/30 hover:border-blue-500/60";
           cardBg = "bg-gradient-to-br from-blue-500/5 via-card to-blue-500/10";
-          title = (lang === "en" && item.title_en) ? item.title_en : item.title_mm;
-          excerpt = (lang === "en" && item.excerpt_en) ? item.excerpt_en : item.excerpt_mm;
+          title = pickLang(item, "title", lang);
+          excerpt = pickLang(item, "excerpt", lang);
           buttonLabel = lang === "mm" ? "ဆောင်းပါး ဖတ်ရန်" : "Read Article";
           buttonClass = "bg-blue-600 hover:bg-blue-700 text-white";
         } else {
@@ -3219,8 +3257,8 @@
           badgeClass = "bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-300 border-purple-300 dark:border-purple-800";
           cardBorder = "border-purple-500/30 hover:border-purple-500/60";
           cardBg = "bg-gradient-to-br from-purple-500/5 via-card to-purple-500/10";
-          title = (lang === "en" && item.title_en) ? item.title_en : item.title_mm;
-          const cleanText = ((lang === "en" && item.content_en) ? item.content_en : item.content_mm).replace(/[#*]/g, "");
+          title = pickLang(item, "title", lang);
+          const cleanText = (pickLang(item, "content", lang) || "").replace(/[#*]/g, "");
           excerpt = cleanText.split("\n").filter(Boolean).slice(0, 3).join(" ");
           buttonLabel = lang === "mm" ? "မှတ်စု ဖတ်ရန်" : "Read Dispatch";
           buttonClass = "bg-purple-600 hover:bg-purple-700 text-white";
@@ -4134,45 +4172,45 @@
       if (item.feedType === "article") {
         const titleLink = card.querySelector("h3 a, h3 button");
         if (titleLink) {
-          titleLink.textContent = willShowOriginal ? (item.title_mm || item.title_en) : (item.title_en || item.title_mm);
+          titleLink.textContent = willShowOriginal ? (item.title_mm || item.title_en) : pickLang(item, "title", siteLang === "mm" ? "en" : siteLang);
         }
         const excerptEl = card.querySelector(".expandable-text, p.font-sans-ui");
         if (excerptEl) {
-          excerptEl.textContent = willShowOriginal ? (item.excerpt_mm || item.excerpt_en) : (item.excerpt_en || item.excerpt_mm);
+          excerptEl.textContent = willShowOriginal ? (item.excerpt_mm || item.excerpt_en) : pickLang(item, "excerpt", siteLang === "mm" ? "en" : siteLang);
         }
       }
       // 2. Quote
       else if (item.feedType === "quote") {
         const quoteEl = card.querySelector(".expandable-quote, blockquote");
         if (quoteEl) {
-          const transQuote = item.quote_en || item.quote_zh || item.quote_ja || item.quote_th || item.quote_mm;
+          const transQuote = pickLang(item, "quote", siteLang === "mm" ? "en" : siteLang) || item.quote_en || item.quote_zh || item.quote_ja || item.quote_th || item.quote_mm;
           quoteEl.textContent = willShowOriginal ? item.quote_mm : transQuote;
         }
         const topicEl = card.querySelector(".inline-flex span:last-child");
         if (topicEl && (item.topic_mm || item.topic_en)) {
-          topicEl.textContent = willShowOriginal ? (item.topic_mm || item.topic_en) : (item.topic_en || item.topic_mm);
+          topicEl.textContent = willShowOriginal ? (item.topic_mm || item.topic_en) : pickLang(item, "topic", siteLang === "mm" ? "en" : siteLang);
         }
       }
       // 3. Poetry
       else if (item.feedType === "poetry") {
         const titleEl = card.querySelector("h3 span:first-child, h3");
         if (titleEl) {
-          titleEl.textContent = willShowOriginal ? item.title_mm : (item.title_en || item.title_mm);
+          titleEl.textContent = willShowOriginal ? item.title_mm : pickLang(item, "title", siteLang === "mm" ? "en" : siteLang);
         }
         const contentEl = card.querySelector(".expandable-content, .font-serif.italic");
         if (contentEl) {
-          contentEl.textContent = willShowOriginal ? item.content_mm : (item.content_en || item.content_mm);
+          contentEl.textContent = willShowOriginal ? item.content_mm : pickLang(item, "content", siteLang === "mm" ? "en" : siteLang);
         }
       }
       // 4. Note / Activism
       else {
         const titleEl = card.querySelector("h3");
         if (titleEl) {
-          titleEl.textContent = willShowOriginal ? item.title_mm : (item.title_en || item.title_mm);
+          titleEl.textContent = willShowOriginal ? item.title_mm : pickLang(item, "title", siteLang === "mm" ? "en" : siteLang);
         }
         const contentEl = card.querySelector(".expandable-content, p.leading-relaxed");
         if (contentEl) {
-          contentEl.textContent = willShowOriginal ? item.content_mm : (item.content_en || item.content_mm);
+          contentEl.textContent = willShowOriginal ? item.content_mm : pickLang(item, "content", siteLang === "mm" ? "en" : siteLang);
         }
       }
 
@@ -5359,11 +5397,11 @@
       }
 
       listContainer.innerHTML = filteredPubs.map((p, idx) => {
-        const typeStr = (lang === 'mm' ? (p.type_mm || p.type_en) : (p.type_en || p.type_mm)) || (lang === 'mm' ? 'သုတေသန စာတမ်း' : 'Research Monograph');
+        const typeStr = pickLang(p, 'type', lang) || (lang === 'mm' ? 'သုတေသန စာတမ်း' : 'Research Monograph');
         const yearStr = p.year || '2026';
-        const pagesStr = p.pages || (lang === 'mm' ? 'စာတမ်းအပြည့်အစုံ' : 'Full Monograph');
-        const titleStr = (lang === 'mm' ? (p.title_mm || p.title_en) : (p.title_en || p.title_mm)) || '';
-        const abstractStr = (lang === 'mm' ? (p.abstract_mm || p.abstract_en) : (p.abstract_en || p.abstract_mm)) || '';
+        const pagesStr = pickLang(p, 'pages', lang) || p.pages || (lang === 'mm' ? 'စာတမ်းအပြည့်အစုံ' : 'Full Monograph');
+        const titleStr = pickLang(p, 'title', lang) || '';
+        const abstractStr = pickLang(p, 'abstract', lang) || '';
 
         const artLink = p.article_link || p.read_link;
         const pdfFile = p.pdf_file || (p.pdf ? (p.pdf.startsWith('downloads/') ? p.pdf : 'downloads/' + p.pdf) : null);
@@ -6286,14 +6324,12 @@
 
         container.innerHTML = featured.map((art, idx) => {
           const id = art.id || art.slug;
-          const title = (lang === 'mm') ? (art.title_mm || art.title_en) : (art.title_en || art.title_mm);
-          const excerpt = (lang === 'mm') ? (art.excerpt_mm || art.excerpt_en) : (art.excerpt_en || art.excerpt_mm);
-          const cat = (lang === 'mm')
-            ? (art.category_mm || art.category_en || 'ဆောင်းပါးနှင့် စာတမ်း')
-            : (art.category_en || art.category_mm || 'Research Article');
-          const readTime = (lang === 'mm')
-            ? (art.read_time_mm || (art.reading_time ? `${toBurmeseDigits(parseInt(art.reading_time) || 6)} မိနစ် ဖတ်ရှုရန်` : '၁၂ မိနစ် ဖတ်ရှုရန်'))
-            : (art.read_time_en || art.reading_time || '12 min read');
+          const title = pickLang(art, 'title', lang);
+          const excerpt = pickLang(art, 'excerpt', lang);
+          const cat = pickLang(art, 'category', lang) || (lang === 'mm' ? 'ဆောင်းပါးနှင့် စာတမ်း' : 'Research Article');
+          const readTime = pickLang(art, 'read_time', lang) || (lang === 'mm'
+            ? (art.reading_time ? `${toBurmeseDigits(parseInt(art.reading_time) || 6)} မိနစ် ဖတ်ရှုရန်` : '၁၂ မိနစ် ဖတ်ရှုရန်')
+            : (art.reading_time || '12 min read'));
           const citationsCount = Array.isArray(art.citations) ? art.citations.length : (Array.isArray(art.references) ? art.references.length : 0);
           const citationsLabel = (lang === 'mm')
             ? `${toBurmeseDigits(citationsCount)} စာကိုး`
