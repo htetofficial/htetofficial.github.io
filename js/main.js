@@ -627,11 +627,17 @@
             <!-- Items injected dynamically -->
           </div>
 
-          <div class="pt-4 border-t border-hairline flex items-center justify-between text-xs text-muted">
-            <button id="clear-all-bookmarks" class="text-faint hover:text-vermilion transition-colors">
-              <i class="ri-delete-bin-line"></i> <span data-mm="အားလုံးရှင်းလင်းရန်" data-en="Clear All">အားလုံးရှင်းလင်းရန်</span>
-            </button>
-            <span class="text-faint text-[11px]" id="bookmarks-count-footer">0 articles</span>
+          <div class="pt-3 border-t border-hairline space-y-2.5 text-xs text-muted">
+            <a href="library.html" class="w-full py-2 px-3 rounded-xl bg-vermilion/10 hover:bg-vermilion text-vermilion hover:text-white border border-vermilion/25 font-bold flex items-center justify-between transition-all">
+              <span class="flex items-center gap-1.5"><i class="ri-book-shelf-line"></i> <span data-mm="စာဖတ်သူ စာကြည့်တိုက် အပြည့်အစုံ" data-en="Open Full Reader Library">Open Full Reader Library</span></span>
+              <i class="ri-arrow-right-line"></i>
+            </a>
+            <div class="flex items-center justify-between">
+              <button id="clear-all-bookmarks" class="text-faint hover:text-vermilion transition-colors">
+                <i class="ri-delete-bin-line"></i> <span data-mm="အားလုံးရှင်းလင်းရန်" data-en="Clear All">အားလုံးရှင်းလင်းရန်</span>
+              </button>
+              <span class="text-faint text-[11px]" id="bookmarks-count-footer">0 articles</span>
+            </div>
           </div>
         </div>
       `;
@@ -5478,6 +5484,10 @@
                 <i class="ri-double-quotes-l text-vermilion shrink-0"></i>
                 <span data-mm="ကိုးကားချက်" data-en="Cite">ကိုးကားချက်</span>
               </button>
+              <button data-save-book="${p.id}" class="btn-3d-tactile px-3 py-2 rounded-xl bg-cream hover:bg-taupe-light text-charcoal font-medium flex items-center space-x-1.5 transition-colors border border-hairline shadow-2xs" title="Save to Personal Library">
+                <i class="ri-bookmark-line text-vermilion shrink-0"></i>
+                <span data-mm="စာကြည့်တိုက်ထဲသိမ်းရန်" data-en="Save Book">Save Book</span>
+              </button>
               ${mdHref ? `
                 <a href="${mdHref}" download class="btn-3d-tactile px-2.5 py-2 rounded-xl bg-cream hover:bg-taupe-light text-muted hover:text-charcoal font-medium flex items-center space-x-1 transition-colors border border-hairline text-xs" title="Markdown Source">
                   <i class="ri-markdown-line text-vermilion shrink-0"></i>
@@ -5511,6 +5521,41 @@
             }, 10);
             document.body.classList.add('overflow-hidden');
           }
+        });
+      });
+
+      // Attach Save Book handlers (Personal Library Sync)
+      const refreshBookBtns = () => {
+        let saved = [];
+        try { saved = window.HtetReaderAccount ? window.HtetReaderAccount.getSavedBookIds() : (JSON.parse(localStorage.getItem('htet_saved_books_v1') || '[]') || []); } catch {}
+        listContainer.querySelectorAll('[data-save-book]').forEach(btn => {
+          const bid = btn.getAttribute('data-save-book');
+          const isSaved = saved.includes(bid);
+          const icon = btn.querySelector('i');
+          const span = btn.querySelector('span');
+          if (icon) icon.className = isSaved ? 'ri-bookmark-fill text-vermilion shrink-0' : 'ri-bookmark-line text-vermilion shrink-0';
+          if (span) span.textContent = isSaved ? (lang === 'mm' ? 'သိမ်းပြီး ✓' : 'Saved ✓') : (lang === 'mm' ? 'စာကြည့်တိုက်ထဲသိမ်းရန်' : 'Save Book');
+        });
+      };
+      refreshBookBtns();
+      listContainer.querySelectorAll('[data-save-book]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const bid = btn.getAttribute('data-save-book');
+          if (!bid) return;
+          let added = false;
+          if (window.HtetReaderAccount) {
+            added = window.HtetReaderAccount.toggleSavedBook(bid);
+          } else {
+            let list = [];
+            try { list = JSON.parse(localStorage.getItem('htet_saved_books_v1') || '[]') || []; } catch {}
+            const idx = list.indexOf(bid);
+            added = idx === -1;
+            if (added) list.unshift(bid);
+            else list.splice(idx, 1);
+            try { localStorage.setItem('htet_saved_books_v1', JSON.stringify(list)); } catch {}
+          }
+          refreshBookBtns();
+          showToast(added ? (lang === 'mm' ? 'စာအုပ်ကို စာကြည့်တိုက်ထဲ သိမ်းဆည်းလိုက်ပါပြီ ✓' : 'Book saved to Personal Library ✓') : (lang === 'mm' ? 'စာကြည့်တိုက်မှ ဖယ်ရှားလိုက်ပါပြီ' : 'Removed from Personal Library'));
         });
       });
     }
@@ -5776,7 +5821,17 @@
     }
 
     function ensureHeaderButtonAndModal() {
-      const bookmarkBtn = document.getElementById('bookmark-drawer-toggle') || document.getElementById('open-reading-drawer') || document.querySelector('[aria-label*="Reading List"], [aria-label*="Saved"], [title*="Saved"]');
+      const bookmarkBtn = document.getElementById('bookmark-drawer-toggle') || document.getElementById('open-reading-drawer') || document.getElementById('reading-list-trigger') || document.querySelector('[aria-label*="Reading List"], [aria-label*="Saved"], [title*="Saved"]');
+      if (bookmarkBtn && !document.getElementById('htet-header-library-btn')) {
+        const libLink = document.createElement('a');
+        libLink.id = 'htet-header-library-btn';
+        libLink.href = 'library.html';
+        libLink.className = 'nav-util-btn w-8 h-8 rounded-full border border-hairline/80 bg-cream/60 dark:bg-stone-900/50 text-charcoal hover:text-vermilion hover:border-vermilion/50 transition-all flex items-center justify-center shadow-xs shrink-0';
+        libLink.title = 'Reader Space & Personal Library (စာဖတ်သူ စာကြည့်တိုက်)';
+        libLink.setAttribute('aria-label', 'Personal Library & Reader Services');
+        libLink.innerHTML = '<i class="ri-book-shelf-line text-sm" aria-hidden="true"></i>';
+        bookmarkBtn.parentNode?.insertBefore(libLink, bookmarkBtn);
+      }
       if (bookmarkBtn && !document.getElementById('htet-header-tg-profile-btn')) {
         const btn = document.createElement('button');
         btn.id = 'htet-header-tg-profile-btn';
@@ -5788,19 +5843,28 @@
         bookmarkBtn.parentNode?.insertBefore(btn, bookmarkBtn);
       }
 
+      const mobileNav = document.querySelector('#mobile-menu-drawer nav');
+      if (mobileNav && !mobileNav.querySelector('a[href="library.html"]')) {
+        const mLib = document.createElement('a');
+        mLib.href = 'library.html';
+        mLib.className = 'flex items-center space-x-3 px-4 py-3 rounded-xl text-charcoal/85 hover:text-vermilion hover:bg-cream font-medium transition-all';
+        mLib.innerHTML = '<i class="ri-book-shelf-line text-lg text-vermilion"></i><span data-mm="စာဖတ်သူ စာကြည့်တိုက်" data-en="Reader Library" data-zh="个人图书馆" data-th="ห้องสมุดส่วนตัว" data-ja="ライブラリ">စာဖတ်သူ စာကြည့်တိုက်</span>';
+        mobileNav.appendChild(mLib);
+      }
+
       if (!document.getElementById('htet-reader-profile-modal')) {
         const modal = document.createElement('div');
         modal.id = 'htet-reader-profile-modal';
         modal.className = 'hidden fixed inset-0 flex items-center justify-center p-4';
         modal.style.cssText = 'z-index: 99999; background: rgba(15, 23, 42, 0.58); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);';
         modal.innerHTML = `
-          <div class="w-full max-w-md rounded-3xl bg-card border border-hairline shadow-2xl p-6 space-y-4 text-xs font-sans-ui relative" style="background: var(--bg-card, #ffffff); color: var(--text-charcoal, #1f1b18);">
+          <div class="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-3xl bg-card border border-hairline shadow-2xl p-5 sm:p-6 space-y-4 text-xs font-sans-ui relative" style="background: var(--bg-card, #ffffff); color: var(--text-charcoal, #1f1b18);">
             <div class="flex items-center justify-between gap-2 pb-3 border-b border-hairline">
               <div class="flex items-center gap-2">
                 <span class="w-8 h-8 rounded-full flex items-center justify-center text-base" style="background: rgba(34, 158, 217, 0.14); color: #1d93d2;"><i class="ri-telegram-fill"></i></span>
                 <div>
-                  <h3 class="font-serif-editorial text-base font-bold text-charcoal">Telegram Reader Profile</h3>
-                  <p class="text-[11px] text-muted">Sync Bookmarks, Language &amp; Topic Alerts</p>
+                  <h3 class="font-serif-editorial text-base font-bold text-charcoal">Reader Account &amp; Services</h3>
+                  <p class="text-[11px] text-muted">Sync Library, Highlights, Reading Paths &amp; Digest</p>
                 </div>
               </div>
               <button type="button" id="btn-close-reader-modal" class="p-1.5 rounded-lg hover:bg-cream text-muted cursor-pointer"><i class="ri-close-line text-lg"></i></button>
@@ -5816,12 +5880,45 @@
       document.getElementById('btn-open-tg-reader-modal')?.addEventListener('click', openReaderModal);
     }
 
+    function collectLocalAccountSnapshot() {
+      let savedBooks = [];
+      let prefs = { displayName: '', bio: '', email: '', digestEnabled: false };
+      let pathProgress = {};
+      let history = [];
+      const notes = {};
+      try { savedBooks = JSON.parse(localStorage.getItem('htet_saved_books_v1') || '[]') || []; } catch {}
+      try { prefs = { ...prefs, ...(JSON.parse(localStorage.getItem('htet_reader_local_prefs_v1') || '{}') || {}) }; } catch {}
+      try { pathProgress = JSON.parse(localStorage.getItem('htet_reading_paths_v1') || '{}') || {}; } catch {}
+      try { history = (JSON.parse(localStorage.getItem('htet_recommend_affinity_v2') || '{}') || {}).history || []; } catch {}
+      try {
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && k.startsWith('htet_reader_notes_v1_')) {
+            const arr = JSON.parse(localStorage.getItem(k) || '[]');
+            if (Array.isArray(arr) && arr.length) notes[k.slice('htet_reader_notes_v1_'.length)] = arr;
+          }
+        }
+      } catch {}
+      return { savedBooks, prefs, pathProgress, history, notes };
+    }
+
     function syncReaderBookmarksToCloud() {
       if (!readerState.authenticated) return;
+      if (window.HtetReaderAccount) {
+        window.HtetReaderAccount.syncToCloud().then(p => { if (p) readerState.profile = p; }).catch(() => {});
+        return;
+      }
       const localBms = BookmarkSystem.getBookmarks();
+      const snap = collectLocalAccountSnapshot();
       readerFetch('/api/reader/profile', {
         method: 'POST',
-        body: JSON.stringify({ bookmarks: localBms })
+        body: JSON.stringify({
+          bookmarks: localBms,
+          savedBooks: snap.savedBooks,
+          notes: snap.notes,
+          history: snap.history.slice(0, 120),
+          pathProgress: snap.pathProgress
+        })
       }).then(r => { if (r.profile) readerState.profile = r.profile; }).catch(() => {});
     }
 
@@ -5883,6 +5980,21 @@
           <div class="space-y-1.5 pt-0.5 text-center">
             <div id="tg-widget-slot" class="flex justify-center min-h-[38px]"></div>
             <p class="text-[10px] text-muted">Widget မပေါ်ပါက Method 1 (Open Telegram) သို့မဟုတ် Method 2 (Access Code) ဖြင့် တိုက်ရိုက် ဝင်ရောက်နိုင်ပါသည်။</p>
+          </div>
+          <div class="p-3 rounded-2xl border border-hairline bg-cream/70 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-charcoal">📚 Reader Library &amp; 8 Services (No Login Required)</span>
+              <a href="library.html" class="text-vermilion font-bold hover:underline">Open Hub →</a>
+            </div>
+            <div class="grid grid-cols-4 gap-1.5 text-[10px]">
+              <a href="library.html#library" class="p-1.5 rounded-lg bg-card border border-hairline text-center hover:border-vermilion/40 font-semibold">📚 Library</a>
+              <a href="library.html#highlights" class="p-1.5 rounded-lg bg-card border border-hairline text-center hover:border-vermilion/40 font-semibold">✍️ Notes</a>
+              <a href="library.html#paths" class="p-1.5 rounded-lg bg-card border border-hairline text-center hover:border-vermilion/40 font-semibold">🧭 Paths</a>
+              <a href="library.html#audio" class="p-1.5 rounded-lg bg-card border border-hairline text-center hover:border-vermilion/40 font-semibold">🎧 Audio</a>
+              <a href="library.html#history" class="p-1.5 rounded-lg bg-card border border-hairline text-center hover:border-vermilion/40 font-semibold">🕒 History</a>
+              <a href="library.html#map" class="p-1.5 rounded-lg bg-card border border-hairline text-center hover:border-vermilion/40 font-semibold">🌌 Map</a>
+              <a href="library.html#newsletter" class="p-1.5 rounded-lg bg-card border border-hairline text-center hover:border-vermilion/40 font-semibold col-span-2">✉️ Monthly Digest</a>
+            </div>
           </div>`;
 
         const statusEl = document.getElementById('tg-login-poll-status');
@@ -5968,27 +6080,85 @@
         return;
       }
 
-      const topics = ['All', 'Feminism', 'Federalism', 'LGBTQ+', 'Philosophy', 'Politics'];
+      const topics = ['All', 'Feminism', 'Federalism', 'LGBTQ+', 'Philosophy', 'Politics', 'Science'];
       const subs = new Set(p.subscriptions || ['All']);
+      const snap = collectLocalAccountSnapshot();
       const savedCount = BookmarkSystem.getBookmarks().length;
+      const booksCount = snap.savedBooks.length;
+      const notesCount = Object.values(snap.notes).reduce((s, a) => s + a.length, 0);
+      const historyCount = snap.history.length;
+      const pathStepsCount = Object.values(snap.pathProgress).reduce((s, a) => s + (Array.isArray(a) ? a.length : 0), 0);
+      const escAttr = (s) => String(s || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const dispName = escAttr(p.displayName || p.first_name || snap.prefs.displayName || '');
+      const bioVal = escAttr(p.bio || snap.prefs.bio || '');
+      const emailVal = escAttr(p.email || snap.prefs.email || '');
+      const digestOn = Boolean(p.digestEnabled || snap.prefs.digestEnabled);
+
       body.innerHTML = `
         <div class="p-3.5 rounded-2xl bg-cream border border-hairline flex items-center justify-between gap-3">
-          <div>
-            <div class="font-bold text-sm text-charcoal">${p.first_name || 'Reader'} ${p.username ? `<span class="text-[#2AABEE] font-mono text-xs">@${p.username}</span>` : ''}</div>
-            <div class="text-[11px] text-muted font-mono">TG ID: ${p.tg_id} · Lang: ${(p.lang || 'mm').toUpperCase()} · 🔖 ${savedCount} Saved</div>
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="w-9 h-9 rounded-full bg-vermilion text-white font-bold flex items-center justify-center shrink-0 text-sm">${(dispName || 'R').slice(0, 1).toUpperCase()}</span>
+            <div class="min-w-0">
+              <div class="font-bold text-sm text-charcoal truncate">${dispName || 'Reader'} ${p.username ? `<span class="text-[#2AABEE] font-mono text-xs">@${escAttr(p.username)}</span>` : ''}</div>
+              <div class="text-[11px] text-muted font-mono">TG ID: ${escAttr(p.tg_id)} · Cloud Sync Active ✓</div>
+            </div>
           </div>
-          <button type="button" id="btn-reader-logout" class="px-3 py-1.5 rounded-xl bg-rose-500/10 text-rose-700 border border-rose-500/25 font-bold cursor-pointer">Sign Out</button>
+          <button type="button" id="btn-reader-logout" class="px-3 py-1.5 rounded-xl bg-rose-500/10 text-rose-700 border border-rose-500/25 font-bold cursor-pointer shrink-0">Sign Out</button>
         </div>
-        <div class="p-3.5 rounded-2xl bg-cream border border-hairline space-y-2">
-          <div class="font-bold text-charcoal">🔔 Smart Notifications (Bot Topics)</div>
-          <div class="grid grid-cols-2 gap-1.5">
+
+        <div class="grid grid-cols-5 gap-1.5 text-center">
+          <a href="library.html#library" class="p-2 rounded-xl bg-cream border border-hairline hover:border-vermilion/50 transition-colors">
+            <div class="font-bold text-sm text-charcoal">${savedCount}</div>
+            <div class="text-[10px] text-muted">Essays</div>
+          </a>
+          <a href="library.html#library" class="p-2 rounded-xl bg-cream border border-hairline hover:border-vermilion/50 transition-colors">
+            <div class="font-bold text-sm text-charcoal">${booksCount}</div>
+            <div class="text-[10px] text-muted">Books</div>
+          </a>
+          <a href="library.html#highlights" class="p-2 rounded-xl bg-cream border border-hairline hover:border-vermilion/50 transition-colors">
+            <div class="font-bold text-sm text-charcoal">${notesCount}</div>
+            <div class="text-[10px] text-muted">Notes</div>
+          </a>
+          <a href="library.html#paths" class="p-2 rounded-xl bg-cream border border-hairline hover:border-vermilion/50 transition-colors">
+            <div class="font-bold text-sm text-charcoal">${pathStepsCount}</div>
+            <div class="text-[10px] text-muted">Paths</div>
+          </a>
+          <a href="library.html#history" class="p-2 rounded-xl bg-cream border border-hairline hover:border-vermilion/50 transition-colors">
+            <div class="font-bold text-sm text-charcoal">${historyCount}</div>
+            <div class="text-[10px] text-muted">History</div>
+          </a>
+        </div>
+
+        <div class="p-3.5 rounded-2xl bg-cream border border-hairline space-y-2.5">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div>
+              <label class="block text-[10px] font-bold text-muted mb-0.5">Display Name</label>
+              <input id="reader-prof-display-name" type="text" maxlength="80" value="${dispName}" placeholder="Your display name" class="w-full px-2.5 py-1.5 rounded-xl bg-card border border-hairline text-xs text-charcoal">
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-muted mb-0.5">Research Focus / Bio</label>
+              <input id="reader-prof-bio" type="text" maxlength="140" value="${bioVal}" placeholder="e.g. Feminist Political Philosophy" class="w-full px-2.5 py-1.5 rounded-xl bg-card border border-hairline text-xs text-charcoal">
+            </div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 items-center">
+            <div>
+              <label class="block text-[10px] font-bold text-muted mb-0.5">Newsletter Email</label>
+              <input id="reader-prof-email" type="email" maxlength="120" value="${emailVal}" placeholder="you@example.com" class="w-full px-2.5 py-1.5 rounded-xl bg-card border border-hairline text-xs text-charcoal">
+            </div>
+            <label class="flex items-center gap-2 p-2 rounded-xl bg-card border border-hairline cursor-pointer mt-3.5">
+              <input id="reader-prof-digest" type="checkbox" class="accent-vermilion" ${digestOn ? 'checked' : ''}>
+              <span class="font-semibold text-[11px]">✉️ Monthly Digest Opt-In</span>
+            </label>
+          </div>
+          <div class="font-bold text-charcoal pt-1">🔔 Smart Notifications (Bot Topics)</div>
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
             ${topics.map(t => `
               <label class="flex items-center gap-2 p-1.5 rounded-lg bg-card border border-hairline cursor-pointer">
                 <input type="checkbox" class="tg-sub-chk accent-vermilion" value="${t}" ${subs.has(t) ? 'checked' : ''}>
                 <span class="font-medium">${t}</span>
               </label>`).join('')}
           </div>
-          <div class="flex items-center justify-between pt-2">
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-2">
             <select id="tg-reader-lang-pref" class="px-2.5 py-1.5 rounded-xl bg-card border border-hairline font-semibold">
               <option value="mm" ${p.lang === 'mm' ? 'selected' : ''}>🇲🇲 Burmese (MM)</option>
               <option value="en" ${p.lang === 'en' ? 'selected' : ''}>🇬🇧 English (EN)</option>
@@ -5996,30 +6166,84 @@
               <option value="th" ${p.lang === 'th' ? 'selected' : ''}>🇹🇭 ไทย (TH)</option>
               <option value="ja" ${p.lang === 'ja' ? 'selected' : ''}>🇯🇵 日本語 (JA)</option>
             </select>
-            <button type="button" id="btn-save-reader-prefs" class="px-3.5 py-1.5 rounded-xl bg-vermilion text-white font-bold cursor-pointer">Save Profile ✓</button>
+            <div class="flex items-center gap-1.5">
+              <button type="button" id="btn-export-reader-json" class="px-3 py-1.5 rounded-xl bg-card border border-hairline text-charcoal font-semibold cursor-pointer hover:border-vermilion/40" title="Export Reader Data Backup">⬇ JSON</button>
+              <button type="button" id="btn-save-reader-prefs" class="px-3.5 py-1.5 rounded-xl bg-vermilion text-white font-bold cursor-pointer">Save Profile ✓</button>
+            </div>
           </div>
+        </div>
+
+        <div class="grid grid-cols-4 gap-1.5 text-[11px]">
+          <a href="library.html#library" class="p-2 rounded-xl bg-cream border border-hairline text-center hover:border-vermilion/50 font-semibold">📚 Library</a>
+          <a href="library.html#highlights" class="p-2 rounded-xl bg-cream border border-hairline text-center hover:border-vermilion/50 font-semibold">✍️ Notes</a>
+          <a href="library.html#paths" class="p-2 rounded-xl bg-cream border border-hairline text-center hover:border-vermilion/50 font-semibold">🧭 Paths</a>
+          <a href="library.html#audio" class="p-2 rounded-xl bg-cream border border-hairline text-center hover:border-vermilion/50 font-semibold">🎧 Audio</a>
+          <a href="library.html#history" class="p-2 rounded-xl bg-cream border border-hairline text-center hover:border-vermilion/50 font-semibold">🕒 History</a>
+          <a href="library.html#map" class="p-2 rounded-xl bg-cream border border-hairline text-center hover:border-vermilion/50 font-semibold">🌌 Map</a>
+          <a href="library.html#newsletter" class="p-2 rounded-xl bg-cream border border-hairline text-center hover:border-vermilion/50 font-semibold col-span-2">✉️ Newsletter</a>
         </div>`;
 
       document.getElementById('btn-reader-logout')?.addEventListener('click', async () => {
         await readerFetch('/api/reader/logout', { method: 'POST' }).catch(() => {});
         readerState.authenticated = false;
         readerState.profile = null;
+        if (window.HtetReaderAccount) {
+          window.HtetReaderAccount._state.authenticated = false;
+          window.HtetReaderAccount._state.profile = null;
+        }
         renderReaderUi();
         showToast('Signed out of Telegram Reading Profile');
+      });
+      document.getElementById('btn-export-reader-json')?.addEventListener('click', () => {
+        if (window.HtetReaderAccount) {
+          window.HtetReaderAccount.exportAccountJson();
+          return;
+        }
+        const curSnap = collectLocalAccountSnapshot();
+        const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), bookmarks: BookmarkSystem.getBookmarks(), ...curSnap }, null, 2)], { type: 'application/json;charset=utf-8' });
+        const u = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = u;
+        a.download = `htet-reader-account-${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(u), 1500);
       });
       document.getElementById('btn-save-reader-prefs')?.addEventListener('click', async () => {
         const chosenSubs = Array.from(document.querySelectorAll('.tg-sub-chk:checked')).map(el => el.value);
         const chosenLang = document.getElementById('tg-reader-lang-pref')?.value || 'mm';
+        const displayName = (document.getElementById('reader-prof-display-name')?.value || '').trim();
+        const bio = (document.getElementById('reader-prof-bio')?.value || '').trim();
+        const email = (document.getElementById('reader-prof-email')?.value || '').trim();
+        const digestEnabled = Boolean(document.getElementById('reader-prof-digest')?.checked);
+        try { localStorage.setItem('htet_reader_local_prefs_v1', JSON.stringify({ displayName, bio, email, digestEnabled, subscriptions: chosenSubs })); } catch {}
+        const curSnap = collectLocalAccountSnapshot();
         try {
           const res = await readerFetch('/api/reader/profile', {
             method: 'POST',
             body: JSON.stringify({
+              displayName,
+              bio,
+              email,
+              digestEnabled,
               lang: chosenLang,
               subscriptions: chosenSubs,
-              bookmarks: BookmarkSystem.getBookmarks()
+              bookmarks: BookmarkSystem.getBookmarks(),
+              savedBooks: curSnap.savedBooks,
+              notes: curSnap.notes,
+              history: curSnap.history.slice(0, 120),
+              pathProgress: curSnap.pathProgress
             })
           });
           readerState.profile = res.profile;
+          if (window.HtetReaderAccount) window.HtetReaderAccount.mergeFromCloudProfile(res.profile);
+          if (digestEnabled && email) {
+            readerFetch('/api/reader/newsletter', {
+              method: 'POST',
+              body: JSON.stringify({ email, name: displayName, lang: chosenLang, topics: chosenSubs.length ? chosenSubs : ['All'], action: 'subscribe' })
+            }).catch(() => {});
+          }
           renderReaderUi();
           showToast('Reading Profile & Smart Alerts updated ✓');
         } catch (err) { showToast(err.message); }
@@ -6027,6 +6251,9 @@
     }
 
     function mergeCloudAndLocalBookmarks() {
+      if (window.HtetReaderAccount && readerState.profile) {
+        window.HtetReaderAccount.mergeFromCloudProfile(readerState.profile);
+      }
       const cloudBms = Array.isArray(readerState.profile?.bookmarks) ? readerState.profile.bookmarks : [];
       const localBms = BookmarkSystem.getBookmarks();
       const merged = Array.from(new Set([...cloudBms, ...localBms]));

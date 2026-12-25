@@ -4,12 +4,13 @@
  * Supports Android, iOS, iPadOS, macOS, and Windows
  */
 
-const CACHE_NAME = 'htet-pwa-v13.1';
+const CACHE_NAME = 'htet-pwa-v13.2';
 const CORE_SHELL_ASSETS = [
   './',
   './index.html',
   './articles.html',
   './publications.html',
+  './library.html',
   './journal.html',
   './about.html',
   './contact.html',
@@ -47,6 +48,9 @@ const CORE_SHELL_ASSETS = [
   './js/dictionary.js',
   './js/vocab-lookup.js',
   './js/recommendation-engine.js',
+  './js/epub-exporter.js',
+  './js/reader-account.js',
+  './js/reader-hub.js',
   './js/pdf/pdf.min.js',
   './js/pdf/pdf.worker.min.js',
   './js/pdf-viewer.js',

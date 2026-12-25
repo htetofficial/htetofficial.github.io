@@ -2210,8 +2210,10 @@
       const btnTxt = document.getElementById('download-action-txt');
       const btnBib = document.getElementById('download-action-bib');
       const btnRis = document.getElementById('download-action-ris');
+      const btnEpub = document.getElementById('download-action-epub');
       const dossierBib = document.getElementById('dossier-bib-btn');
       const dossierRis = document.getElementById('dossier-ris-btn');
+      const dossierEpub = document.getElementById('dossier-epub-btn');
       const lowDataBtn = document.getElementById('article-lowdata-btn');
 
       if (trigger && dropdown) {
@@ -2270,6 +2272,13 @@
           this.triggerDownload('ris');
         });
       }
+      if (btnEpub) {
+        btnEpub.addEventListener('click', (e) => {
+          e.preventDefault();
+          if (dropdown) dropdown.classList.add('hidden');
+          this.triggerDownload('epub');
+        });
+      }
       if (dossierBib) {
         dossierBib.addEventListener('click', (e) => {
           e.preventDefault();
@@ -2280,6 +2289,12 @@
         dossierRis.addEventListener('click', (e) => {
           e.preventDefault();
           this.triggerDownload('ris');
+        });
+      }
+      if (dossierEpub) {
+        dossierEpub.addEventListener('click', (e) => {
+          e.preventDefault();
+          this.triggerDownload('epub');
         });
       }
       if (lowDataBtn && !lowDataBtn.dataset.bound) {
@@ -2387,6 +2402,14 @@
         document.body.removeChild(link);
         URL.revokeObjectURL(url);
         if (window.HtetUI) window.HtetUI.showToast('RIS (.ris — Zotero/Mendeley) ကိုးကားချက် ဒေါင်းလုဒ် ရယူပြီးပါပြီ');
+      } else if (type === 'epub') {
+        const effLang = this.overrideLang || lang || 'mm';
+        if (window.HtetEpub && typeof window.HtetEpub.downloadArticleEpub === 'function') {
+          window.HtetEpub.downloadArticleEpub(article, effLang);
+          if (window.HtetUI) {
+            window.HtetUI.showToast(lang === 'mm' ? '📚 EPUB E-Book (.epub) ဖိုင် ဒေါင်းလုဒ် ရယူပြီးပါပြီ' : '📚 EPUB E-Book (.epub) downloaded');
+          }
+        }
       }
     },
 
@@ -3073,6 +3096,7 @@
       const saveNotes = (arr) => {
         try { localStorage.setItem(notesKey(), JSON.stringify(arr)); } catch {}
         this.updateNotesBadges(arr.length);
+        try { window.HtetReaderAccount?.scheduleCloudSync?.(); } catch {}
       };
       this.updateNotesBadges = (count) => {
         const b1 = document.getElementById('article-notes-badge');

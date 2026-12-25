@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="my" data-lang="mm">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+
+  <script src="js/theme-init.js?v=11.1"></script>
+  <style>
+    html { color-scheme: light dark; }
+    html[data-theme="dark"], html.dark { background-color: #121110 !important; color: #F5EFE6 !important; }
+    html[data-theme="amoled"], html[data-theme="amoled"].dark { background-color: #000000 !important; color: #FFFFFF !important; }
+    html[data-theme="sepia"] { background-color: #F5EEDB !important; color: #342A1E !important; }
+    html[data-theme="light"] { background-color: #FAF8F5; color: #252321; }
+    [hidden], #lang-dropdown-menu:not(.is-open), #reading-list-badge.hidden { display: none !important; }
+    #lang-dropdown-menu.is-open { display: block !important; z-index: 9999 !important; }
+    #mobile-menu-drawer { visibility: hidden !important; transform: translateX(-100%) !important; pointer-events: none !important; }
+    #mobile-menu-drawer.is-open { visibility: visible !important; transform: translateX(0) !important; pointer-events: auto !important; transition: transform 0.28s cubic-bezier(0.16,1,0.3,1); }
+    #mobile-menu-overlay { display: none !important; }
+    #mobile-menu-overlay.is-open { display: block !important; opacity: 1 !important; pointer-events: auto !important; }
+  </style>
+
+  <title data-mm="စာဖတ်သူ စာကြည့်တိုက်နှင့် ဝန်ဆောင်မှုများ — ထက် (Htet Official)" data-en="Reader Space, Personal Library &amp; Knowledge Map — Htet Official">စာဖတ်သူ စာကြည့်တိုက်နှင့် ဝန်ဆောင်မှုများ — ထက် (Htet Official)</title>
+  <meta name="description" content="Htet Official Reader Services: Personal Library, Highlights & Notes, Reading Paths, Audio Library, EPUB E-Book Export, Interactive Knowledge Map, Reading History & Newsletter.">
+  <meta name="author" content="Htet Myat Ekri (ထက်မြတ်ဧကရီ)">
+  <link rel="canonical" href="https://htet.uk/library.html">
+
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32x32.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="css/bootstrap.min.css">
+  <link rel="stylesheet" href="css/bootstrap-icons.min.css">
+  <link rel="stylesheet" href="css/remixicon.css">
+  <link rel="stylesheet" href="css/custom.css?v=11.1">
+
+  <script src="js/tailwind.min.js"></script>
+  <script src="js/tailwind-config.js?v=4.2"></script>
+  <script src="js/theme.js?v=11.1"></script>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="js/telegram-webapp.js?v=11.2"></script>
+</head>
+<body class="bg-ivory text-charcoal min-h-screen flex flex-col font-sans">
+  <a href="#reader-hub-main" class="skip-link">Skip to main content</a>
+
+  <div class="bg-cream border-b border-hairline py-2 px-4 text-center text-xs text-muted flex items-center justify-center space-x-2 font-sans-ui">
+    <span class="inline-block w-2 h-2 rounded-full bg-vermilion animate-pulse"></span>
+    <i class="ri-book-mark-line text-vermilion text-sm"></i>
+    <span data-mm="စာဖတ်သူများအတွက် ကိုယ်ပိုင်စာကြည့်တိုက်၊ မှတ်စုများ၊ အသံစာအုပ်၊ EPUB နှင့် အသိပညာမြေပုံ" data-en="Personal Library, Highlights &amp; Notes, Reading Paths, Audio Archive, EPUB Export &amp; Knowledge Map">စာဖတ်သူများအတွက် ကိုယ်ပိုင်စာကြည့်တိုက်၊ မှတ်စုများ၊ အသံစာအုပ်၊ EPUB နှင့် အသိပညာမြေပုံ</span>
+  </div>
+
+  <header class="sticky top-0 z-40 bg-ivory/85 dark:bg-[#121110]/85 backdrop-blur-md border-b border-hairline transition-colors duration-300 w-full max-w-full overflow-x-clip left-0 right-0">
+    <div class="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-4 xl:px-6 2xl:px-8 h-16 flex items-center justify-between gap-1.5 sm:gap-3 w-full">
+      <a href="index.html" class="flex items-center space-x-2 sm:space-x-2.5 group shrink-0" aria-label="Htet — Home">
+        <div class="nav-brand-glass-icon w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center shrink-0">
+          <img src="assets/favicon.svg" alt="ထက်" class="w-full h-full object-contain">
+        </div>
+        <div class="flex flex-col">
+          <span class="font-serif-editorial text-lg sm:text-xl font-bold tracking-tight text-charcoal group-hover:text-vermilion transition-colors leading-none">HTET</span>
+          <span class="nav-brand-subtitle text-[9px] tracking-wider text-muted uppercase font-sans-ui mt-0.5 leading-none hidden xs:inline sm:inline truncate max-w-[130px]" data-mm="စာရေးဆရာမ • သုတေသီ" data-en="WRITER • RESEARCHER">စာရေးဆရာမ • သုတေသီ</span>
+        </div>
+      </a>
+
+      <div class="hidden lg:flex flex-1 justify-center items-center min-w-0 px-1 sm:px-2">
+        <nav class="flex items-center p-1 rounded-full border border-hairline/80 bg-cream/70 dark:bg-stone-900/60 nav-capsule font-sans-ui text-xs 2xl:text-[13px] shadow-xs max-w-full overflow-x-auto">
+          <a href="index.html" class="nav-link-pill px-2.5 2xl:px-3 py-1 2xl:py-1.5 rounded-full text-charcoal/80 dark:text-[#D1C9BE] hover:text-vermilion font-medium transition-all" data-mm="ပင်မ" data-en="Home" data-zh="首页" data-th="หน้าแรก" data-ja="ホーム">ပင်မ</a>
+          <a href="articles.html" class="nav-link-pill px-2.5 2xl:px-3 py-1 2xl:py-1.5 rounded-full text-charcoal/80 dark:text-[#D1C9BE] hover:text-vermilion font-medium transition-all" data-mm="ဆောင်းပါးများ" data-en="Articles" data-zh="学术文章" data-th="บทความ" data-ja="論考・論文">ဆောင်းပါးများ</a>
+          <a href="publications.html" class="nav-link-pill px-2.5 2xl:px-3 py-1 2xl:py-1.5 rounded-full text-charcoal/80 dark:text-[#D1C9BE] hover:text-vermilion font-medium transition-all" data-mm="ထုတ်ဝေမှုများ" data-en="Publications" data-zh="出版专著" data-th="ผลงานตีพิมพ์" data-ja="出版物・著作">ထုတ်ဝေမှုများ</a>
+          <a href="library.html" class="nav-link-pill px-2.5 2xl:px-3.5 py-1 2xl:py-1.5 rounded-full active bg-vermilion text-white font-medium shadow-xs" data-mm="စာကြည့်တိုက်" data-en="Library" data-zh="个人图书馆" data-th="ห้องสมุดส่วนตัว" data-ja="ライブラリ">စာကြည့်တိုက်</a>
+          <a href="journal.html" class="nav-link-pill px-2.5 2xl:px-3 py-1 2xl:py-1.5 rounded-full text-charcoal/80 dark:text-[#D1C9BE] hover:text-vermilion font-medium transition-all" data-mm="မှတ်စုနှင့် ပို့စ်များ" data-en="Posts" data-zh="随笔日志" data-th="บันทึกและข้อคิด" data-ja="ジャーナル・日誌">မှတ်စုနှင့် ပို့စ်များ</a>
+          <a href="glossary.html" class="nav-link-pill px-2.5 2xl:px-3 py-1 2xl:py-1.5 rounded-full text-charcoal/80 dark:text-[#D1C9BE] hover:text-vermilion font-medium transition-all" data-mm="ဝေါဟာရအဘိဓာန်" data-en="Glossary" data-zh="术语辞典" data-th="พจนานุกรมศัพท์" data-ja="用語辞典">ဝေါဟာရအဘိဓာန်</a>
+          <a href="about.html" class="nav-link-pill px-2.5 2xl:px-3 py-1 2xl:py-1.5 rounded-full text-charcoal/80 dark:text-[#D1C9BE] hover:text-vermilion font-medium transition-all" data-mm="စာရေးသူအကြောင်း" data-en="About" data-zh="关于作者" data-th="เกี่ยวกับผู้เขียน" data-ja="著者について">စာရေးသူအကြောင်း</a>
+        </nav>
+      </div>
+
+      <div class="flex items-center space-x-1.5 sm:space-x-2 shrink-0">
+        <button id="spotlight-search-trigger" class="nav-util-btn w-8 h-8 rounded-full border border-hairline/80 bg-cream/60 dark:bg-stone-900/50 text-charcoal hover:text-vermilion transition-all flex items-center justify-center shadow-xs" title="Global Search (⌘K)" aria-label="Search">
+          <i class="ri-search-2-line text-sm"></i>
+        </button>
+        <button id="reading-list-trigger" class="nav-util-btn w-8 h-8 rounded-full border border-hairline/80 bg-cream/60 dark:bg-stone-900/50 text-charcoal hover:text-vermilion transition-all flex items-center justify-center shadow-xs relative" title="Saved Reading List" aria-label="Reading List">
+          <i class="ri-bookmark-3-line text-sm"></i>
+          <span id="reading-list-badge" class="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-vermilion text-white text-[9px] font-bold flex items-center justify-center hidden">0</span>
+        </button>
+        <div class="hidden lg:flex items-center p-0.5 rounded-full border border-hairline/80 bg-cream/60 dark:bg-stone-900/50 shadow-xs theme-segmented-glass">
+          <button data-set-theme="palette" title="Themes Studio" class="w-7 h-7 rounded-full flex items-center justify-center text-xs text-charcoal hover:text-vermilion cursor-pointer" aria-label="Open Theme Palette">
+            <i class="ri-palette-line text-xs"></i>
+          </button>
+        </div>
+        <div class="relative lang-switcher-container">
+          <button id="lang-dropdown-btn" class="nav-lang-btn flex items-center space-x-1 px-2 py-1 rounded-full border border-hairline/80 bg-cream/60 dark:bg-stone-900/50 text-charcoal text-xs font-semibold shadow-xs cursor-pointer" aria-label="Select Language">
+            <span id="current-lang-flag" class="text-sm">🇲🇲</span>
+            <span id="current-lang-label" class="font-mono text-xs font-bold">MM</span>
+            <i class="ri-arrow-down-s-line text-[11px] opacity-60"></i>
+          </button>
+          <div id="lang-dropdown-menu" class="absolute right-0 mt-2 w-48 py-2 rounded-2xl shadow-2xl z-50 hidden font-sans-ui text-xs border border-hairline lang-dropdown-glass" role="menu">
+            <button data-switch-lang="mm" class="w-full text-left px-3 py-2 hover:bg-vermilion/10 flex items-center justify-between rounded-xl cursor-pointer"><span>🇲🇲 မြန်မာ</span><span class="text-[10px] font-mono opacity-50">MM</span></button>
+            <button data-switch-lang="en" class="w-full text-left px-3 py-2 hover:bg-vermilion/10 flex items-center justify-between rounded-xl cursor-pointer"><span>🇬🇧 English</span><span class="text-[10px] font-mono opacity-50">EN</span></button>
+            <button data-switch-lang="zh" class="w-full text-left px-3 py-2 hover:bg-vermilion/10 flex items-center justify-between rounded-xl cursor-pointer"><span>🇨🇳 中文</span><span class="text-[10px] font-mono opacity-50">ZH</span></button>
+            <button data-switch-lang="th" class="w-full text-left px-3 py-2 hover:bg-vermilion/10 flex items-center justify-between rounded-xl cursor-pointer"><span>🇹🇭 ภาษาไทย</span><span class="text-[10px] font-mono opacity-50">TH</span></button>
+            <button data-switch-lang="ja" class="w-full text-left px-3 py-2 hover:bg-vermilion/10 flex items-center justify-between rounded-xl cursor-pointer"><span>🇯🇵 日本語</span><span class="text-[10px] font-mono opacity-50">JA</span></button>
+          </div>
+        </div>
+        <button id="mobile-menu-toggle" class="lg:hidden nav-util-btn w-8 h-8 rounded-full border border-hairline/80 bg-cream/60 flex items-center justify-center text-charcoal" aria-label="Open Navigation">
+          <i class="ri-menu-3-line text-base"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="reader-hub-main" class="flex-grow max-w-7xl w-full mx-auto px-3.5 sm:px-6 lg:px-8 py-6 sm:py-10 space-y-6">
+
+    <!-- 1. Unified Reader Account Studio Hero -->
+    <section id="hub-account-card" class="glass-3d-card rounded-3xl border border-hairline bg-card/85 dark:bg-stone-900/75 p-5 sm:p-7 shadow-sm space-y-5">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div class="flex items-start sm:items-center gap-3.5">
+          <div id="hub-avatar-box" class="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-vermilion/12 border border-vermilion/30 flex items-center justify-center text-vermilion text-2xl shrink-0">
+            <i class="ri-user-heart-line"></i>
+          </div>
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <h1 id="hub-user-greeting" class="font-serif-editorial text-2xl sm:text-3xl font-bold text-charcoal" data-mm="စာဖတ်သူ ကိုယ်ပိုင်စာကြည့်တိုက်" data-en="Reader Space &amp; Personal Library">စာဖတ်သူ ကိုယ်ပိုင်စာကြည့်တိုက်</h1>
+              <span id="hub-sync-pill" class="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-semibold bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/25">Local Mode</span>
+            </div>
+            <p id="hub-user-sub" class="text-xs sm:text-sm text-muted font-sans-ui mt-1" data-mm="Telegram အကောင့်ဖြင့် ချိတ်ဆက်ပါက စာမူများ၊ မှတ်စုများ၊ ဖတ်ရှုမှုမှတ်တမ်းနှင့် Reading Path များ စက်ပစ္စည်းအားလုံးသို့ Auto Sync ဖြစ်ပါမည်။" data-en="Sign in with Telegram to cloud-sync saved books, highlights, reading history, paths, and digest alerts across devices.">Telegram အကောင့်ဖြင့် ချိတ်ဆက်ပါက စာမူများ၊ မှတ်စုများ၊ ဖတ်ရှုမှုမှတ်တမ်းနှင့် Reading Path များ စက်ပစ္စည်းအားလုံးသို့ Auto Sync ဖြစ်ပါမည်။</p>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
+          <button id="hub-login-btn" type="button" class="px-4 py-2 rounded-xl bg-[#2AABEE] text-white text-xs font-sans-ui font-bold flex items-center gap-1.5 shadow-sm hover:opacity-95 cursor-pointer">
+            <i class="ri-telegram-fill text-sm"></i>
+            <span id="hub-login-btn-label" data-mm="Telegram Account ချိတ်ဆက်ရန်" data-en="Connect Reader Account">Telegram Account ချိတ်ဆက်ရန်</span>
+          </button>
+          <button id="hub-edit-profile-btn" type="button" class="px-3.5 py-2 rounded-xl bg-cream dark:bg-stone-800 hover:bg-taupe-light text-charcoal border border-hairline text-xs font-sans-ui font-semibold cursor-pointer">
+            <i class="ri-user-settings-line text-vermilion"></i> <span data-mm="Profile ပြင်မည်" data-en="Edit Profile">Profile ပြင်မည်</span>
+          </button>
+          <button id="hub-export-json-btn" type="button" class="px-3.5 py-2 rounded-xl bg-cream dark:bg-stone-800 hover:bg-taupe-light text-charcoal border border-hairline text-xs font-sans-ui font-semibold cursor-pointer" title="Download all saved articles, books, highlights &amp; history as JSON">
+            <i class="ri-download-cloud-line text-vermilion"></i> <span data-mm="Backup (.json)" data-en="Backup (.json)">Backup (.json)</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Account Stats Row -->
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-center font-sans-ui">
+        <div class="p-3 rounded-2xl bg-cream/75 dark:bg-stone-800/70 border border-hairline">
+          <div id="stat-saved-articles" class="font-serif-editorial text-2xl font-bold text-vermilion">0</div>
+          <div class="text-[11px] text-muted" data-mm="သိမ်းဆည်းဆောင်းပါး" data-en="Saved Articles">Saved Articles</div>
+        </div>
+        <div class="p-3 rounded-2xl bg-cream/75 dark:bg-stone-800/70 border border-hairline">
+          <div id="stat-saved-books" class="font-serif-editorial text-2xl font-bold text-vermilion">0</div>
+          <div class="text-[11px] text-muted" data-mm="သိမ်းဆည်းစာအုပ်" data-en="Saved Books">Saved Books</div>
+        </div>
+        <div class="p-3 rounded-2xl bg-cream/75 dark:bg-stone-800/70 border border-hairline">
+          <div id="stat-highlights-count" class="font-serif-editorial text-2xl font-bold text-vermilion">0</div>
+          <div class="text-[11px] text-muted" data-mm="မှတ်စုနှင့် Highlight" data-en="Highlights & Notes">Highlights & Notes</div>
+        </div>
+        <div class="p-3 rounded-2xl bg-cream/75 dark:bg-stone-800/70 border border-hairline">
+          <div id="stat-history-count" class="font-serif-editorial text-2xl font-bold text-vermilion">0</div>
+          <div class="text-[11px] text-muted" data-mm="ဖတ်ရှုပြီးသည့်စာ" data-en="Reading History">Reading History</div>
+        </div>
+        <div class="p-3 rounded-2xl bg-cream/75 dark:bg-stone-800/70 border border-hairline">
+          <div id="stat-audio-count" class="font-serif-editorial text-2xl font-bold text-vermilion">0</div>
+          <div class="text-[11px] text-muted" data-mm="အသံစာအုပ် Track" data-en="Audio Tracks">Audio Tracks</div>
+        </div>
+        <div class="p-3 rounded-2xl bg-cream/75 dark:bg-stone-800/70 border border-hairline">
+          <div id="stat-paths-pct" class="font-serif-editorial text-2xl font-bold text-vermilion">0%</div>
+          <div class="text-[11px] text-muted" data-mm="Reading Paths" data-en="Paths Progress">Paths Progress</div>
+        </div>
+      </div>
+
+      <!-- Inline Editable Profile Drawer (Hidden until Edit clicked) -->
+      <div id="hub-profile-editor" class="hidden pt-3 border-t border-hairline grid grid-cols-1 md:grid-cols-3 gap-3 text-xs font-sans-ui">
+        <div>
+          <label class="block text-muted font-semibold mb-1" data-mm="ပြသမည့်အမည် (Display Name)" data-en="Display Name">Display Name</label>
+          <input id="hub-prof-name" type="text" maxlength="60" placeholder="Your Reader Name..." class="w-full px-3 py-2 rounded-xl border border-hairline bg-ivory dark:bg-stone-950 text-charcoal">
+        </div>
+        <div>
+          <label class="block text-muted font-semibold mb-1" data-mm="Monthly Digest Email (Optional)" data-en="Monthly Digest Email (Optional)">Monthly Digest Email (Optional)</label>
+          <input id="hub-prof-email" type="email" maxlength="120" placeholder="reader@example.com" class="w-full px-3 py-2 rounded-xl border border-hairline bg-ivory dark:bg-stone-950 text-charcoal">
+        </div>
+        <div>
+          <label class="block text-muted font-semibold mb-1" data-mm="သုတေသနစိတ်ဝင်စားမှု (Research Focus)" data-en="Research Focus / Bio">Research Focus / Bio</label>
+          <div class="flex gap-2">
+            <input id="hub-prof-bio" type="text" maxlength="180" placeholder="Political Philosophy, Feminism..." class="flex-1 min-w-0 px-3 py-2 rounded-xl border border-hairline bg-ivory dark:bg-stone-950 text-charcoal">
+            <button id="hub-save-prof-btn" type="button" class="px-4 py-2 rounded-xl bg-vermilion text-white font-bold cursor-pointer shrink-0">Save ✓</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Service Tabs Bar -->
+    <div class="flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-1 font-sans-ui text-xs" role="tablist" aria-label="Reader Services">
+      <button type="button" data-hub-tab="library" role="tab" aria-selected="true" class="hub-tab-btn px-3.5 py-2 rounded-full bg-vermilion text-white font-semibold shrink-0 cursor-pointer flex items-center gap-1.5">
+        <i class="ri-bookmark-3-line"></i><span data-mm="ကိုယ်ပိုင်စာကြည့်တိုက်" data-en="Personal Library">Personal Library</span>
+      </button>
+      <button type="button" data-hub-tab="highlights" role="tab" aria-selected="false" class="hub-tab-btn px-3.5 py-2 rounded-full bg-cream dark:bg-stone-800 border border-hairline text-charcoal font-medium shrink-0 cursor-pointer flex items-center gap-1.5">
+        <i class="ri-mark-pen-line text-amber-600"></i><span data-mm="မှတ်စုနှင့် Highlight" data-en="Highlights & Notes">Highlights &amp; Notes</span>
+      </button>
+      <button type="button" data-hub-tab="paths" role="tab" aria-selected="false" class="hub-tab-btn px-3.5 py-2 rounded-full bg-cream dark:bg-stone-800 border border-hairline text-charcoal font-medium shrink-0 cursor-pointer flex items-center gap-1.5">
+        <i class="ri-route-line text-emerald-600"></i><span data-mm="Reading Paths" data-en="Reading Paths">Reading Paths</span>
+      </button>
+      <button type="button" data-hub-tab="audio" role="tab" aria-selected="false" class="hub-tab-btn px-3.5 py-2 rounded-full bg-cream dark:bg-stone-800 border border-hairline text-charcoal font-medium shrink-0 cursor-pointer flex items-center gap-1.5">
+        <i class="ri-headphone-line text-rose-600"></i><span data-mm="အသံစာကြည့်တိုက်" data-en="Audio Library">Audio Library</span>
+      </button>
+      <button type="button" data-hub-tab="history" role="tab" aria-selected="false" class="hub-tab-btn px-3.5 py-2 rounded-full bg-cream dark:bg-stone-800 border border-hairline text-charcoal font-medium shrink-0 cursor-pointer flex items-center gap-1.5">
+        <i class="ri-history-line text-sky-600"></i><span data-mm="ဖတ်ရှုမှုမှတ်တမ်း" data-en="Reading History">Reading History</span>
+      </button>
+      <button type="button" data-hub-tab="map" role="tab" aria-selected="false" class="hub-tab-btn px-3.5 py-2 rounded-full bg-cream dark:bg-stone-800 border border-hairline text-charcoal font-medium shrink-0 cursor-pointer flex items-center gap-1.5">
+        <i class="ri-mind-map text-purple-600"></i><span data-mm="Knowledge Map" data-en="Knowledge Map">Knowledge Map</span>
+      </button>
+      <button type="button" data-hub-tab="newsletter" role="tab" aria-selected="false" class="hub-tab-btn px-3.5 py-2 rounded-full bg-cream dark:bg-stone-800 border border-hairline text-charcoal font-medium shrink-0 cursor-pointer flex items-center gap-1.5">
+        <i class="ri-mail-send-line text-vermilion"></i><span data-mm="Newsletter" data-en="Newsletter">Newsletter</span>
+      </button>
+    </div>
+
+    <!-- TAB 1: Personal Library (Saved Articles + Saved Books + EPUB Quick Export) -->
+    <section id="panel-library" class="hub-panel space-y-6">
+      <div class="rounded-3xl border border-hairline bg-card/85 dark:bg-stone-900/70 p-5 sm:p-6 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-3">
+          <div>
+            <h2 class="font-serif-editorial text-xl sm:text-2xl font-bold text-charcoal" data-mm="သိမ်းဆည်းထားသော ဆောင်းပါးများ" data-en="Saved Essays &amp; Research Papers">Saved Essays &amp; Research Papers</h2>
+            <p class="text-xs text-muted font-sans-ui" data-mm="ဖတ်ရှုရန် သို့မဟုတ် EPUB E-Book အဖြစ် ဒေါင်းလုဒ်ရယူရန် အသင့်သိမ်းဆည်းထားသော စာမူများ" data-en="Your saved articles ready to read anytime or export directly as EPUB e-books.">Your saved articles ready to read anytime or export directly as EPUB e-books.</p>
+          </div>
+          <a href="articles.html" class="text-xs text-vermilion font-semibold hover:underline font-sans-ui">+ Browse All Essays →</a>
+        </div>
+        <div id="hub-saved-articles-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5"></div>
+      </div>
+
+      <div class="rounded-3xl border border-hairline bg-card/85 dark:bg-stone-900/70 p-5 sm:p-6 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-3">
+          <div>
+            <h2 class="font-serif-editorial text-xl sm:text-2xl font-bold text-charcoal" data-mm="သိမ်းဆည်းထားသော စာအုပ်နှင့် မိုနိုဂရပ်ဖ်များ" data-en="Saved Books &amp; Monographs">Saved Books &amp; Monographs</h2>
+            <p class="text-xs text-muted font-sans-ui" data-mm="ကိုယ်ပိုင်စာကြည့်တိုက်တွင် ထည့်သွင်းသိမ်းဆည်းထားသော စာအုပ်နှင့် PDF များ" data-en="Saved books, monographs, and zines in your personal bookshelf.">Saved books, monographs, and zines in your personal bookshelf.</p>
+          </div>
+          <a href="publications.html" class="text-xs text-vermilion font-semibold hover:underline font-sans-ui">Open Full Publications →</a>
+        </div>
+        <div id="hub-saved-books-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5"></div>
+
+        <details class="rounded-2xl border border-hairline bg-cream/60 dark:bg-stone-800/50 p-4">
+          <summary class="text-xs font-sans-ui font-bold text-charcoal cursor-pointer" data-mm="📚 စာအုပ်နှင့် ထုတ်ဝေမှုအားလုံးမှ ထပ်မံရွေးချယ် သိမ်းဆည်းရန် ▾" data-en="📚 Browse All Books &amp; Monographs to Save into Library ▾">📚 Browse All Books &amp; Monographs to Save into Library ▾</summary>
+          <div id="hub-all-books-catalog" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 pt-4"></div>
+        </details>
+      </div>
+    </section>
+
+    <!-- TAB 2: Highlights & Notes -->
+    <section id="panel-highlights" class="hub-panel hidden rounded-3xl border border-hairline bg-card/85 dark:bg-stone-900/70 p-5 sm:p-6 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-hairline pb-3">
+        <div>
+          <h2 class="font-serif-editorial text-xl sm:text-2xl font-bold text-charcoal" data-mm="မှတ်သားထားသော စာပိုဒ်နှင့် သုတေသနမှတ်စုများ" data-en="Cross-Article Highlights &amp; Margin Notes">Cross-Article Highlights &amp; Margin Notes</h2>
+          <p class="text-xs text-muted font-sans-ui" data-mm="ဆောင်းပါးတိုင်းမှ Select ဆွဲမှတ်သားထားသော Highlight များနှင့် မှတ်စုအားလုံးကို တစ်နေရာတည်းတွင် ရှာဖွေစီမံနိုင်ပါသည်။" data-en="Search, add, review, or export every highlight and margin note across all essays.">Search, add, review, or export every highlight and margin note across all essays.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 text-xs font-sans-ui">
+          <input id="hub-notes-search" type="search" placeholder="Search notes or quotes..." class="px-3 py-1.5 rounded-xl border border-hairline bg-ivory dark:bg-stone-950 text-charcoal">
+          <button id="hub-add-note-btn" type="button" class="px-3 py-1.5 rounded-xl bg-vermilion text-white font-bold cursor-pointer">+ Add Study Note</button>
+          <button id="hub-export-notes-md-btn" type="button" class="px-3 py-1.5 rounded-xl bg-cream dark:bg-stone-800 border border-hairline font-semibold cursor-pointer">⬇ Export All (.md)</button>
+        </div>
+      </div>
+      <div id="hub-notes-list" class="space-y-3"></div>
+    </section>
+
+    <!-- TAB 3: Reading Paths -->
+    <section id="panel-paths" class="hub-panel hidden space-y-4">
+      <div class="rounded-3xl border border-hairline bg-card/85 dark:bg-stone-900/70 p-5 sm:p-6 space-y-4">
+        <div class="border-b border-hairline pb-3">
+          <h2 class="font-serif-editorial text-xl sm:text-2xl font-bold text-charcoal" data-mm="ဘာသာရပ်အလိုက် အဆင့်ဆင့် ဖတ်ရှုလေ့လာရန် လမ်းကြောင်းများ" data-en="Curated Reading Paths">Curated Reading Paths</h2>
+          <p class="text-xs text-muted font-sans-ui" data-mm="နိုင်ငံရေးဒဿနိကဗေဒ၊ ဖီမင်နစ်ဖက်ဒရယ်ဒီမိုကရေစီ၊ Trans အခွင့်အရေး၊ သမိုင်းမော်ကွန်းနှင့် လူငယ်သိပ္ပံတို့ကို အစီအစဉ်တကျ ဖတ်ရှုနိုင်ရန် စုစည်းပေးထားပါသည်။" data-en="Structured multi-step curricula guiding readers sequentially from foundational essays to advanced analysis.">Structured multi-step curricula guiding readers sequentially from foundational essays to advanced analysis.</p>
+        </div>
+        <div id="hub-paths-grid" class="grid grid-cols-1 lg:grid-cols-2 gap-4"></div>
+      </div>
+    </section>
+
+    <!-- TAB 4: Audio Library -->
+    <section id="panel-audio" class="hub-panel hidden space-y-4">
+      <div class="rounded-3xl border border-hairline bg-card/85 dark:bg-stone-900/70 p-5 sm:p-6 space-y-4">
+        <div class="border-b border-hairline pb-3">
+          <h2 class="font-serif-editorial text-xl sm:text-2xl font-bold text-charcoal" data-mm="ဆောင်းပါး အသံစာကြည့်တိုက် (ရွှန်း — Shoon Voice)" data-en="Audiobook &amp; Narration Library">Audiobook &amp; Narration Library</h2>
+          <p class="text-xs text-muted font-sans-ui" data-mm="Nara Shoon မြန်မာအမျိုးသမီးအသံဖြင့် အသံသွင်းပြီးသား ဆောင်းပါး MP3 များကို တိုက်ရိုက်နားဆင်နိုင်သလို ဒေါင်းလုဒ်လည်း ရယူနိုင်ပါသည်။" data-en="Listen inline or download narrated essay MP3 tracks powered by Nara Mini v1 Shoon Burmese Voice.">Listen inline or download narrated essay MP3 tracks powered by Nara Mini v1 Shoon Burmese Voice.</p>
+        </div>
+
+        <!-- Sticky Audio Player Bar -->
+        <div id="hub-audio-player-box" class="rounded-2xl border border-vermilion/30 bg-cream/85 dark:bg-stone-800/80 p-4 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="text-[10px] font-mono uppercase text-vermilion font-bold">Now Playing</div>
+              <div id="hub-audio-now-title" class="font-serif-editorial text-lg font-bold text-charcoal">Select any audio essay below</div>
+            </div>
+            <div class="flex items-center gap-2 text-xs font-sans-ui">
+              <label for="hub-audio-speed" class="text-muted">Speed:</label>
+              <select id="hub-audio-speed" class="px-2 py-1 rounded-lg border border-hairline bg-ivory dark:bg-stone-900 text-charcoal font-mono">
+                <option value="0.85">0.85x</option>
+                <option value="1" selected>1.0x</option>
+                <option value="1.15">1.15x</option>
+                <option value="1.25">1.25x</option>
+                <option value="1.5">1.5x</option>
+              </select>
+              <button id="hub-audio-next-btn" type="button" class="px-3 py-1 rounded-lg bg-vermilion text-white font-semibold cursor-pointer">Next ⏭</button>
+            </div>
+          </div>
+          <audio id="hub-audio-element" controls preload="metadata" class="w-full h-10"></audio>
+        </div>
+
+        <div id="hub-audio-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5"></div>
+      </div>
+    </section>
+
+    <!-- TAB 5: Reading History -->
+    <section id="panel-history" class="hub-panel hidden rounded-3xl border border-hairline bg-card/85 dark:bg-stone-900/70 p-5 sm:p-6 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-3">
+        <div>
+          <h2 class="font-serif-editorial text-xl sm:text-2xl font-bold text-charcoal" data-mm="ဖတ်ရှုခဲ့သမျှ မှတ်တမ်းနှင့် ဆက်လက်ဖတ်ရှုရန်" data-en="Reading History &amp; Progress">Reading History &amp; Progress</h2>
+          <p class="text-xs text-muted font-sans-ui" data-mm="သင်ဝင်ရောက်ဖတ်ရှုခဲ့သည့် ဆောင်းပါးများ၊ ပြီးစီးမှုရာခိုင်နှုန်းနှင့် ဆက်ဖတ်ရန် လင့်ခ်များ" data-en="Timeline of essays you visited, reading depth %, and instant resume links.">Timeline of essays you visited, reading depth %, and instant resume links.</p>
+        </div>
+        <button id="hub-clear-history-btn" type="button" class="px-3 py-1.5 rounded-xl bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-500/25 text-xs font-sans-ui font-semibold cursor-pointer">Clear History</button>
+      </div>
+      <div id="hub-history-list" class="space-y-2.5"></div>
+    </section>
+
+    <!-- TAB 6: Knowledge Map -->
+    <section id="panel-map" class="hub-panel hidden rounded-3xl border border-hairline bg-card/85 dark:bg-stone-900/70 p-5 sm:p-6 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-3">
+        <div>
+          <h2 class="font-serif-editorial text-xl sm:text-2xl font-bold text-charcoal" data-mm="အကြောင်းအရာချင်း ဆက်စပ်မှု အသိပညာမြေပုံ (Knowledge Map)" data-en="Conceptual Knowledge Map">Conceptual Knowledge Map</h2>
+          <p class="text-xs text-muted font-sans-ui" data-mm="နိုင်ငံရေးဒဿနိကဗေဒ၊ ဖီမင်နစ်ဇင်၊ Trans လွတ်မြောက်ရေး၊ ဖက်ဒရယ်ဒီမိုကရေစီနှင့် သိပ္ပံဆိုင်ရာ အယူအဆများကြား ချိတ်ဆက်မှုကို နှိပ်၍ စူးစမ်းလေ့လာပါ။" data-en="Click any intellectual hub or concept node to inspect connected essays, glossary terms, and cross-disciplinary links.">Click any intellectual hub or concept node to inspect connected essays, glossary terms, and cross-disciplinary links.</p>
+        </div>
+        <button id="hub-map-reset-btn" type="button" class="px-3 py-1.5 rounded-xl bg-cream dark:bg-stone-800 border border-hairline text-xs font-sans-ui font-semibold cursor-pointer">Reset View</button>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
+        <div class="lg:col-span-2 space-y-3">
+          <div class="rounded-2xl border border-hairline bg-ivory dark:bg-stone-950 overflow-hidden relative">
+            <canvas id="hub-knowledge-canvas" width="760" height="480" class="w-full h-[360px] sm:h-[440px] block cursor-pointer"></canvas>
+          </div>
+          <div id="hub-map-concept-pills" class="flex flex-wrap gap-1.5 text-xs font-sans-ui"></div>
+        </div>
+        <div id="hub-map-inspector" class="rounded-2xl border border-hairline bg-cream/70 dark:bg-stone-800/60 p-4 space-y-3 text-xs font-sans-ui min-h-[260px]">
+          <div class="font-bold text-charcoal text-sm">Select a Concept Cluster</div>
+          <p class="text-muted">Click any colored hub on the Knowledge Map (or the topic pills below) to view linked essays and download options.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 7: Newsletter & Monthly Digest -->
+    <section id="panel-newsletter" class="hub-panel hidden grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div class="rounded-3xl border border-hairline bg-card/85 dark:bg-stone-900/70 p-5 sm:p-6 space-y-4">
+        <div class="border-b border-hairline pb-3">
+          <h2 class="font-serif-editorial text-xl sm:text-2xl font-bold text-charcoal" data-mm="လစဉ်ထုတ်ဝေမှု အနှစ်ချုပ် (Newsletter)" data-en="Monthly Digest &amp; Newsletter">Monthly Digest &amp; Newsletter</h2>
+          <p class="text-xs text-muted font-sans-ui" data-mm="စာမူအသစ်များနှင့် လစဉ်သုတေသနအနှစ်ချုပ်ကို Email သို့မဟုတ် Telegram Bot မှတစ်ဆင့် ပုံမှန်လက်ခံရယူပါ။" data-en="Receive monthly curated essay summaries, new translations, and research releases via Email or Telegram Bot.">Receive monthly curated essay summaries, new translations, and research releases via Email or Telegram Bot.</p>
+        </div>
+        <form id="hub-newsletter-form" class="space-y-3 text-xs font-sans-ui">
+          <div>
+            <label class="block text-muted font-semibold mb-1">Email Address</label>
+            <input id="hub-news-email" type="email" required maxlength="120" placeholder="you@example.com" class="w-full px-3 py-2 rounded-xl border border-hairline bg-ivory dark:bg-stone-950 text-charcoal">
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-muted font-semibold mb-1">Name (Optional)</label>
+              <input id="hub-news-name" type="text" maxlength="80" placeholder="Your name" class="w-full px-3 py-2 rounded-xl border border-hairline bg-ivory dark:bg-stone-950 text-charcoal">
+            </div>
+            <div>
+              <label class="block text-muted font-semibold mb-1">Frequency</label>
+              <select id="hub-news-freq" class="w-full px-3 py-2 rounded-xl border border-hairline bg-ivory dark:bg-stone-950 text-charcoal">
+                <option value="monthly" selected>Monthly Digest (လစဉ်အနှစ်ချုပ်)</option>
+                <option value="weekly">Weekly Research Notes</option>
+                <option value="instant">Every New Release</option>
+              </select>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5 pt-1">
+            <label class="flex items-center gap-1.5 p-2 rounded-xl bg-cream/60 border border-hairline cursor-pointer"><input type="checkbox" class="hub-news-topic accent-vermilion" value="All" checked> All Essays</label>
+            <label class="flex items-center gap-1.5 p-2 rounded-xl bg-cream/60 border border-hairline cursor-pointer"><input type="checkbox" class="hub-news-topic accent-vermilion" value="Feminism"> Feminism</label>
+            <label class="flex items-center gap-1.5 p-2 rounded-xl bg-cream/60 border border-hairline cursor-pointer"><input type="checkbox" class="hub-news-topic accent-vermilion" value="Federalism"> Federalism</label>
+            <label class="flex items-center gap-1.5 p-2 rounded-xl bg-cream/60 border border-hairline cursor-pointer"><input type="checkbox" class="hub-news-topic accent-vermilion" value="LGBTQ+"> LGBTQ+</label>
+            <label class="flex items-center gap-1.5 p-2 rounded-xl bg-cream/60 border border-hairline cursor-pointer"><input type="checkbox" class="hub-news-topic accent-vermilion" value="Philosophy"> Philosophy</label>
+            <label class="flex items-center gap-1.5 p-2 rounded-xl bg-cream/60 border border-hairline cursor-pointer"><input type="checkbox" class="hub-news-topic accent-vermilion" value="Science"> Science</label>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 pt-2">
+            <button type="submit" class="px-5 py-2.5 rounded-xl bg-vermilion text-white font-bold cursor-pointer shadow-sm">Subscribe to Digest ✓</button>
+            <button id="hub-news-unsub-btn" type="button" class="px-4 py-2.5 rounded-xl bg-cream dark:bg-stone-800 border border-hairline text-muted hover:text-rose-600 font-semibold cursor-pointer">Unsubscribe</button>
+          </div>
+          <div id="hub-news-status" class="text-xs font-medium min-h-[20px]"></div>
+        </form>
+      </div>
+
+      <!-- Live Generated Monthly Digest Preview -->
+      <div class="rounded-3xl border border-hairline bg-card/85 dark:bg-stone-900/70 p-5 sm:p-6 space-y-4">
+        <div class="flex items-center justify-between border-b border-hairline pb-3">
+          <div>
+            <h3 class="font-serif-editorial text-xl font-bold text-charcoal" data-mm="လစဉ်ထုတ်ဝေမှု အနှစ်ချုပ် နမူနာ" data-en="Latest Publication Digest">Latest Publication Digest</h3>
+            <p class="text-xs text-muted font-sans-ui">Curated directly from the newest essays &amp; translations</p>
+          </div>
+          <a href="rss.xml" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-800 dark:text-amber-300 font-mono text-[11px] font-bold">RSS Feed</a>
+        </div>
+        <div id="hub-digest-preview-list" class="space-y-2.5 text-xs font-sans-ui"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="bg-ivory border-t border-hairline py-8 mt-12 text-center text-xs text-muted font-sans-ui">
+    <div class="max-w-6xl mx-auto px-4 flex flex-wrap items-center justify-between gap-3">
+      <span>© 2026 ထက် (Htet Official) · <a href="privacy.html" class="underline hover:text-vermilion">Privacy Policy</a></span>
+      <div class="flex items-center gap-4">
+        <a href="articles.html" class="hover:text-vermilion">Articles</a>
+        <a href="publications.html" class="hover:text-vermilion">Publications</a>
+        <a href="glossary.html" class="hover:text-vermilion">Glossary</a>
+        <a href="rss.xml" class="hover:text-vermilion">RSS</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="js/bootstrap.bundle.min.js"></script>
+  <script src="js/i18n.js?v=11.1"></script>
+  <script src="js/pwa.js?v=11.1"></script>
+  <script src="js/data-loader.js?v=10.1"></script>
+  <script src="js/reader-account.js?v=1.0"></script>
+  <script src="js/epub-exporter.js?v=1.0"></script>
+  <script src="js/recommendation-engine.js?v=11.1"></script>
+  <script src="js/main.js?v=11.1"></script>
+  <script src="js/reader-hub.js?v=1.0"></script>
+</body>
+</html>

@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import vm from 'node:vm';
 import worker, {
   normalizeAcademicMetadata,
   toArticleIndexRecord,
@@ -133,10 +134,41 @@ async function runIntegrityTests() {
   assert.ok(smXml.includes('xmlns:xhtml="http://www.w3.org/1999/xhtml"'));
   assert.ok(smXml.includes(`<xhtml:link rel="alternate" hreflang="ja" href="https://htet.uk/article.html?id=${multiArt.id}&amp;lang=ja"/>`));
 
-  console.log('5. Verifying Reader HTML Dossier Badges, RIS Button & Low Data Mode UI...');
+  console.log('5. Verifying Reader HTML Dossier Badges, RIS & EPUB Buttons & Low Data Mode UI...');
   const articleHtml = fs.readFileSync(path.join(ROOT, 'article.html'), 'utf8');
-  for (const id of ['download-action-ris', 'dossier-ris-btn', 'dossier-orcid-link', 'dossier-license-badge', 'article-lowdata-btn']) {
+  for (const id of ['download-action-ris', 'download-action-epub', 'dossier-ris-btn', 'dossier-epub-btn', 'dossier-orcid-link', 'dossier-license-badge', 'article-lowdata-btn']) {
     assert.ok(articleHtml.includes(`id="${id}"`), `Missing #${id} in article.html`);
+  }
+
+  console.log('6. Verifying Client EPUB 3.0 Binary Package & 7-Service Reader Library Hub...');
+  const epubSrc = fs.readFileSync(path.join(ROOT, 'js', 'epub-exporter.js'), 'utf8');
+  const epubCtx = {
+    window: {},
+    TextEncoder: globalThis.TextEncoder,
+    Uint8Array: globalThis.Uint8Array,
+    DataView: globalThis.DataView,
+    Blob: globalThis.Blob,
+    URL: globalThis.URL
+  };
+  epubCtx.globalThis = epubCtx;
+  vm.runInNewContext(epubSrc, epubCtx);
+  assert.ok(epubCtx.window.HtetEpub && typeof epubCtx.window.HtetEpub.buildEpubBytes === 'function');
+  const epubBytes = epubCtx.window.HtetEpub.buildEpubBytes(multiArt, 'en');
+  assert.ok(epubBytes instanceof Uint8Array && epubBytes.length > 500);
+  // First ZIP Local File Header PK\x03\x04 and uncompressed 'mimetype' first entry
+  assert.equal(epubBytes[0], 0x50);
+  assert.equal(epubBytes[1], 0x4b);
+  assert.equal(epubBytes[2], 0x03);
+  assert.equal(epubBytes[3], 0x04);
+  const epubText = Buffer.from(epubBytes).toString('latin1');
+  assert.ok(epubText.startsWith('PK\x03\x04') && epubText.indexOf('mimetypeapplication/epub+zip') > 0 && epubText.indexOf('mimetype') < 64);
+  for (const requiredEntry of ['META-INF/container.xml', 'OEBPS/content.opf', 'OEBPS/chapter-1.xhtml', 'OEBPS/nav.xhtml', 'OEBPS/toc.ncx']) {
+    assert.ok(epubText.includes(requiredEntry), `EPUB archive missing ${requiredEntry}`);
+  }
+
+  const libraryHtml = fs.readFileSync(path.join(ROOT, 'library.html'), 'utf8');
+  for (const id of ['panel-library', 'panel-highlights', 'panel-paths', 'panel-audio', 'panel-history', 'panel-map', 'panel-newsletter', 'hub-knowledge-canvas', 'hub-newsletter-form']) {
+    assert.ok(libraryHtml.includes(`id="${id}"`), `Missing #${id} in library.html`);
   }
 
   console.log('ALL_INTEGRITY_AND_QA_TESTS_PASSED');

@@ -768,6 +768,10 @@
                   <i class="ri-file-pdf-2-line text-red-600 text-sm"></i>
                   <span data-mm="Full Version PDF (.pdf)" data-en="Full Version PDF (.pdf)">Full Version PDF (.pdf)</span>
                 </a>
+                <a href="#" id="download-action-epub" class="flex items-center space-x-2 px-3 py-2 text-charcoal hover:bg-cream/70 hover:text-vermilion transition-colors font-medium">
+                  <i class="ri-book-open-line text-vermilion"></i>
+                  <span data-mm="E-Book EPUB (.epub)" data-en="E-Book EPUB (.epub)">E-Book EPUB (.epub)</span>
+                </a>
                 <a href="#" id="download-action-md" class="flex items-center space-x-2 px-3 py-2 text-charcoal hover:bg-cream/70 hover:text-vermilion transition-colors">
                   <i class="ri-markdown-line text-vermilion"></i>
                   <span>Markdown (.md)</span>
@@ -871,6 +875,7 @@
             <a id="dossier-doi-link" href="#" target="_blank" rel="noopener noreferrer" class="hidden items-center px-2 py-0.5 rounded-full bg-sky-500/10 text-sky-700 dark:text-sky-300 border border-sky-500/25 font-mono hover:underline">DOI</a>
           </div>
           <div class="flex items-center gap-1.5">
+            <button id="dossier-epub-btn" type="button" class="px-2 py-0.5 rounded-lg bg-vermilion/10 hover:bg-vermilion/20 text-vermilion border border-vermilion/25 font-mono text-[10px] font-semibold cursor-pointer" title="Download EPUB E-Book for Kindle / Apple Books / Kobo">EPUB</button>
             <button id="dossier-ris-btn" type="button" class="px-2 py-0.5 rounded-lg bg-ivory dark:bg-stone-800 hover:bg-taupe-light text-charcoal border border-hairline font-mono text-[10px] font-semibold cursor-pointer" title="Download RIS Citation for Zotero / Mendeley / EndNote">RIS (Zotero)</button>
             <button id="dossier-bib-btn" type="button" class="px-2 py-0.5 rounded-lg bg-ivory dark:bg-stone-800 hover:bg-taupe-light text-charcoal border border-hairline font-mono text-[10px] font-semibold cursor-pointer" title="Download BibTeX Citation">BibTeX</button>
           </div>
@@ -1553,6 +1558,8 @@
   <script src="js/katex-auto-render.min.js"></script>
 
   <script src="js/data-loader.js?v=10.1"></script>
+  <script src="js/reader-account.js?v=1.0"></script>
+  <script src="js/epub-exporter.js?v=1.0"></script>
   <!-- Local Scientific Visualization Engines (Chart.js & Leaflet.js) -->
   <script src="js/chart.min.js"></script>
   <script src="js/leaflet.js"></script>

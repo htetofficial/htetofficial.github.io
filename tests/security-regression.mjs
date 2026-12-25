@@ -3,6 +3,7 @@
  * Tests real production helpers from cloudflare/worker.js, js/studio-vault.js & js/studio-privacy.js.
  */
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
@@ -221,19 +222,37 @@ async function runTests() {
                 bookmarks_json: params[6] || '[]',
                 history_json: params[7] || '[]',
                 subscriptions_json: params[8] || '["All"]',
-                created_at: params[9] || Date.now(),
-                updated_at: params[10] || Date.now()
+                display_name: params[9] || '',
+                bio: params[10] || '',
+                email: params[11] || '',
+                notes_json: params[12] || '{}',
+                saved_books_json: params[13] || '[]',
+                path_progress_json: params[14] || '{}',
+                digest_enabled: params[15] || 0,
+                created_at: params[16] || Date.now(),
+                updated_at: params[17] || Date.now()
               });
             }
             if (sql.includes('UPDATE reader_profiles SET lang = ?')) {
-              const cur = readerProfiles.get(String(params[6]));
+              const cur = readerProfiles.get(String(params[params.length - 1]));
               if (cur) {
                 cur.lang = params[0];
                 cur.bookmarks_json = params[1];
                 cur.history_json = params[2];
                 cur.subscriptions_json = params[3];
                 cur.interests_json = params[4];
-                cur.updated_at = params[5];
+                if (params.length > 7) {
+                  cur.display_name = params[5];
+                  cur.bio = params[6];
+                  cur.email = params[7];
+                  cur.notes_json = params[8];
+                  cur.saved_books_json = params[9];
+                  cur.path_progress_json = params[10];
+                  cur.digest_enabled = params[11];
+                  cur.updated_at = params[12];
+                } else {
+                  cur.updated_at = params[5];
+                }
               }
             }
             if (sql.includes('INSERT OR REPLACE INTO vault_items')) {
@@ -1009,6 +1028,131 @@ async function runTests() {
   assert.equal(recordedAlerts[0].ipMasked, '61.220.*.*');
   assert.equal(recordedAlerts[0].asn, 3462);
   assert.equal(recordedAlerts[0].colo, 'TPE');
+
+  console.log('12. Testing Newsletter API & Upgraded Reader Profile Cloud Sync (D1 + KV)...');
+  {
+    const mockNewsRows = new Map();
+    const mockProfileRows = new Map();
+    const readerDb = {
+      prepare: (sql) => ({
+        _args: [],
+        bind(...args) { this._args = args; return this; },
+        async first() {
+          const s = sql.trim();
+          if (s.includes('FROM reader_profiles WHERE tg_id = ?')) {
+            return mockProfileRows.get(String(this._args[0])) || null;
+          }
+          return null;
+        },
+        async all() { return { results: [] }; },
+        async run() {
+          const s = sql.trim();
+          if (s.startsWith('INSERT INTO reader_profiles')) {
+            const [tg_id, username, first_name, photo_url, lang, interests_json, bookmarks_json, history_json, subscriptions_json, display_name, bio, email, notes_json, saved_books_json, path_progress_json, digest_enabled, created_at, updated_at] = this._args;
+            if (!mockProfileRows.has(String(tg_id))) {
+              mockProfileRows.set(String(tg_id), {
+                tg_id: String(tg_id), username, first_name, photo_url, lang,
+                interests_json, bookmarks_json, history_json, subscriptions_json,
+                display_name, bio, email, notes_json, saved_books_json,
+                path_progress_json, digest_enabled, created_at, updated_at
+              });
+            }
+          } else if (s.startsWith('UPDATE reader_profiles SET last_login_at')) {
+            const row = mockProfileRows.get(String(this._args[4]));
+            if (row) row.updated_at = this._args[3];
+          } else if (s.startsWith('UPDATE reader_profiles SET lang = ?')) {
+            const [lang, bms, hist, subs, ints, dName, bio, email, notes, sBooks, pProg, dig, updated_at, tg_id] = this._args;
+            const row = mockProfileRows.get(String(tg_id));
+            if (row) {
+              Object.assign(row, {
+                lang, bookmarks_json: bms, history_json: hist, subscriptions_json: subs, interests_json: ints,
+                display_name: dName, bio, email, notes_json: notes, saved_books_json: sBooks,
+                path_progress_json: pProg, digest_enabled: dig, updated_at
+              });
+            }
+          } else if (s.includes('INSERT INTO newsletter_subscribers')) {
+            const email = this._args[1];
+            mockNewsRows.set(email, { email, active: 1 });
+          } else if (s.startsWith('UPDATE newsletter_subscribers SET active = 0')) {
+            const row = mockNewsRows.get(this._args[1]);
+            if (row) row.active = 0;
+          }
+          return { success: true };
+        }
+      })
+    };
+    const codeHash = crypto.createHash('sha256').update('HTET-TEST-99').digest('hex');
+    alertKv.set(`tg:access_code:${codeHash}`, JSON.stringify({ id: 777001, username: 'htetreader', first_name: 'Htet Reader', lang: 'mm' }));
+    const readerEnv = { ...routeEnv, DB: readerDb };
+
+    const badNews = await worker.fetch(new Request('https://htet.uk/api/reader/newsletter', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'not-an-email' })
+    }), readerEnv, routeCtx);
+    assert.equal(badNews.status, 400);
+
+    const subRes = await worker.fetch(new Request('https://htet.uk/api/reader/newsletter', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'scholar@example.org', name: 'Scholar', lang: 'en', topics: ['Feminism', 'Philosophy'], frequency: 'monthly' })
+    }), readerEnv, routeCtx);
+    assert.equal(subRes.status, 201);
+    const subJson = await subRes.json();
+    assert.equal(subJson.subscribed, true);
+    assert.equal(mockNewsRows.get('scholar@example.org')?.active, 1);
+
+    const unsubRes = await worker.fetch(new Request('https://htet.uk/api/reader/newsletter', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'scholar@example.org', action: 'unsubscribe' })
+    }), readerEnv, routeCtx);
+    assert.equal(unsubRes.status, 200);
+    const unsubJson = await unsubRes.json();
+    assert.equal(unsubJson.unsubscribed, true);
+    assert.equal(mockNewsRows.get('scholar@example.org')?.active, 0);
+
+    const codeVerify = await worker.fetch(new Request('https://htet.uk/api/reader/code-verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: 'HTET-TEST-99' })
+    }), readerEnv, routeCtx);
+    assert.equal(codeVerify.status, 200);
+    const rSetCookie = codeVerify.headers.get('Set-Cookie') || '';
+    const rCookie = rSetCookie.split(';')[0];
+    assert.ok(rCookie.startsWith('htet_reader='));
+
+    const saveProfRes = await worker.fetch(new Request('https://htet.uk/api/reader/profile', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: rCookie },
+      body: JSON.stringify({
+        displayName: 'May <b>Reader</b>',
+        bio: 'Trans Feminist Theory & Ethics',
+        email: 'may@example.org',
+        digestEnabled: true,
+        lang: 'en',
+        bookmarks: ['feminist-federal-democracy-ethics-of-care'],
+        savedBooks: ['pub-commufemocratism'],
+        notes: { 'feminist-federal-democracy-ethics-of-care': [{ quote: 'Everyday authoritarianism', note: '<b>Key concept</b><script>alert(1)</script>' }] },
+        pathProgress: { 'fem-fed-101': ['feminist-federal-democracy-ethics-of-care'] }
+      })
+    }), readerEnv, routeCtx);
+    assert.equal(saveProfRes.status, 200);
+
+    const getProfRes = await worker.fetch(new Request('https://htet.uk/api/reader/profile', {
+      headers: { Cookie: rCookie }
+    }), readerEnv, routeCtx);
+    assert.equal(getProfRes.status, 200);
+    const getProfJson = await getProfRes.json();
+    assert.equal(getProfJson.authenticated, true);
+    assert.equal(getProfJson.profile.displayName, 'May Reader');
+    assert.equal(getProfJson.profile.email, 'may@example.org');
+    assert.equal(getProfJson.profile.digestEnabled, true);
+    assert.deepEqual(getProfJson.profile.savedBooks, ['pub-commufemocratism']);
+    assert.deepEqual(getProfJson.profile.pathProgress['fem-fed-101'], ['feminist-federal-democracy-ethics-of-care']);
+    const sanitizedNote = getProfJson.profile.notes['feminist-federal-democracy-ethics-of-care'][0].note;
+    assert.ok(!sanitizedNote.includes('<script>'));
+  }
 
   console.log('ALL_SECURITY_REGRESSION_TESTS_PASSED');
 }

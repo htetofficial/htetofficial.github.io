@@ -234,6 +234,7 @@ async function handleApi(request, url, env, ctx) {
     if (path === '/api/reader/otp-verify' && method === 'POST') return handleReaderOtpVerify(request, env);
     if (path === '/api/reader/profile' && method === 'GET') return handleGetReaderProfile(request, env);
     if (path === '/api/reader/profile' && method === 'POST') return handleSaveReaderProfile(request, env);
+    if (path === '/api/reader/newsletter' && method === 'POST') return handleReaderNewsletter(request, env);
     if (path === '/api/reader/logout' && method === 'POST') return handleReaderLogout(request);
     const postOnlyReaderRoutes = new Set([
       '/api/reader/telegram/webapp-auth',
@@ -241,6 +242,7 @@ async function handleApi(request, url, env, ctx) {
       '/api/reader/login-session/create',
       '/api/reader/code-verify',
       '/api/reader/otp-verify',
+      '/api/reader/newsletter',
       '/api/reader/logout'
     ]);
     if (postOnlyReaderRoutes.has(path)) {
@@ -522,6 +524,7 @@ async function handleApi(request, url, env, ctx) {
   if (path === '/api/admin/telegram/totp' && method === 'POST') return handleAdminTgTotp(request, env, session);
   if (path === '/api/admin/telegram/rotate-secrets' && method === 'POST') return handleAdminTgRotateSecrets(request, url, env, session);
   if (path === '/api/admin/telegram/broadcast' && method === 'POST') return handleAdminTgBroadcast(request, env, session);
+  if (path === '/api/admin/newsletter' && method === 'GET') return handleAdminNewsletterList(request, env);
   if (path === '/api/admin/seo/indexnow' && method === 'POST') return handleAdminIndexNowPing(request, url, env);
 
   return jsonRes({ error: 'Endpoint not found' }, 404, request);
@@ -2435,7 +2438,15 @@ async function ensureSiteBackendTables(env) {
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS site_pages (slug TEXT PRIMARY KEY, payload TEXT NOT NULL, updated_at INTEGER)`).run().catch(() => {}),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS contact_messages (id TEXT PRIMARY KEY, name TEXT, email TEXT, subject TEXT, message TEXT, page TEXT, country TEXT, city TEXT, region TEXT, ip_masked TEXT, ip_hash TEXT, device TEXT, as_org TEXT, status TEXT DEFAULT 'unread', created_at INTEGER)`).run().catch(() => {}),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS analytics_countries (day TEXT NOT NULL, country TEXT NOT NULL, path TEXT NOT NULL, views INTEGER DEFAULT 1, PRIMARY KEY (day, country, path))`).run().catch(() => {}),
-    env.DB.prepare(`CREATE TABLE IF NOT EXISTS reader_profiles (tg_id TEXT PRIMARY KEY, username TEXT, first_name TEXT, photo_url TEXT, lang TEXT DEFAULT 'mm', interests_json TEXT DEFAULT '[]', bookmarks_json TEXT DEFAULT '[]', history_json TEXT DEFAULT '[]', subscriptions_json TEXT DEFAULT '[]', created_at INTEGER, updated_at INTEGER)`).run().catch(() => {}),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS reader_profiles (tg_id TEXT PRIMARY KEY, username TEXT, first_name TEXT, photo_url TEXT, lang TEXT DEFAULT 'mm', interests_json TEXT DEFAULT '[]', bookmarks_json TEXT DEFAULT '[]', history_json TEXT DEFAULT '[]', subscriptions_json TEXT DEFAULT '[]', display_name TEXT DEFAULT '', bio TEXT DEFAULT '', email TEXT DEFAULT '', notes_json TEXT DEFAULT '{}', saved_books_json TEXT DEFAULT '[]', path_progress_json TEXT DEFAULT '{}', digest_enabled INTEGER DEFAULT 0, created_at INTEGER, updated_at INTEGER)`).run().catch(() => {}),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS newsletter_subscribers (id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, name TEXT DEFAULT '', lang TEXT DEFAULT 'mm', topics_json TEXT DEFAULT '["All"]', frequency TEXT DEFAULT 'monthly', active INTEGER DEFAULT 1, ip_hash TEXT DEFAULT '', created_at INTEGER NOT NULL, updated_at INTEGER DEFAULT 0)`).run().catch(() => {}),
+    env.DB.prepare(`ALTER TABLE reader_profiles ADD COLUMN display_name TEXT DEFAULT ''`).run().catch(() => {}),
+    env.DB.prepare(`ALTER TABLE reader_profiles ADD COLUMN bio TEXT DEFAULT ''`).run().catch(() => {}),
+    env.DB.prepare(`ALTER TABLE reader_profiles ADD COLUMN email TEXT DEFAULT ''`).run().catch(() => {}),
+    env.DB.prepare(`ALTER TABLE reader_profiles ADD COLUMN notes_json TEXT DEFAULT '{}'`).run().catch(() => {}),
+    env.DB.prepare(`ALTER TABLE reader_profiles ADD COLUMN saved_books_json TEXT DEFAULT '[]'`).run().catch(() => {}),
+    env.DB.prepare(`ALTER TABLE reader_profiles ADD COLUMN path_progress_json TEXT DEFAULT '{}'`).run().catch(() => {}),
+    env.DB.prepare(`ALTER TABLE reader_profiles ADD COLUMN digest_enabled INTEGER DEFAULT 0`).run().catch(() => {}),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS outreach_campaigns (id TEXT PRIMARY KEY, slug TEXT UNIQUE, campaign_name TEXT NOT NULL, category TEXT DEFAULT 'fellowship', recipient TEXT DEFAULT '', target_path TEXT DEFAULT '/about.html', utm_source TEXT DEFAULT 'email_outreach', utm_medium TEXT DEFAULT 'outreach', utm_content TEXT DEFAULT '', notify INTEGER DEFAULT 1, clicks INTEGER DEFAULT 0, last_visit_at INTEGER DEFAULT 0, created_at INTEGER)`).run().catch(() => {}),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS outreach_visits (id TEXT PRIMARY KEY, campaign_slug TEXT, campaign_name TEXT, category TEXT, recipient TEXT, utm_source TEXT, utm_medium TEXT, utm_content TEXT, path TEXT, item_id TEXT, country TEXT, city TEXT, region TEXT, location TEXT, ip_masked TEXT, ip_hash TEXT, device TEXT, as_org TEXT, engaged_sec INTEGER DEFAULT 0, scroll_pct INTEGER DEFAULT 0, is_foreign INTEGER DEFAULT 0, created_at INTEGER)`).run().catch(() => {}),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS christmas_claims (id TEXT PRIMARY KEY, claim_code TEXT NOT NULL, recipient_name TEXT NOT NULL, gender TEXT NOT NULL, gender_custom TEXT DEFAULT '', pay_type TEXT NOT NULL, pay_type_custom TEXT DEFAULT '', pay_account TEXT NOT NULL, pay_account_name TEXT DEFAULT '', pay_account_hash TEXT UNIQUE, note TEXT DEFAULT '', status TEXT DEFAULT 'pending', country TEXT DEFAULT 'XX', city TEXT DEFAULT '', ip_masked TEXT DEFAULT '', ip_hash TEXT DEFAULT '', device TEXT DEFAULT '', created_at INTEGER NOT NULL, updated_at INTEGER DEFAULT 0)`).run().catch(() => {})
@@ -3379,6 +3390,7 @@ async function serveDynamicSitemap(req, url, env) {
     ['/', '1.0', 'daily', 'assets/images/revolutionary-government-portrait.jpg', 'Htet Official (ထက်မြတ်ဧကရီ) — Political Philosophy & Essays'],
     ['/articles.html', '0.95', 'daily', '', ''],
     ['/publications.html', '0.95', 'weekly', 'assets/images/commufemocratism-flag.jpg', 'Research Publications & Academic Monographs'],
+    ['/library.html', '0.90', 'weekly', '', 'Reader Space, Personal Library, Audio Archive, Reading Paths & Knowledge Map'],
     ['/journal.html', '0.90', 'daily', '', ''],
     ['/about.html', '0.90', 'monthly', 'assets/images/revolutionary-government-portrait.jpg', 'About Htet Myat Ekri — Biography & Academic Dossier'],
     ['/glossary.html', '0.85', 'weekly', '', ''],
@@ -3723,9 +3735,28 @@ async function getOrCreateReaderProfile(env, tgUser) {
   const now = Date.now();
   if (!existing) {
     await env.DB.prepare(
-      'INSERT INTO reader_profiles (tg_id, username, first_name, photo_url, lang, interests_json, bookmarks_json, history_json, subscriptions_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-    ).bind(id, String(tgUser.username || ''), String(tgUser.first_name || 'Reader'), String(tgUser.photo_url || ''), 'mm', '[]', '[]', '[]', '["All"]', now, now).run().catch(() => {});
-    return { tg_id: id, username: tgUser.username || '', first_name: tgUser.first_name || 'Reader', photo_url: tgUser.photo_url || '', lang: 'mm', interests: [], bookmarks: [], history: [], subscriptions: ['All'], created_at: now, updated_at: now };
+      'INSERT INTO reader_profiles (tg_id, username, first_name, photo_url, lang, interests_json, bookmarks_json, history_json, subscriptions_json, display_name, bio, email, notes_json, saved_books_json, path_progress_json, digest_enabled, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    ).bind(id, String(tgUser.username || ''), String(tgUser.first_name || 'Reader'), String(tgUser.photo_url || ''), 'mm', '[]', '[]', '[]', '["All"]', String(tgUser.first_name || ''), '', '', '{}', '[]', '{}', 0, now, now).run().catch(() => {});
+    return {
+      tg_id: id,
+      username: tgUser.username || '',
+      first_name: tgUser.first_name || 'Reader',
+      displayName: tgUser.first_name || 'Reader',
+      bio: '',
+      email: '',
+      photo_url: tgUser.photo_url || '',
+      lang: 'mm',
+      interests: [],
+      bookmarks: [],
+      savedBooks: [],
+      history: [],
+      notes: {},
+      pathProgress: {},
+      digestEnabled: false,
+      subscriptions: ['All'],
+      created_at: now,
+      updated_at: now
+    };
   }
   if (tgUser.username || tgUser.first_name || tgUser.photo_url) {
     await env.DB.prepare('UPDATE reader_profiles SET username = ?, first_name = ?, photo_url = ?, updated_at = ? WHERE tg_id = ?')
@@ -3735,11 +3766,18 @@ async function getOrCreateReaderProfile(env, tgUser) {
     tg_id: id,
     username: tgUser.username || existing.username || '',
     first_name: tgUser.first_name || existing.first_name || 'Reader',
+    displayName: existing.display_name || tgUser.first_name || existing.first_name || 'Reader',
+    bio: existing.bio || '',
+    email: existing.email || '',
     photo_url: tgUser.photo_url || existing.photo_url || '',
     lang: existing.lang || 'mm',
     interests: safeJson(existing.interests_json) || [],
     bookmarks: safeJson(existing.bookmarks_json) || [],
+    savedBooks: safeJson(existing.saved_books_json) || [],
     history: safeJson(existing.history_json) || [],
+    notes: safeJson(existing.notes_json) || {},
+    pathProgress: safeJson(existing.path_progress_json) || {},
+    digestEnabled: Boolean(existing.digest_enabled),
     subscriptions: safeJson(existing.subscriptions_json) || ['All'],
     created_at: existing.created_at,
     updated_at: now
@@ -4512,6 +4550,32 @@ async function handleGetReaderProfile(req, env) {
   const prof = await getOrCreateReaderProfile(env, { id: sess.sub });
   return jsonRes({ ok: true, authenticated: Boolean(prof), profile: prof }, 200, req);
 }
+function sanitizeReaderNotesMap(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out = {};
+  for (const [artId, list] of Object.entries(raw).slice(0, 80)) {
+    const cleanId = String(artId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 80);
+    if (!cleanId || !Array.isArray(list)) continue;
+    out[cleanId] = list.slice(0, 40).map(n => ({
+      quote: String(n?.quote || '').replace(/<[^>]*>/g, '').slice(0, 420),
+      note: String(n?.note || '').replace(/<[^>]*>/g, '').slice(0, 600),
+      createdAt: Number(n?.createdAt || Date.now()) || Date.now()
+    })).filter(n => n.quote || n.note);
+  }
+  return out;
+}
+
+function sanitizeReaderPathProgress(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out = {};
+  for (const [pathId, ids] of Object.entries(raw).slice(0, 20)) {
+    const cleanPath = String(pathId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48);
+    if (!cleanPath || !Array.isArray(ids)) continue;
+    out[cleanPath] = Array.from(new Set(ids.map(x => String(x || '').slice(0, 80)).filter(Boolean))).slice(0, 40);
+  }
+  return out;
+}
+
 async function handleSaveReaderProfile(req, env) {
   const sess = await authReaderRequest(req, env);
   if (!sess) return jsonRes({ error: 'Login with Telegram first' }, 401, req);
@@ -4519,15 +4583,111 @@ async function handleSaveReaderProfile(req, env) {
   if (!b || !env.DB) return jsonRes({ error: 'Invalid profile update' }, 400, req);
   await ensureSiteBackendTables(env);
   const existing = await getOrCreateReaderProfile(env, { id: sess.sub });
+  const now = Date.now();
   const lang = typeof b.lang === 'string' ? b.lang.slice(0, 8) : (existing?.lang || 'mm');
-  const bookmarks = Array.isArray(b.bookmarks) ? b.bookmarks.slice(0, 120) : (existing?.bookmarks || []);
+  const displayName = typeof b.displayName === 'string'
+    ? b.displayName.replace(/<[^>]*>/g, '').trim().slice(0, 60) || existing?.displayName || 'Reader'
+    : (existing?.displayName || 'Reader');
+  const bio = typeof b.bio === 'string' ? b.bio.replace(/<[^>]*>/g, '').trim().slice(0, 200) : (existing?.bio || '');
+  const rawEmail = typeof b.email === 'string' ? b.email.trim().toLowerCase().slice(0, 120) : (existing?.email || '');
+  const email = (!rawEmail || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)) ? rawEmail : (existing?.email || '');
+  const bookmarks = Array.isArray(b.bookmarks) ? Array.from(new Set(b.bookmarks.map(x => String(x).slice(0, 80)).filter(Boolean))).slice(0, 160) : (existing?.bookmarks || []);
+  const savedBooks = Array.isArray(b.savedBooks) ? Array.from(new Set(b.savedBooks.map(x => String(x).slice(0, 80)).filter(Boolean))).slice(0, 160) : (existing?.savedBooks || []);
   const history = Array.isArray(b.history) ? b.history.slice(0, 120) : (existing?.history || []);
   const subscriptions = Array.isArray(b.subscriptions) ? b.subscriptions.slice(0, 30) : (existing?.subscriptions || ['All']);
   const interests = Array.isArray(b.interests) ? b.interests.slice(0, 30) : (existing?.interests || []);
-  await env.DB.prepare('UPDATE reader_profiles SET lang = ?, bookmarks_json = ?, history_json = ?, subscriptions_json = ?, interests_json = ?, updated_at = ? WHERE tg_id = ?')
-    .bind(lang, JSON.stringify(bookmarks), JSON.stringify(history), JSON.stringify(subscriptions), JSON.stringify(interests), Date.now(), String(sess.sub)).run();
-  return jsonRes({ ok: true, profile: { ...existing, lang, bookmarks, history, subscriptions, interests } }, 200, req);
+  const notes = b.notes !== undefined ? sanitizeReaderNotesMap(b.notes) : (existing?.notes || {});
+  const pathProgress = b.pathProgress !== undefined ? sanitizeReaderPathProgress(b.pathProgress) : (existing?.pathProgress || {});
+  const digestEnabled = b.digestEnabled !== undefined ? Boolean(b.digestEnabled) : Boolean(existing?.digestEnabled);
+
+  await env.DB.prepare(
+    'UPDATE reader_profiles SET lang = ?, bookmarks_json = ?, history_json = ?, subscriptions_json = ?, interests_json = ?, display_name = ?, bio = ?, email = ?, notes_json = ?, saved_books_json = ?, path_progress_json = ?, digest_enabled = ?, updated_at = ? WHERE tg_id = ?'
+  ).bind(
+    lang, JSON.stringify(bookmarks), JSON.stringify(history), JSON.stringify(subscriptions),
+    JSON.stringify(interests), displayName, bio, email, JSON.stringify(notes),
+    JSON.stringify(savedBooks), JSON.stringify(pathProgress), digestEnabled ? 1 : 0, now, String(sess.sub)
+  ).run();
+
+  if (email) {
+    await env.DB.prepare(
+      `INSERT INTO newsletter_subscribers (id, email, name, lang, topics_json, frequency, active, ip_hash, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, 'monthly', ?, '', ?, ?)
+       ON CONFLICT(email) DO UPDATE SET name = excluded.name, lang = excluded.lang, topics_json = excluded.topics_json, active = excluded.active, updated_at = excluded.updated_at`
+    ).bind(`sub-${String(sess.sub)}`, email, displayName, lang, JSON.stringify(subscriptions), digestEnabled ? 1 : 0, now, now).run().catch(() => {});
+  }
+
+  return jsonRes({
+    ok: true,
+    profile: {
+      ...existing,
+      lang,
+      displayName,
+      bio,
+      email,
+      bookmarks,
+      savedBooks,
+      history,
+      notes,
+      pathProgress,
+      digestEnabled,
+      subscriptions,
+      interests,
+      updated_at: now
+    }
+  }, 200, req);
 }
+
+async function handleReaderNewsletter(req, env) {
+  await ensureSiteBackendTables(env);
+  if (!env.DB) return jsonRes({ error: 'Database unavailable' }, 503, req);
+  const b = await readJson(req);
+  const email = String(b?.email || '').trim().toLowerCase().slice(0, 120);
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return jsonRes({ error: 'Valid email address required (မှန်ကန်သော Email ထည့်သွင်းပါ)' }, 400, req);
+  }
+  const ipHash = await ipHashOf(req, env);
+  if (env.KV) {
+    try {
+      const rlKey = `rl:news:${ipHash}`;
+      const cnt = Number(await env.KV.get(rlKey) || 0);
+      if (cnt >= 10) return jsonRes({ error: 'Too many subscription requests — please try again later.' }, 429, req);
+      await env.KV.put(rlKey, String(cnt + 1), { expirationTtl: 3600 });
+    } catch {}
+  }
+
+  const now = Date.now();
+  if (b?.action === 'unsubscribe') {
+    await env.DB.prepare('UPDATE newsletter_subscribers SET active = 0, updated_at = ? WHERE email = ?').bind(now, email).run();
+    return jsonRes({ ok: true, unsubscribed: true, email }, 200, req);
+  }
+
+  const name = String(b?.name || '').replace(/<[^>]*>/g, '').trim().slice(0, 80);
+  const lang = ['mm', 'en', 'zh', 'th', 'ja'].includes(String(b?.lang || '').toLowerCase()) ? String(b.lang).toLowerCase() : 'mm';
+  const topics = Array.isArray(b?.topics) && b.topics.length ? b.topics.map(t => String(t).slice(0, 40)).slice(0, 12) : ['All'];
+  const frequency = ['monthly', 'weekly', 'instant'].includes(String(b?.frequency || '').toLowerCase()) ? String(b.frequency).toLowerCase() : 'monthly';
+  const subId = `news-${await sha256Hex(email).then(h => h.slice(0, 16))}`;
+
+  await env.DB.prepare(
+    `INSERT INTO newsletter_subscribers (id, email, name, lang, topics_json, frequency, active, ip_hash, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
+     ON CONFLICT(email) DO UPDATE SET name = excluded.name, lang = excluded.lang, topics_json = excluded.topics_json, frequency = excluded.frequency, active = 1, updated_at = excluded.updated_at`
+  ).bind(subId, email, name, lang, JSON.stringify(topics), frequency, ipHash, now, now).run();
+
+  return jsonRes({
+    ok: true,
+    subscribed: true,
+    subscriber: { id: subId, email, name, lang, topics, frequency, active: true, updated_at: now }
+  }, 201, req);
+}
+
+async function handleAdminNewsletterList(req, env) {
+  await ensureSiteBackendTables(env);
+  if (!env.DB) return jsonRes({ subscribers: [], totalActive: 0 }, 200, req);
+  const r = await env.DB.prepare('SELECT id, email, name, lang, topics_json, frequency, active, created_at, updated_at FROM newsletter_subscribers ORDER BY updated_at DESC LIMIT 300').all().catch(() => ({ results: [] }));
+  const rows = (r.results || []).map(x => ({ ...x, topics: safeJson(x.topics_json) || ['All'], active: Boolean(x.active) }));
+  return jsonRes({ ok: true, subscribers: rows, totalActive: rows.filter(x => x.active).length }, 200, req);
+}
+
 function handleReaderLogout(req) {
   return jsonRes({ ok: true, authenticated: false }, 200, req, { 'Set-Cookie': readerCookieHeader('', new URL(req.url), 0) });
 }
