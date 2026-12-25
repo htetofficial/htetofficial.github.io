@@ -73,6 +73,8 @@ const RL_MAX = 5;
 const RL_LOCK = 15 * 60;
 const RL_GLOBAL_MAX = 15;
 const RL_GLOBAL_LOCK = 30 * 60;
+const EDGE_FORWARD_MAX_AGE_MS = 120 * 1000;
+const verifiedEdgeTelemetryMap = new WeakMap();
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
@@ -81,6 +83,7 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname;
     try {
+      await resolveEdgeTelemetry(request, env);
       if (request.method === 'OPTIONS' && path.startsWith('/api/')) {
         return new Response(null, { status: 204, headers: corsHeaders(request) });
       }
@@ -259,6 +262,24 @@ async function handleApi(request, url, env, ctx) {
     if (path === '/api/reader/profile' && method === 'GET') return handleGetReaderProfile(request, env);
     if (path === '/api/reader/profile' && method === 'POST') return handleSaveReaderProfile(request, env);
     if (path === '/api/reader/logout' && method === 'POST') return handleReaderLogout(request);
+    const postOnlyReaderRoutes = new Set([
+      '/api/reader/telegram/webapp-auth',
+      '/api/reader/telegram/widget-auth',
+      '/api/reader/login-session/create',
+      '/api/reader/code-verify',
+      '/api/reader/otp-verify',
+      '/api/reader/logout'
+    ]);
+    if (postOnlyReaderRoutes.has(path)) {
+      return jsonRes({ error: 'Method not allowed' }, 405, request, { Allow: 'POST, OPTIONS' });
+    }
+    if (path === '/api/reader/login-session/poll') {
+      return jsonRes({ error: 'Method not allowed' }, 405, request, { Allow: 'GET, OPTIONS' });
+    }
+    if (path === '/api/reader/profile') {
+      return jsonRes({ error: 'Method not allowed' }, 405, request, { Allow: 'GET, POST, OPTIONS' });
+    }
+    return jsonRes({ error: 'Not found' }, 404, request);
   }
 
   if (method !== 'GET' && method !== 'HEAD') {
@@ -273,6 +294,29 @@ async function handleApi(request, url, env, ctx) {
   if (path === '/api/auth/logout' && method === 'POST') return handleLogout(request, url, env);
   if (path === '/api/auth/passkey/login-options' && method === 'POST') return handlePasskeyLoginOptions(request, url, env);
   if (path === '/api/auth/passkey/login-verify' && method === 'POST') return handlePasskeyLoginVerify(request, url, env);
+
+  const publicAuthAllowedMethods = {
+    '/api/auth/session': 'GET, HEAD, OPTIONS',
+    '/api/auth/login': 'POST, OPTIONS',
+    '/api/auth/recovery-login': 'POST, OPTIONS',
+    '/api/auth/lockdown/deactivate': 'POST, OPTIONS',
+    '/api/auth/logout': 'POST, OPTIONS',
+    '/api/auth/passkey/login-options': 'POST, OPTIONS',
+    '/api/auth/passkey/login-verify': 'POST, OPTIONS'
+  };
+  if (publicAuthAllowedMethods[path]) {
+    return jsonRes({ error: 'Method not allowed' }, 405, request, { Allow: publicAuthAllowedMethods[path] });
+  }
+
+  const protectedAuthPaths = new Set([
+    '/api/auth/passkey/register-options',
+    '/api/auth/passkey/register-verify',
+    '/api/auth/step-up',
+    '/api/auth/step-up/passkey-options'
+  ]);
+  if (!path.startsWith('/api/admin/') && !protectedAuthPaths.has(path)) {
+    return jsonRes({ error: 'Not found' }, 404, request);
+  }
 
   const session = await authRequest(request, env);
   if (!session) {
@@ -523,14 +567,58 @@ function checkCsrf(request, url) {
   if (request.headers.get('X-Requested-With') !== 'HtetStudio') return 'Missing X-Requested-With header';
   return null;
 }
-async function ipHashOf(req) {
-  const ip = req.headers.get('CF-Connecting-IP') || '127.0.0.1';
+async function resolveEdgeTelemetry(req, env = null) {
+  if (!req || typeof req !== 'object') return null;
+  if (verifiedEdgeTelemetryMap.has(req)) return verifiedEdgeTelemetryMap.get(req);
+  const secret = String(env?.EDGE_FORWARD_SECRET || '').trim();
+  const rawPayload = req.headers?.get('X-Htet-Edge-Client') || '';
+  const sigHex = req.headers?.get('X-Htet-Edge-Sig') || '';
+  if (!secret || !rawPayload || !sigHex) return null;
+  try {
+    const valid = await verifyHmacPayload(secret, rawPayload, sigHex);
+    if (!valid) return null;
+    const p = safeJson(dec.decode(fromB64u(rawPayload)));
+    if (!p || typeof p !== 'object') return null;
+    if (p.ts != null && Math.abs(Date.now() - Number(p.ts)) > EDGE_FORWARD_MAX_AGE_MS) {
+      return null;
+    }
+    const telemetry = {
+      ip: String(p.ip || '').trim().slice(0, 64),
+      city: String(p.city || '').slice(0, 80),
+      region: String(p.region || '').slice(0, 80),
+      country: String(p.country || '').trim().slice(0, 8),
+      continent: String(p.continent || '').slice(0, 16),
+      postalCode: String(p.postalCode || '').slice(0, 24),
+      timezone: String(p.timezone || '').slice(0, 64),
+      latitude: p.latitude != null ? String(p.latitude).slice(0, 24) : '',
+      longitude: p.longitude != null ? String(p.longitude).slice(0, 24) : '',
+      colo: String(p.colo || '').slice(0, 16),
+      asn: p.asn != null && Number.isFinite(Number(p.asn)) ? Number(p.asn) : null,
+      asOrganization: String(p.asOrganization || '').slice(0, 120),
+      httpProtocol: String(p.httpProtocol || '').slice(0, 24),
+      tlsVersion: String(p.tlsVersion || '').slice(0, 24),
+      rayId: String(p.rayId || '').slice(0, 48)
+    };
+    if (!telemetry.ip) return null;
+    verifiedEdgeTelemetryMap.set(req, telemetry);
+    return telemetry;
+  } catch {
+    return null;
+  }
+}
+async function resolveClientIp(req, env = null) {
+  const edge = await resolveEdgeTelemetry(req, env);
+  if (edge?.ip) return edge.ip;
+  return String(req?.headers?.get('CF-Connecting-IP') || req?.headers?.get('X-Forwarded-For')?.split(',')[0] || '').trim() || '127.0.0.1';
+}
+async function ipHashOf(req, env = null) {
+  const ip = await resolveClientIp(req, env);
   const d = await crypto.subtle.digest('SHA-256', enc.encode(`htet-ip:${ip}`));
   return toHex(new Uint8Array(d)).slice(0, 16);
 }
 async function checkRL(req, env) {
   if (!env.KV) return { locked: false, fails: 0, remaining: RL_MAX };
-  const raw = await env.KV.get(`rl:auth:${await ipHashOf(req)}`, 'json');
+  const raw = await env.KV.get(`rl:auth:${await ipHashOf(req, env)}`, 'json');
   const now = Math.floor(Date.now() / 1000);
   if (raw?.lockedUntil > now) return { locked: true, lockedUntil: raw.lockedUntil, retryAfter: raw.lockedUntil - now, fails: raw.fails || RL_MAX, remaining: 0 };
   const fails = raw?.fails || 0;
@@ -544,7 +632,7 @@ async function checkGlobalRL(env) {
   return { locked: false, fails: raw?.fails || 0 };
 }
 async function failAuth(req, env, reason, countGlobal = true) {
-  const key = `rl:auth:${await ipHashOf(req)}`;
+  const key = `rl:auth:${await ipHashOf(req, env)}`;
   const now = Math.floor(Date.now() / 1000);
   let st = { fails: 0, lockedUntil: 0 };
   if (env.KV) {
@@ -574,7 +662,7 @@ async function failAuth(req, env, reason, countGlobal = true) {
 async function clearRL(req, env) {
   if (env.KV) {
     await Promise.all([
-      env.KV.delete(`rl:auth:${await ipHashOf(req)}`),
+      env.KV.delete(`rl:auth:${await ipHashOf(req, env)}`),
       env.KV.delete('rl:global:auth')
     ]);
   }
@@ -667,15 +755,64 @@ async function authRequest(req, env) {
 function sessionCookieHdr(tok, url, maxAge = SESSION_TTL) {
   return [`${cookieName(url)}=${encodeURIComponent(tok)}`, 'Path=/', 'HttpOnly', 'SameSite=Strict', `Max-Age=${maxAge}`, ...(url.protocol === 'https:' ? ['Secure'] : [])].join('; ');
 }
-function parseDeviceLabel(ua = '') {
+function expandIpv6(ip = '') {
+  const clean = String(ip).split('%')[0].trim().toLowerCase();
+  if (!clean.includes(':')) return [];
+  const halves = clean.split('::');
+  if (halves.length > 2) return [];
+  const left = halves[0] ? halves[0].split(':').filter(Boolean) : [];
+  const right = halves.length === 2 && halves[1] ? halves[1].split(':').filter(Boolean) : [];
+  if (right.length && right[right.length - 1].includes('.')) {
+    const v4 = right.pop().split('.').map(n => Number(n));
+    if (v4.length === 4 && v4.every(n => Number.isInteger(n) && n >= 0 && n <= 255)) {
+      right.push(((v4[0] << 8) | v4[1]).toString(16), ((v4[2] << 8) | v4[3]).toString(16));
+    }
+  } else if (left.length && left[left.length - 1].includes('.')) {
+    const v4 = left.pop().split('.').map(n => Number(n));
+    if (v4.length === 4 && v4.every(n => Number.isInteger(n) && n >= 0 && n <= 255)) {
+      left.push(((v4[0] << 8) | v4[1]).toString(16), ((v4[2] << 8) | v4[3]).toString(16));
+    }
+  }
+  const zerosCount = halves.length === 2 ? Math.max(0, 8 - left.length - right.length) : 0;
+  const full = [...left, ...Array(zerosCount).fill('0'), ...right];
+  return full.length === 8 ? full.map(h => h.replace(/^0+/, '') || '0') : [];
+}
+function isGoogleCrawlerIp(ip = '') {
+  const clean = String(ip).split('%')[0].trim().toLowerCase();
+  if (!clean) return false;
+  if (clean.includes('.')) {
+    const m = clean.match(/(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+    if (!m) return false;
+    const [a, b, c] = [Number(m[1]), Number(m[2]), Number(m[3])];
+    return a === 66 && b === 249 && c >= 64 && c <= 95;
+  }
+  const hextets = expandIpv6(clean);
+  return hextets.length === 8 && hextets[0] === '2001' && hextets[1] === '4860' && hextets[2] === '4801';
+}
+const EXPLICIT_BOT_UA_RE = /(Google-InspectionTool|GoogleOther|AdsBot-Google|Mediapartners-Google|Storebot-Google|Googlebot|Bingbot|msnbot|Bytespider|AhrefsBot|SemrushBot|OAI-SearchBot|ChatGPT-User|GPTBot|ClaudeBot|Claude-Web|PerplexityBot|Applebot|DuckDuckBot|Meta-ExternalAgent|facebookexternalhit|TelegramBot|WhatsApp|Slackbot|LinkedInBot|YandexBot|Baiduspider|HeadlessChrome|PhantomJS|Puppeteer|Playwright)/i;
+const GENERIC_BOT_UA_RE = /\b(bot|crawl|spider|slurp|uptime|monitor|headless|preview)\b/i;
+function isKnownCrawlerRequest(ua = '', telemetry = {}) {
+  const s = String(ua || '');
+  const explicitMatch = s.match(EXPLICIT_BOT_UA_RE);
+  if (explicitMatch) return { isBot: true, botName: explicitMatch[1] };
+  if (/curl\//i.test(s)) return { isBot: true, botName: 'curl' };
+  if (/python-requests|httpx|aiohttp|urllib/i.test(s)) return { isBot: true, botName: 'Python HTTP Client' };
+  if (/Go-http-client/i.test(s)) return { isBot: true, botName: 'Go HTTP Client' };
+  if (/Wget\//i.test(s)) return { isBot: true, botName: 'Wget' };
+  if (isGoogleCrawlerIp(telemetry?.ip || '')) return { isBot: true, botName: 'Google Crawler' };
+  const genericMatch = s.match(GENERIC_BOT_UA_RE);
+  if (genericMatch) return { isBot: true, botName: genericMatch[1] };
+  return { isBot: false, botName: '' };
+}
+function parseDeviceLabel(ua = '', telemetry = {}) {
   const s = String(ua);
   if (/curl\//i.test(s)) return 'curl · CLI';
   if (/python-requests|httpx|aiohttp|urllib/i.test(s)) return 'Python HTTP Client';
   if (/Go-http-client/i.test(s)) return 'Go HTTP Client';
   if (/Wget\//i.test(s)) return 'Wget · CLI';
-  if (/Googlebot|Bingbot|Bytespider|AhrefsBot|SemrushBot|GPTBot|ClaudeBot|YandexBot|HeadlessChrome/i.test(s)) {
-    const m = s.match(/(Googlebot|Bingbot|Bytespider|AhrefsBot|SemrushBot|GPTBot|ClaudeBot|YandexBot|HeadlessChrome)/i);
-    return `${m ? m[1] : 'Bot'} · Automated`;
+  const crawler = isKnownCrawlerRequest(s, telemetry);
+  if (crawler.isBot) {
+    return `${crawler.botName || 'Bot'} · Automated`;
   }
   let browser = 'Browser';
   if (/Edg\//i.test(s)) browser = 'Edge';
@@ -693,47 +830,56 @@ function parseDeviceLabel(ua = '') {
 }
 function maskIp(ip = '') {
   const s = String(ip).trim();
-  if (s.includes('.')) {
+  if (!s) return 'hidden';
+  if (s.includes('.') && !s.includes(':')) {
     const pts = s.split('.');
     return pts.length === 4 ? `${pts[0]}.${pts[1]}.*.*` : s;
   }
   if (s.includes(':')) {
+    const expanded = expandIpv6(s);
+    if (expanded.length === 8) {
+      return `${expanded.slice(0, 3).join(':')}:*:*`;
+    }
     const pts = s.split(':').filter(Boolean);
-    return pts.slice(0, 3).join(':') + ':*:*';
+    return pts.length ? pts.slice(0, 3).join(':') + ':*:*' : 'hidden';
   }
   return 'hidden';
 }
-async function extractClientForensics(req) {
+async function extractClientForensics(req, env = null) {
+  const edge = await resolveEdgeTelemetry(req, env);
   const ua = String(req.headers.get('User-Agent') || '').slice(0, 260);
-  const ip = String(req.headers.get('CF-Connecting-IP') || req.headers.get('X-Forwarded-For')?.split(',')[0] || '').trim() || '127.0.0.1';
+  const ip = await resolveClientIp(req, env);
   const cf = req.cf || {};
-  const city = String(cf.city || '');
-  const region = String(cf.region || cf.regionCode || '');
-  const country = String(cf.country || req.headers.get('CF-IPCountry') || '').trim();
-  const location = [city, region, country].filter(Boolean).join(', ') || (cf.colo ? `Edge ${cf.colo}` : 'Direct');
+  const city = String(edge?.city || cf.city || '');
+  const region = String(edge?.region || cf.region || cf.regionCode || '');
+  const country = String(edge?.country || cf.country || req.headers.get('CF-IPCountry') || '').trim();
+  const colo = String(edge?.colo || cf.colo || '');
+  const asnVal = edge?.asn != null ? edge.asn : (cf.asn != null ? Number(cf.asn) : null);
+  const asOrg = String(edge?.asOrganization || cf.asOrganization || '');
+  const location = [city, region, country].filter(Boolean).join(', ') || (colo ? `Edge ${colo}` : 'Direct');
   return {
     ip: ip.slice(0, 64),
     ipMasked: maskIp(ip),
-    ipHash: await ipHashOf(req),
-    device: parseDeviceLabel(ua),
+    ipHash: await ipHashOf(req, env),
+    device: parseDeviceLabel(ua, { ip, asn: asnVal, asOrganization: asOrg }),
     ua,
     referer: String(req.headers.get('Referer') || '').slice(0, 240),
     acceptLanguage: String(req.headers.get('Accept-Language') || '').slice(0, 80),
-    rayId: String(req.headers.get('CF-Ray') || '').slice(0, 48),
+    rayId: String(edge?.rayId || req.headers.get('CF-Ray') || '').slice(0, 48),
     location,
     city,
     region,
     country,
-    continent: String(cf.continent || ''),
-    postalCode: String(cf.postalCode || ''),
-    timezone: String(cf.timezone || ''),
-    latitude: cf.latitude != null ? String(cf.latitude) : '',
-    longitude: cf.longitude != null ? String(cf.longitude) : '',
-    colo: String(cf.colo || ''),
-    asn: cf.asn != null ? Number(cf.asn) : null,
-    asOrganization: String(cf.asOrganization || ''),
-    httpProtocol: String(cf.httpProtocol || ''),
-    tlsVersion: String(cf.tlsVersion || '')
+    continent: String(edge?.continent || cf.continent || ''),
+    postalCode: String(edge?.postalCode || cf.postalCode || ''),
+    timezone: String(edge?.timezone || cf.timezone || ''),
+    latitude: edge?.latitude || (cf.latitude != null ? String(cf.latitude) : ''),
+    longitude: edge?.longitude || (cf.longitude != null ? String(cf.longitude) : ''),
+    colo,
+    asn: asnVal,
+    asOrganization: asOrg,
+    httpProtocol: String(edge?.httpProtocol || cf.httpProtocol || ''),
+    tlsVersion: String(edge?.tlsVersion || cf.tlsVersion || '')
   };
 }
 async function getIntrusionAlertsList(env) {
@@ -868,7 +1014,7 @@ async function dispatchOutOfBandAlert(env, alert) {
       `• Client IP (Masked): ${alert.ipMasked || 'hidden'} (hash ${alert.ipHash || '-'})`,
       `• Network: ${alert.asOrganization || 'Unknown ISP'}${alert.asn ? ` (AS${alert.asn})` : ''} · Edge ${alert.colo || '-'}`,
       `• Device: ${alert.device}`,
-      alert.acceptLanguage ? `• Lang: ${alert.acceptLanguage}` : ''
+      alert.acceptLanguage ? `• Accept-Language: ${alert.acceptLanguage}` : ''
     ].filter(Boolean).join('\n');
 
     const tasks = [];
@@ -906,7 +1052,7 @@ async function dispatchOutOfBandAlert(env, alert) {
 }
 async function recordIntrusionAlert(req, env, opts = {}) {
   try {
-    const f = await extractClientForensics(req);
+    const f = await extractClientForensics(req, env);
     const u = new URL(req.url);
     const event = String(opts.event || 'STUDIO_ALERT');
     const severity = normalizeThreatLevel(opts.severity, event);
@@ -993,7 +1139,7 @@ async function handleSaveAlertConfig(req, url, env, session) {
     await logAudit(req, env, 'ALERT_CONFIG_UPDATED', 'Updated intrusion alert delivery settings');
   }
   if (b?.sendTest) {
-    const f = await extractClientForensics(req);
+    const f = await extractClientForensics(req, env);
     await dispatchOutOfBandAlert(env, {
       id: 'test-alert',
       timestamp: Date.now(),
@@ -1052,7 +1198,7 @@ async function hashRecoveryCode(rawCode, saltHex, env) {
   return toHex(new Uint8Array(sig));
 }
 async function recordAndCheckDeviceLogin(req, env, method) {
-  const f = await extractClientForensics(req);
+  const f = await extractClientForensics(req, env);
   if (!env.KV) return { isNewDevice: false, forensics: f };
   const fpKey = `${f.device}|${f.country || f.colo}|${f.asn || 0}`;
   const list = await getTrustedDevices(env);
@@ -1094,7 +1240,7 @@ async function recordAndCheckDeviceLogin(req, env, method) {
 async function checkSessionAnomaly(req, env, session) {
   if (!env.KV || !session?.jti) return;
   try {
-    const f = await extractClientForensics(req);
+    const f = await extractClientForensics(req, env);
     const list = await getActiveSessionsList(env);
     const cur = list.find(x => x.jti === session.jti);
     if (!cur) return;
@@ -1122,7 +1268,7 @@ async function saveActiveSessionsList(env, list) {
   try { await env.KV.put('sess:list', JSON.stringify(list.slice(0, 25)), { expirationTtl: SESSION_TTL }); } catch {}
 }
 async function recordActiveSession(req, env, jti, method, nowSec, sv, replaceAllOthers = false) {
-  const f = await extractClientForensics(req);
+  const f = await extractClientForensics(req, env);
   const entry = {
     jti,
     method,
@@ -2868,7 +3014,7 @@ async function handleSetVisitorAlertMode(req, env) {
     await logAudit(req, env, 'VISITOR_ALERT_MODE_UPDATED', `Set public visitor alert mode to ${b.mode}`);
   }
   if (b?.sendTest) {
-    const f = await extractClientForensics(req);
+    const f = await extractClientForensics(req, env);
     const flag = countryCodeToFlag(f.country || 'US');
     await dispatchOutOfBandAlert(env, {
       id: `test-vis-${Date.now().toString(36)}`,
@@ -2905,10 +3051,10 @@ async function handleAnalyticsVisit(req, env, ctx) {
 
   const work = async () => {
     await ensureSiteBackendTables(env);
-    const f = await extractClientForensics(req);
+    const f = await extractClientForensics(req, env);
     const country = String(f.country || '').toUpperCase() || 'XX';
     const isForeign = Boolean(country && country !== 'MM' && country !== 'XX');
-    const isBotUA = /bot|crawl|spider|slurp|facebookexternalhit|telegrambot|whatsapp|preview|curl|wget|uptime|monitor|headless/i.test(f.ua);
+    const isBotUA = isKnownCrawlerRequest(f.ua, f).isBot;
 
     if (isOutreach && !isBotUA) {
       const lookupSlug = outreachCode || slugifyOutreachCode(utmCampaign) || slugifyOutreachCode(utmSource) || 'outreach';
@@ -3098,7 +3244,7 @@ async function handleAnalyticsVisit(req, env, ctx) {
         const title = isForeign
           ? `${flag} Foreign Visitor on ${pageTitle}`
           : `👤 Visitor on ${pageTitle}`;
-        const details = `Page: ${normPath}${itemId ? ` (${itemId})` : ''} | Source: ${source} | Lang: ${lang || '-'}`;
+        const details = `Page: ${normPath}${itemId ? ` (${itemId})` : ''} | Source: ${source} | Site UI: ${lang || '-'}`;
         await recordIntrusionAlert(req, env, {
           severity: 'informational',
           event: isForeign ? 'FOREIGN_PAGE_VISIT' : 'PUBLIC_PAGE_VISIT',
@@ -3323,7 +3469,7 @@ async function handleSetOutreachAlertMode(req, env) {
     await logAudit(req, env, 'OUTREACH_ALERT_MODE_UPDATED', `Set outreach alert mode to ${b.mode}`);
   }
   if (b?.sendTest) {
-    const f = await extractClientForensics(req);
+    const f = await extractClientForensics(req, env);
     await dispatchOutreachNotification(env, {
       timestamp: Date.now(),
       campaignSlug: slugifyOutreachCode(b?.campaignName || 'fellowship-application'),
@@ -3391,7 +3537,7 @@ async function handleSaveSitePage(req, env, slug) {
 
 async function handleContactSubmit(req, env, ctx) {
   await ensureSiteBackendTables(env);
-  const ipHash = await ipHashOf(req);
+  const ipHash = await ipHashOf(req, env);
   if (env.KV) {
     try {
       const rlKey = `rl:contact:${ipHash}`;
@@ -3408,7 +3554,7 @@ async function handleContactSubmit(req, env, ctx) {
   const page = String(b?.page || '/contact.html').slice(0, 100);
   if (!name || !message) return jsonRes({ error: 'Name and message are required' }, 400, req);
 
-  const f = await extractClientForensics(req);
+  const f = await extractClientForensics(req, env);
   const country = String(f.country || '').toUpperCase() || 'XX';
   const id = `msg-${Date.now().toString(36)}-${crypto.randomUUID().slice(0, 6)}`;
   const now = Date.now();
@@ -3904,7 +4050,7 @@ async function logAudit(req, env, event, details = '') {
   if (!env.DB) return;
   try {
     const cleanDetails = redactTextSecrets(String(details)).slice(0, 240);
-    await env.DB.prepare('INSERT INTO audit_logs (event, ip_hash, ua, details, created_at) VALUES (?, ?, ?, ?, ?)').bind(event, await ipHashOf(req), String(req.headers.get('User-Agent') || '').slice(0, 140), cleanDetails, Date.now()).run();
+    await env.DB.prepare('INSERT INTO audit_logs (event, ip_hash, ua, details, created_at) VALUES (?, ?, ?, ?, ?)').bind(event, await ipHashOf(req, env), String(req.headers.get('User-Agent') || '').slice(0, 140), cleanDetails, Date.now()).run();
   } catch {}
 }
 function corsHeaders(req) {
@@ -5422,7 +5568,7 @@ async function handleChristmasChallenge(req, env, extraHdr = {}) {
   const secret = getXmasSigningSecret(env);
   if (!secret) return jsonRes({ error: 'Server signing secret is not configured' }, 503, req, extraHdr);
 
-  const ipHash = await ipHashOf(req);
+  const ipHash = await ipHashOf(req, env);
   const st = await getChristmasPublicState(env);
   const payloadStr = toB64u(enc.encode(JSON.stringify({ n: crypto.randomUUID(), iat: Date.now(), iph: ipHash })));
   const sig = await signHmacPayload(secret, payloadStr);
@@ -5536,7 +5682,7 @@ async function handleChristmasSubmit(req, env, ctx, extraHdr = {}) {
     return jsonRes({ error: 'Invalid submission detected' }, 400, req, extraHdr);
   }
 
-  const ipHash = await ipHashOf(req);
+  const ipHash = await ipHashOf(req, env);
 
   // Per-IP sliding window rate limit (max 5 submissions/attempts per 30 min)
   if (env.KV) {
@@ -5591,7 +5737,7 @@ async function handleChristmasSubmit(req, env, ctx, extraHdr = {}) {
     } catch {}
   }
 
-  const f = await extractClientForensics(req);
+  const f = await extractClientForensics(req, env);
   const country = String(f.country || '').toUpperCase() || 'XX';
   const id = `xmas-${Date.now().toString(36)}-${crypto.randomUUID().slice(0, 8)}`;
   const claimCode = generateClaimCode();
@@ -5760,5 +5906,11 @@ export {
   semanticSearchCatalog,
   validateChristmasPayload,
   normalizePayAccount,
-  XMAS_CSP
+  XMAS_CSP,
+  maskIp,
+  parseDeviceLabel,
+  extractClientForensics,
+  resolveEdgeTelemetry,
+  isKnownCrawlerRequest,
+  ipHashOf
 };

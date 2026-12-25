@@ -23,7 +23,12 @@ import worker, {
   semanticSearchCatalog,
   validateChristmasPayload,
   normalizePayAccount,
-  XMAS_CSP
+  XMAS_CSP,
+  maskIp,
+  parseDeviceLabel,
+  extractClientForensics,
+  isKnownCrawlerRequest,
+  ipHashOf
 } from '../cloudflare/worker.js';
 const readerProfiles = new Map();
 
@@ -905,6 +910,105 @@ async function runTests() {
   const adminJson = await authAdmin.json();
   assert.equal(adminJson.claims.length, 1);
   assert.equal(adminJson.claims[0].recipient_name, 'Su Su');
+
+  // 17. Edge Telemetry Accuracy, IPv6 Masking, Crawler Classification & API 405/404 vs 401
+  console.log('17. Testing Edge Telemetry Verification, IPv6 Masking, Crawler Detection & Route Hygiene...');
+  assert.equal(maskIp('2a06:98c0:3600::103'), '2a06:98c0:3600:*:*');
+  assert.equal(maskIp('2001::1'), '2001:0:0:*:*');
+  assert.equal(maskIp('172.71.12.34'), '172.71.*.*');
+
+  const gCrawlerInfo = isKnownCrawlerRequest(
+    'Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36',
+    { ip: '66.249.64.5', asn: 15169, asOrganization: 'Google LLC' }
+  );
+  assert.equal(gCrawlerInfo.isBot, true);
+  assert.equal(parseDeviceLabel('Mozilla/5.0 Chrome/131.0.0.0 Mobile Safari/537.36', { ip: '66.249.64.5' }), 'Google Crawler · Automated');
+  assert.equal(isKnownCrawlerRequest('Mozilla/5.0 OAI-SearchBot/1.0', { ip: '20.171.207.1' }).isBot, true);
+  assert.equal(isKnownCrawlerRequest('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1', { ip: '172.58.20.1' }).isBot, false);
+
+  const edgeSecret = 'test-edge-forward-secret-256bit-key';
+  const b64uJson = (obj) => Buffer.from(JSON.stringify(obj), 'utf8').toString('base64url');
+  const p1 = b64uJson({ ts: Date.now(), ip: '104.28.1.5', city: 'Baltimore', region: 'Maryland', country: 'US', colo: 'IAD', asn: 7018, asOrganization: 'AT&T Services, Inc.' });
+  const sig1 = await signHmacPayload(edgeSecret, p1);
+  const p2 = b64uJson({ ts: Date.now(), ip: '61.220.4.9', city: 'Taipei', region: 'Taipei', country: 'TW', colo: 'TPE', asn: 3462, asOrganization: 'Chunghwa Telecom Co., Ltd.' });
+  const sig2 = await signHmacPayload(edgeSecret, p2);
+
+  const f1 = await extractClientForensics(new Request('https://htet.uk/about.html', {
+    headers: { 'CF-Connecting-IP': '2a06:98c0:3600::103', 'X-Htet-Edge-Client': p1, 'X-Htet-Edge-Sig': sig1, 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15' }
+  }), { EDGE_FORWARD_SECRET: edgeSecret });
+  const f2 = await extractClientForensics(new Request('https://htet.uk/about.html', {
+    headers: { 'CF-Connecting-IP': '2a06:98c0:3600::103', 'X-Htet-Edge-Client': p2, 'X-Htet-Edge-Sig': sig2, 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:132.0) Gecko/20100101 Firefox/132.0' }
+  }), { EDGE_FORWARD_SECRET: edgeSecret });
+
+  assert.equal(f1.ipMasked, '104.28.*.*');
+  assert.equal(f2.ipMasked, '61.220.*.*');
+  assert.notEqual(f1.ipHash, f2.ipHash);
+  assert.equal(f1.asn, 7018);
+  assert.equal(f2.asn, 3462);
+  assert.equal(f1.location, 'Baltimore, Maryland, US');
+
+  // Forged / bad-sig / expired edge telemetry must be ignored
+  const forged = await extractClientForensics(new Request('https://htet.uk/about.html', {
+    headers: { 'CF-Connecting-IP': '198.51.100.7', 'X-Htet-Edge-Client': p1, 'X-Htet-Edge-Sig': 'deadbeef' }
+  }), { EDGE_FORWARD_SECRET: edgeSecret });
+  assert.equal(forged.ip, '198.51.100.7');
+  assert.equal(forged.ipMasked, '198.51.*.*');
+
+  const expiredPayload = b64uJson({ ts: Date.now() - 300000, ip: '104.28.1.5', city: 'Baltimore' });
+  const expiredSig = await signHmacPayload(edgeSecret, expiredPayload);
+  const expiredRes = await extractClientForensics(new Request('https://htet.uk/about.html', {
+    headers: { 'CF-Connecting-IP': '198.51.100.7', 'X-Htet-Edge-Client': expiredPayload, 'X-Htet-Edge-Sig': expiredSig }
+  }), { EDGE_FORWARD_SECRET: edgeSecret });
+  assert.equal(expiredRes.ip, '198.51.100.7');
+
+  // Method mismatches on public routes and unknown non-admin routes must return 405/404 without triggering ADMIN_API_401
+  const alertKv = new Map();
+  const waitPromises = [];
+  const routeEnv = {
+    EDGE_FORWARD_SECRET: edgeSecret,
+    SESSION_SECRET: 'test-session-secret',
+    KV: {
+      get: async (k, type) => {
+        const v = alertKv.get(k) ?? null;
+        return type === 'json' && typeof v === 'string' ? JSON.parse(v) : v;
+      },
+      put: async (k, v) => { alertKv.set(k, v); },
+      delete: async (k) => { alertKv.delete(k); }
+    }
+  };
+  const routeCtx = { waitUntil: (p) => waitPromises.push(p) };
+
+  const readerGet = await worker.fetch(new Request('https://htet.uk/api/reader/telegram/webapp-auth', {
+    headers: { 'CF-Connecting-IP': '2a06:98c0:3600::103', 'X-Htet-Edge-Client': p2, 'X-Htet-Edge-Sig': sig2 }
+  }), routeEnv, routeCtx);
+  assert.equal(readerGet.status, 405);
+
+  const loginVerifyGet = await worker.fetch(new Request('https://htet.uk/api/auth/passkey/login-verify', {
+    headers: { 'CF-Connecting-IP': '2a06:98c0:3600::103', 'X-Htet-Edge-Client': p2, 'X-Htet-Edge-Sig': sig2 }
+  }), routeEnv, routeCtx);
+  assert.equal(loginVerifyGet.status, 405);
+
+  const localOllamaGet = await worker.fetch(new Request('https://htet.uk/api/local/ai/start-ollama', {
+    headers: { 'CF-Connecting-IP': '2a06:98c0:3600::103', 'X-Htet-Edge-Client': p2, 'X-Htet-Edge-Sig': sig2 }
+  }), routeEnv, routeCtx);
+  assert.equal(localOllamaGet.status, 404);
+
+  await Promise.allSettled(waitPromises);
+  assert.equal(alertKv.get('studio:alerts:list'), undefined);
+
+  // Genuine unauthenticated probe to /api/admin/* must still return 401 and record ADMIN_API_401 with real forwarded IP/ISP
+  const adminProbe = await worker.fetch(new Request('https://htet.uk/api/admin/security/logs/prune', {
+    headers: { 'CF-Connecting-IP': '2a06:98c0:3600::103', 'X-Htet-Edge-Client': p2, 'X-Htet-Edge-Sig': sig2 }
+  }), routeEnv, routeCtx);
+  assert.equal(adminProbe.status, 401);
+  await Promise.allSettled(waitPromises);
+  const alertsRaw = alertKv.get('studio:alerts:list');
+  const recordedAlerts = alertsRaw ? JSON.parse(alertsRaw) : [];
+  assert.equal(recordedAlerts.length, 1);
+  assert.equal(recordedAlerts[0].event, 'ADMIN_API_401');
+  assert.equal(recordedAlerts[0].ipMasked, '61.220.*.*');
+  assert.equal(recordedAlerts[0].asn, 3462);
+  assert.equal(recordedAlerts[0].colo, 'TPE');
 
   console.log('ALL_SECURITY_REGRESSION_TESTS_PASSED');
 }
