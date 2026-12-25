@@ -809,6 +809,7 @@
         './js/confetti.browser.min.js',
         './js/aos.js',
         './js/bootstrap.bundle.min.js',
+        './data/articles-index.json',
         './data/articles.json',
         './data/posts.json',
         './data/glossary.json',

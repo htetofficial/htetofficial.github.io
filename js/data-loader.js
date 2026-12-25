@@ -186,11 +186,38 @@
 
   const HtetData = {
     _articlesPromise: null,
+    _articlesIndexPromise: null,
+    _singleArticles: {},
     _postsPromise: null,
     _glossaryPromise: null,
     _publicationsPromise: null,
     _booksPromise: null,
     _liveFeedPromise: null,
+    _liveIndexPromise: null,
+
+    isLowDataMode() {
+      try {
+        const pref = localStorage.getItem('htet_low_data');
+        if (pref === '1') return true;
+        if (pref === '0') return false;
+        return Boolean(typeof navigator !== 'undefined' && navigator.connection && navigator.connection.saveData);
+      } catch {
+        return false;
+      }
+    },
+
+    setLowDataMode(enabled) {
+      const val = Boolean(enabled);
+      try { localStorage.setItem('htet_low_data', val ? '1' : '0'); } catch {}
+      if (typeof document !== 'undefined' && document.documentElement) {
+        if (val) document.documentElement.setAttribute('data-low-data', '1');
+        else document.documentElement.removeAttribute('data-low-data');
+      }
+      if (typeof window !== 'undefined') {
+        try { window.dispatchEvent(new CustomEvent('htet:lowdatachange', { detail: { enabled: val } })); } catch {}
+      }
+      return val;
+    },
 
     getApiBase() {
       if (typeof window === 'undefined' || !window.location) return 'https://htet.uk';
@@ -201,9 +228,11 @@
       return 'https://htet.uk';
     },
 
-    async getLiveFeed() {
-      if (this._liveFeedPromise) return this._liveFeedPromise;
-      this._liveFeedPromise = (async () => {
+    async getLiveFeed(mode = 'full') {
+      const isIndex = mode === 'index';
+      if (isIndex && this._liveIndexPromise) return this._liveIndexPromise;
+      if (!isIndex && this._liveFeedPromise) return this._liveFeedPromise;
+      const promise = (async () => {
         if (typeof window !== 'undefined' && window.location && window.location.protocol === 'file:') {
           return null;
         }
@@ -211,7 +240,8 @@
           const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
           const tid = ctrl ? setTimeout(() => ctrl.abort(), 3000) : null;
           const apiBase = this.getApiBase();
-          const res = await fetch(`${apiBase}/api/public/feed`, {
+          const url = `${apiBase}/api/public/feed${isIndex ? '?mode=index' : ''}`;
+          const res = await fetch(url, {
             cache: 'no-store',
             signal: ctrl ? ctrl.signal : undefined
           });
@@ -222,7 +252,9 @@
           return null;
         }
       })();
-      return this._liveFeedPromise;
+      if (isIndex) this._liveIndexPromise = promise;
+      else this._liveFeedPromise = promise;
+      return promise;
     },
 
     mergeFeedItems(staticList, liveItems, deletedIds) {
@@ -374,7 +406,43 @@
     },
 
     /**
-     * Fetch all articles with automatic fallback and in-memory memoization
+     * Fetch lightweight article metadata index (~150 KB instead of 2.6 MB full articles)
+     * with automatic fallback and in-memory memoization.
+     * @returns {Promise<Array>}
+     */
+    async getArticlesIndex() {
+      if (this._articlesIndexPromise) return this._articlesIndexPromise;
+      this._articlesIndexPromise = (async () => {
+        if (typeof window !== 'undefined' && window.location && window.location.protocol === 'file:') {
+          if (!window.HTET_ARTICLES_BACKUP && !window.articlesData) {
+            await loadBackupScript('js/data/articles-backup.js');
+          }
+          return window.HTET_ARTICLES_BACKUP || window.articlesData || [];
+        }
+        try {
+          const [response, liveFeed] = await Promise.all([
+            fetch('data/articles-index.json'),
+            this.getLiveFeed('index')
+          ]);
+          let base = [];
+          if (response.ok) {
+            const data = await response.json();
+            if (Array.isArray(data)) base = data;
+          }
+          if (!base.length) {
+            return await this.getArticles();
+          }
+          return this.mergeFeedItems(base, liveFeed?.articles, liveFeed?.deleted?.articles);
+        } catch (err) {
+          console.warn('[HtetData] fetch(data/articles-index.json) fallback to full articles.', err);
+          return await this.getArticles();
+        }
+      })();
+      return this._articlesIndexPromise;
+    },
+
+    /**
+     * Fetch all articles (full bodies) with automatic fallback and in-memory memoization
      * @returns {Promise<Array>}
      */
     async getArticles() {
@@ -410,7 +478,7 @@
     },
 
     /**
-     * Get a specific article by ID or slug
+     * Get a specific article lazily by ID or slug without loading all 44 full article bodies
      * @param {string} idOrSlug
      * @returns {Promise<Object|null>}
      */
@@ -427,13 +495,57 @@
           } catch {}
         }
       }
-      const articles = await this.getArticles();
       if (!idOrSlug) return null;
       const lower = String(idOrSlug).toLowerCase().trim();
-      const found = articles.find(a =>
-        (a.id && a.id.toLowerCase() === lower) ||
-        (a.slug && a.slug.toLowerCase() === lower)
-      ) || null;
+      let found = null;
+
+      if (typeof window === 'undefined' || !window.location || window.location.protocol !== 'file:') {
+        let canonId = String(idOrSlug).trim();
+        try {
+          const idx = await this.getArticlesIndex();
+          const idxHit = (idx || []).find(a =>
+            (a.id && a.id.toLowerCase() === lower) || (a.slug && a.slug.toLowerCase() === lower)
+          );
+          if (idxHit?.id) canonId = idxHit.id;
+        } catch {}
+
+        if (this._singleArticles[canonId]) {
+          this.trackVisit(this._singleArticles[canonId].id);
+          return this._singleArticles[canonId];
+        }
+
+        const apiBase = this.getApiBase();
+        const candidates = [
+          `${apiBase}/api/public/articles/${encodeURIComponent(canonId)}`,
+          `data/articles/${encodeURIComponent(canonId)}.json`
+        ];
+        for (const u of candidates) {
+          try {
+            const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+            const tid = ctrl ? setTimeout(() => ctrl.abort(), 3500) : null;
+            const r = await fetch(u, { signal: ctrl ? ctrl.signal : undefined });
+            if (tid) clearTimeout(tid);
+            if (r.ok) {
+              const item = await r.json();
+              if (item && item.id) {
+                found = item;
+                this._singleArticles[canonId] = item;
+                break;
+              }
+            }
+          } catch {}
+        }
+      }
+
+      if (!found) {
+        const articles = await this.getArticles();
+        found = articles.find(a =>
+          (a.id && a.id.toLowerCase() === lower) ||
+          (a.slug && a.slug.toLowerCase() === lower)
+        ) || null;
+        if (found) this._singleArticles[found.id] = found;
+      }
+
       if (found) this.trackVisit(found.id);
       return found;
     },
@@ -594,6 +706,11 @@
 
   window.HtetData = HtetData;
   if (typeof document !== 'undefined') {
+    try {
+      if (HtetData.isLowDataMode()) {
+        document.documentElement.setAttribute('data-low-data', '1');
+      }
+    } catch {}
     if (document.readyState === 'loading') {
       document.addEventListener('DOMContentLoaded', () => { try { HtetData.trackPageAuto(); } catch {} });
     } else {

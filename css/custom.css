@@ -8316,3 +8316,21 @@ main p, article p, .studio-prose p {
     color: HighlightText !important;
   }
 }
+
+/* Low-Data / Text-Only Reading Mode (Myanmar Bandwidth & Offline Efficiency) */
+html[data-low-data="1"] *,
+html[data-low-data="1"] *::before,
+html[data-low-data="1"] *::after {
+  animation-duration: 0.01ms !important;
+  transition-duration: 0.01ms !important;
+}
+html[data-low-data="1"] .liquid-glass-panel,
+html[data-low-data="1"] .glass-3d-card {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html[data-low-data="1"] #article-cover-wrapper img,
+html[data-low-data="1"] .article-card-cover {
+  display: none !important;
+}
+

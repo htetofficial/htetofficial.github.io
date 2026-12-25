@@ -256,6 +256,10 @@
       if (!contentContainer) return; // Not on article detail page
 
       const urlParams = new URLSearchParams(window.location.search);
+      const reqLangParam = String(urlParams.get('lang') || '').toLowerCase().trim();
+      if (['mm', 'en', 'zh', 'th', 'ja'].includes(reqLangParam)) {
+        this.overrideLang = reqLangParam;
+      }
       let rawParam = urlParams.get('id') || urlParams.get('slug');
       if (!rawParam) {
         const metaId = document.querySelector('meta[name="article-id"]');
@@ -436,6 +440,52 @@
       const excerptEl = document.getElementById('article-lead-excerpt');
       if (excerptEl) {
         excerptEl.textContent = pickLang(article, 'excerpt', lang) || '';
+      }
+
+      // Academic Dossier Strip (ORCID, Review Status, Version, License, DOI, Correction Notice)
+      const orcidVal = article.orcid || '0009-0004-7908-2949';
+      const orcidLink = document.getElementById('dossier-orcid-link');
+      const orcidText = document.getElementById('dossier-orcid-text');
+      if (orcidLink) orcidLink.href = `https://orcid.org/${orcidVal}`;
+      if (orcidText) orcidText.textContent = orcidVal;
+
+      const reviewEl = document.getElementById('dossier-review-status');
+      if (reviewEl) {
+        reviewEl.textContent = article.peerReviewStatus || article.peer_review_status || (article.isResearch ? 'Independent Research Manuscript' : 'Independent Critical Essay');
+      }
+      const verEl = document.getElementById('dossier-version-badge');
+      if (verEl) verEl.textContent = `v${String(article.version || article.pub_version || '1.0').replace(/^v/i, '')}`;
+      const licEl = document.getElementById('dossier-license-badge');
+      if (licEl) licEl.textContent = article.license || 'CC BY-NC-SA 4.0';
+      const doiVal = article.doi || article.doi_issn || '';
+      const doiEl = document.getElementById('dossier-doi-link');
+      if (doiEl) {
+        if (doiVal) {
+          doiEl.href = doiVal.startsWith('http') ? doiVal : `https://doi.org/${doiVal}`;
+          doiEl.textContent = `DOI: ${doiVal}`;
+          doiEl.classList.remove('hidden');
+          doiEl.classList.add('inline-flex');
+        } else {
+          doiEl.classList.add('hidden');
+          doiEl.classList.remove('inline-flex');
+        }
+      }
+      const corrEl = document.getElementById('article-correction-banner');
+      if (corrEl) {
+        if (article.correctionNotice) {
+          corrEl.textContent = `Editorial Notice: ${article.correctionNotice}`;
+          corrEl.classList.remove('hidden');
+        } else {
+          corrEl.classList.add('hidden');
+        }
+      }
+
+      const lowDataBtn = document.getElementById('article-lowdata-btn');
+      if (lowDataBtn && window.HtetData?.isLowDataMode) {
+        const isLow = window.HtetData.isLowDataMode();
+        lowDataBtn.setAttribute('aria-pressed', isLow ? 'true' : 'false');
+        lowDataBtn.classList.toggle('border-emerald-500', isLow);
+        lowDataBtn.classList.toggle('text-emerald-700', isLow);
       }
 
       // Full Version PDF Action Banner
@@ -673,9 +723,47 @@
         const el = document.querySelector(selector);
         if (el) el.setAttribute(attr, val);
       };
+      const upsertNamedMeta = (name, val) => {
+        if (!val) return;
+        let el = document.querySelector(`meta[name="${name}"]`);
+        if (!el) {
+          el = document.createElement('meta');
+          el.setAttribute('name', name);
+          document.head.appendChild(el);
+        }
+        el.setAttribute('content', val);
+      };
+
+      const pubDate = article.date || '2026-02-14';
+      const orcid = article.orcid || '0009-0004-7908-2949';
+      const bcpMap = { mm: 'my', en: 'en', zh: 'zh', th: 'th', ja: 'ja' };
+      const availLangs = ['mm', 'en', 'zh', 'th', 'ja'].filter(c => article[`content_${c}`] || article[`title_${c}`]);
+      if (!availLangs.length) availLangs.push('mm', 'en');
 
       setMeta('meta[name="description"]', 'content', desc);
       setMeta('link[rel="canonical"]', 'href', pageUrl);
+      upsertNamedMeta('citation_title', title.replace(' | Htet Official', ''));
+      upsertNamedMeta('citation_author', 'Htet Myat Ekri');
+      upsertNamedMeta('citation_author_orcid', orcid);
+      upsertNamedMeta('citation_publication_date', pubDate.replace(/-/g, '/'));
+      upsertNamedMeta('citation_journal_title', article.publication_venue || 'Htet Official Digital Archive (htet.uk)');
+      upsertNamedMeta('citation_language', bcpMap[lang] || 'my');
+      upsertNamedMeta('citation_fulltext_html_url', pageUrl);
+      if (article.doi) upsertNamedMeta('citation_doi', article.doi);
+      const rawPdfUrl = article.pdf_file || article.pdf || '';
+      if (rawPdfUrl && !rawPdfUrl.includes('/private-media/')) {
+        upsertNamedMeta('citation_pdf_url', rawPdfUrl.startsWith('http') ? rawPdfUrl : (baseUrl + rawPdfUrl.replace(/^\//, '')));
+      }
+      document.querySelectorAll('link[rel="alternate"][hreflang]').forEach(n => n.remove());
+      const addHreflang = (hl, href) => {
+        const l = document.createElement('link');
+        l.rel = 'alternate';
+        l.hreflang = hl;
+        l.href = href;
+        document.head.appendChild(l);
+      };
+      addHreflang('x-default', cleanArticleUrl);
+      availLangs.forEach(c => addHreflang(bcpMap[c] || c, c === 'mm' ? cleanArticleUrl : `${cleanArticleUrl}&lang=${encodeURIComponent(c)}`));
       setMeta('meta[property="og:title"]', 'content', title);
       setMeta('meta[property="og:description"]', 'content', desc);
       setMeta('meta[property="og:url"]', 'content', pageUrl);
@@ -697,12 +785,16 @@
               '@id': pageUrl + '#article',
               'headline': title.replace(' | Htet Official', ''),
               'description': desc,
-              'datePublished': article.date || '2026-02-14',
+              'datePublished': pubDate,
+              'version': article.version || '1.0',
+              'license': 'https://creativecommons.org/licenses/by-nc-sa/4.0/',
+              'isAccessibleForFree': true,
               'author': {
                 '@type': 'Person',
                 'name': 'Htet Myat Ekri',
                 'alternateName': 'ထက်မြတ်ဧကရီ',
-                'url': baseUrl + 'about.html'
+                'url': baseUrl + 'about.html',
+                'sameAs': [`https://orcid.org/${orcid}`]
               },
               'publisher': {
                 '@type': 'Person',
@@ -712,7 +804,7 @@
               'mainEntityOfPage': pageUrl,
               'image': imageUrl,
               'keywords': Array.isArray(article.tags) ? article.tags.join(', ') : '',
-              'inLanguage': lang === 'mm' ? 'my' : 'en'
+              'inLanguage': availLangs.map(c => bcpMap[c] || c)
             },
             {
               '@type': 'BreadcrumbList',
@@ -1608,7 +1700,7 @@
       let all = [];
       if (window.HtetData) {
         try {
-          all = await window.HtetData.getArticles();
+          all = await (window.HtetData.getArticlesIndex ? window.HtetData.getArticlesIndex() : window.HtetData.getArticles());
         } catch (e) {
           all = window.HTET_ARTICLES_BACKUP || window.articlesData || [];
         }
@@ -1712,7 +1804,7 @@
       let all = [];
       if (window.HtetData) {
         try {
-          all = await window.HtetData.getArticles();
+          all = await (window.HtetData.getArticlesIndex ? window.HtetData.getArticlesIndex() : window.HtetData.getArticles());
         } catch (e) {
           all = window.HTET_ARTICLES_BACKUP || window.articlesData || [];
         }
@@ -2117,6 +2209,10 @@
       const btnMd = document.getElementById('download-action-md');
       const btnTxt = document.getElementById('download-action-txt');
       const btnBib = document.getElementById('download-action-bib');
+      const btnRis = document.getElementById('download-action-ris');
+      const dossierBib = document.getElementById('dossier-bib-btn');
+      const dossierRis = document.getElementById('dossier-ris-btn');
+      const lowDataBtn = document.getElementById('article-lowdata-btn');
 
       if (trigger && dropdown) {
         trigger.addEventListener('click', (e) => {
@@ -2167,6 +2263,39 @@
           this.triggerDownload('bib');
         });
       }
+      if (btnRis) {
+        btnRis.addEventListener('click', (e) => {
+          e.preventDefault();
+          if (dropdown) dropdown.classList.add('hidden');
+          this.triggerDownload('ris');
+        });
+      }
+      if (dossierBib) {
+        dossierBib.addEventListener('click', (e) => {
+          e.preventDefault();
+          this.triggerDownload('bib');
+        });
+      }
+      if (dossierRis) {
+        dossierRis.addEventListener('click', (e) => {
+          e.preventDefault();
+          this.triggerDownload('ris');
+        });
+      }
+      if (lowDataBtn && !lowDataBtn.dataset.bound) {
+        lowDataBtn.dataset.bound = '1';
+        lowDataBtn.addEventListener('click', () => {
+          if (!window.HtetData?.isLowDataMode) return;
+          const next = !window.HtetData.isLowDataMode();
+          window.HtetData.setLowDataMode(next);
+          lowDataBtn.setAttribute('aria-pressed', next ? 'true' : 'false');
+          lowDataBtn.classList.toggle('border-emerald-500', next);
+          lowDataBtn.classList.toggle('text-emerald-700', next);
+          if (window.HtetUI) {
+            window.HtetUI.showToast(next ? 'Low-Data / Text-Only Mode ဖွင့်လိုက်ပါပြီ' : 'Low-Data Mode ပိတ်လိုက်ပါပြီ');
+          }
+        });
+      }
     },
 
     triggerDownload(type) {
@@ -2215,9 +2344,9 @@
         const bib = `@article{htet_${safeId},
   author  = {Htet Myat Ekri},
   title   = {{${article.title_en || article.title_mm}}},
-  journal = {Htet Official Autonomous Monograph Series},
-  year    = {${article.date.split('-')[0]}},
-  url     = {https://htetofficial.wordpress.com/article.html?id=${article.id}}
+  journal = {${article.publication_venue || 'Htet Official Autonomous Monograph Series'}},
+  year    = {${String(article.date || '2026').split('-')[0]}},
+  ${article.doi ? `doi     = {${article.doi}},\n  ` : ''}url     = {https://htet.uk/article.html?id=${encodeURIComponent(article.id)}}
 }`;
         const blob = new Blob([bib], { type: 'text/plain;charset=utf-8' });
         const url = URL.createObjectURL(blob);
@@ -2229,6 +2358,35 @@
         document.body.removeChild(link);
         URL.revokeObjectURL(url);
         if (window.HtetUI) window.HtetUI.showToast('BibTeX (.bib) ကိုးကားချက် ဒေါင်းလုဒ် ရယူပြီးပါပြီ');
+      } else if (type === 'ris') {
+        const bcp = { mm: 'my', en: 'en', zh: 'zh', th: 'th', ja: 'ja' }[lang] || 'en';
+        const abs = (pickLang(article, 'excerpt', lang) || '').replace(/<[^>]*>/g, '').replace(/[\r\n]+/g, ' ').trim();
+        const year = String(article.date || '2026').slice(0, 4);
+        const lines = [
+          `TY  - ${article.isResearch ? 'JOUR' : 'ELEC'}`,
+          `TI  - ${title || article.title_en || article.title_mm}`,
+          `AU  - Ekri, Htet Myat`,
+          `PY  - ${year}`,
+          article.date ? `DA  - ${String(article.date).slice(0, 10).replace(/-/g, '/')}` : '',
+          `JO  - ${article.publication_venue || 'Htet Official Digital Archive (htet.uk)'}`,
+          `LA  - ${bcp}`,
+          abs ? `AB  - ${abs}` : '',
+          ...(Array.isArray(article.tags) ? article.tags.slice(0, 8).map(t => `KW  - ${t}`) : []),
+          article.doi ? `DO  - ${article.doi}` : '',
+          `UR  - https://htet.uk/article.html?id=${encodeURIComponent(article.id)}`,
+          `N1  - ORCID: https://orcid.org/${article.orcid || '0009-0004-7908-2949'} | License: ${article.license || 'CC BY-NC-SA 4.0'}`,
+          `ER  - `
+        ].filter(Boolean).join('\n') + '\n';
+        const blob = new Blob([lines], { type: 'application/x-research-info-systems;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `${article.id}.ris`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+        if (window.HtetUI) window.HtetUI.showToast('RIS (.ris — Zotero/Mendeley) ကိုးကားချက် ဒေါင်းလုဒ် ရယူပြီးပါပြီ');
       }
     },
 

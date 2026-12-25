@@ -1,70 +1,36 @@
 /**
- * Htet Official — Edge & Single-Author Studio Backend Worker (v4.0)
+ * Htet Official — Edge & Single-Author Studio Backend Worker (v5.0 Modularized)
  * Hosted on Cloudflare Workers with D1, KV, R2 (CDN_BUCKET), and Static Assets.
- * Supports: Editorial Workflow, Version Revisions, R2 Media Library, Multi-device Drafts,
- * Private Preview Links, Database Backup/Restore, DOI Lookup, Broken Link Checker,
- * WebAuthn Passkeys, PBKDF2 Auth, Security Self-Audit & Privacy Analytics.
+ * Core Modules: utils, sanitization, auth-crypto, telemetry, academic-seo, christmas.
  */
-
-const SECURITY_CSP = [
-  "default-src 'self'",
-  "script-src 'self' https://telegram.org https://static.cloudflareinsights.com 'wasm-unsafe-eval' 'unsafe-inline'",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "img-src 'self' data: blob: https:",
-  "font-src 'self' https://fonts.gstatic.com data:",
-  "connect-src 'self' https://htet.uk https://official.htet.uk https://me.htet.uk https://web.htetofficial.workers.dev https://app.htetofficial.workers.dev https://htetofficialgithubio.vercel.app https://api.mymemory.translated.net https://libretranslate.com https://translate.googleapis.com https://huggingface.co https://*.telegram.org https://cloudflareinsights.com",
-  "media-src 'self' blob: https:",
-  "frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com",
-  "object-src 'self' blob:",
-  "frame-ancestors 'self' https://web.telegram.org https://*.telegram.org",
-  "base-uri 'self'",
-  "worker-src 'self' blob:",
-  "manifest-src 'self'",
-  "form-action 'self'"
-].join('; ');
-
-const STUDIO_CSP = [
-  "default-src 'self'",
-  "script-src 'self' 'wasm-unsafe-eval'",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "img-src 'self' data: blob: https:",
-  "font-src 'self' https://fonts.gstatic.com data:",
-  "connect-src 'self' https://htet.uk https://official.htet.uk https://me.htet.uk https://web.htetofficial.workers.dev https://huggingface.co https://*.hf.co http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:*",
-  "media-src 'self' blob: https:",
-  "frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com",
-  "object-src 'none'",
-  "frame-ancestors 'none'",
-  "base-uri 'self'",
-  "worker-src 'self' blob:",
-  "manifest-src 'self'",
-  "form-action 'self'"
-].join('; ');
-
-const XMAS_CSP = [
-  "default-src 'self'",
-  "script-src 'self'",
-  "style-src 'self'",
-  "img-src 'self' data:",
-  "font-src 'self' data:",
-  "connect-src 'self'",
-  "object-src 'none'",
-  "base-uri 'none'",
-  "frame-ancestors 'none'",
-  "form-action 'self'",
-  "require-trusted-types-for 'script'"
-].join('; ');
+import {
+  ALLOWED_ORIGINS, enc, dec, isOriginAllowed, checkCsrf, corsHeaders, jsonRes,
+  readJson, readBoundedJson, safeJson, timingSafeEq, toHex, fromHex, toB64u, fromB64u,
+  escapeHtml, escapeAttr
+} from './modules/utils.js';
+import {
+  SECURITY_CSP, STUDIO_CSP, XMAS_CSP, decodeEntitiesMinimal, isSafeUri,
+  sanitizeHtml, sanitizeSvg, redactTextSecrets, sanitizePathForLog, sanitizePromptInput
+} from './modules/sanitization.js';
+import {
+  derivePbkdf2x6, hashPbkdf2, verifyPbkdf2, hmacSha256Raw, signHmacPayload, verifyHmacPayload,
+  verifyTelegramWebAppInitData, verifyTelegramWidgetAuth, generateBase32Secret, verifyTotpCode
+} from './modules/auth-crypto.js';
+import {
+  resolveEdgeTelemetry, resolveClientIp, ipHashOf, expandIpv6, isGoogleCrawlerIp,
+  isKnownCrawlerRequest, parseDeviceLabel, maskIp, extractClientForensics, normalizeThreatLevel
+} from './modules/telemetry.js';
+import {
+  HTET_DEFAULT_ORCID, HTET_DEFAULT_LICENSE, HTET_SUPPORTED_LANGS, LANG_TO_BCP47,
+  safeSitemapDate, getAvailableArticleLanguages, normalizeAcademicMetadata,
+  toArticleIndexRecord, buildAcademicMetaTags, buildHreflangLinks, buildArticleJsonLd,
+  formatRisCitation, buildSitemapXml
+} from './modules/academic-seo.js';
+import {
+  sanitizeXmasText, normalizePayAccount, validateChristmasPayload, createChristmasHandlers
+} from './modules/christmas.js';
 
 const STEP_UP_MAX_AGE_SEC = 600; // Require fresh Passkey/Password step-up if session > 10m old
-
-const ALLOWED_ORIGINS = new Set([
-  'https://htet.uk',
-  'https://official.htet.uk',
-  'https://me.htet.uk',
-  'https://web.htetofficial.workers.dev',
-  'https://htetofficial.github.io',
-  'https://htetofficialgithubio.vercel.app'
-]);
-
 const ALLOWED_KINDS = new Set(['articles', 'posts', 'publications']);
 const ALLOWED_STATUSES = new Set(['draft', 'in_review', 'scheduled', 'published', 'archived']);
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024; // 50 MB for audio/video/manuscripts
@@ -73,10 +39,6 @@ const RL_MAX = 5;
 const RL_LOCK = 15 * 60;
 const RL_GLOBAL_MAX = 15;
 const RL_GLOBAL_LOCK = 30 * 60;
-const EDGE_FORWARD_MAX_AGE_MS = 120 * 1000;
-const verifiedEdgeTelemetryMap = new WeakMap();
-const enc = new TextEncoder();
-const dec = new TextDecoder();
 
 export default {
   async fetch(request, env, ctx) {
@@ -103,7 +65,10 @@ export default {
           headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' }
         });
       }
-      if ((path === '/data/articles.json' || path === '/data/posts.json' || path === '/data/publications.json') && isGetOrHead) {
+      if (path.startsWith('/data/articles/') && path.endsWith('.json') && isGetOrHead) {
+        return await serveSinglePublicArticle(request, url, env, path.slice('/data/articles/'.length, -'.json'.length));
+      }
+      if ((path === '/data/articles.json' || path === '/data/articles-index.json' || path === '/data/posts.json' || path === '/data/publications.json') && isGetOrHead) {
         return await serveMergedDataJson(request, url, env);
       }
       if ((path === '/article.html' || path === '/article') && url.searchParams.has('id')) {
@@ -185,7 +150,15 @@ async function handleApi(request, url, env, ctx) {
   }
 
   if (path === '/api/public/feed' && (method === 'GET' || method === 'HEAD')) {
-    return jsonRes(await getPublicFeed(env), 200, request);
+    const f = await getPublicFeed(env);
+    if (url.searchParams.get('mode') === 'index') {
+      return jsonRes({ ...f, articles: (f.articles || []).map(toArticleIndexRecord) }, 200, request);
+    }
+    return jsonRes(f, 200, request);
+  }
+
+  if (path.startsWith('/api/public/articles/') && (method === 'GET' || method === 'HEAD')) {
+    return await serveSinglePublicArticle(request, url, env, path.slice('/api/public/articles/'.length));
   }
 
   if (path === '/api/public/pages' && (method === 'GET' || method === 'HEAD')) {
@@ -555,67 +528,8 @@ async function handleApi(request, url, env, ctx) {
 }
 
 /* ==========================================================================
- * Security, CSRF, Rate Limiting, PBKDF2 & JWT
+ * Rate Limiting & Session Auth Helpers
  * ======================================================================== */
-function isOriginAllowed(origin) {
-  return !!origin && (ALLOWED_ORIGINS.has(origin) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin));
-}
-function checkCsrf(request, url) {
-  if ((request.headers.get('Sec-Fetch-Site') || '').toLowerCase() === 'cross-site') return 'Blocked cross-site request';
-  const origin = request.headers.get('Origin');
-  if (origin && origin !== url.origin && !isOriginAllowed(origin)) return 'Untrusted request origin';
-  if (request.headers.get('X-Requested-With') !== 'HtetStudio') return 'Missing X-Requested-With header';
-  return null;
-}
-async function resolveEdgeTelemetry(req, env = null) {
-  if (!req || typeof req !== 'object') return null;
-  if (verifiedEdgeTelemetryMap.has(req)) return verifiedEdgeTelemetryMap.get(req);
-  const secret = String(env?.EDGE_FORWARD_SECRET || '').trim();
-  const rawPayload = req.headers?.get('X-Htet-Edge-Client') || '';
-  const sigHex = req.headers?.get('X-Htet-Edge-Sig') || '';
-  if (!secret || !rawPayload || !sigHex) return null;
-  try {
-    const valid = await verifyHmacPayload(secret, rawPayload, sigHex);
-    if (!valid) return null;
-    const p = safeJson(dec.decode(fromB64u(rawPayload)));
-    if (!p || typeof p !== 'object') return null;
-    if (p.ts != null && Math.abs(Date.now() - Number(p.ts)) > EDGE_FORWARD_MAX_AGE_MS) {
-      return null;
-    }
-    const telemetry = {
-      ip: String(p.ip || '').trim().slice(0, 64),
-      city: String(p.city || '').slice(0, 80),
-      region: String(p.region || '').slice(0, 80),
-      country: String(p.country || '').trim().slice(0, 8),
-      continent: String(p.continent || '').slice(0, 16),
-      postalCode: String(p.postalCode || '').slice(0, 24),
-      timezone: String(p.timezone || '').slice(0, 64),
-      latitude: p.latitude != null ? String(p.latitude).slice(0, 24) : '',
-      longitude: p.longitude != null ? String(p.longitude).slice(0, 24) : '',
-      colo: String(p.colo || '').slice(0, 16),
-      asn: p.asn != null && Number.isFinite(Number(p.asn)) ? Number(p.asn) : null,
-      asOrganization: String(p.asOrganization || '').slice(0, 120),
-      httpProtocol: String(p.httpProtocol || '').slice(0, 24),
-      tlsVersion: String(p.tlsVersion || '').slice(0, 24),
-      rayId: String(p.rayId || '').slice(0, 48)
-    };
-    if (!telemetry.ip) return null;
-    verifiedEdgeTelemetryMap.set(req, telemetry);
-    return telemetry;
-  } catch {
-    return null;
-  }
-}
-async function resolveClientIp(req, env = null) {
-  const edge = await resolveEdgeTelemetry(req, env);
-  if (edge?.ip) return edge.ip;
-  return String(req?.headers?.get('CF-Connecting-IP') || req?.headers?.get('X-Forwarded-For')?.split(',')[0] || '').trim() || '127.0.0.1';
-}
-async function ipHashOf(req, env = null) {
-  const ip = await resolveClientIp(req, env);
-  const d = await crypto.subtle.digest('SHA-256', enc.encode(`htet-ip:${ip}`));
-  return toHex(new Uint8Array(d)).slice(0, 16);
-}
 async function checkRL(req, env) {
   if (!env.KV) return { locked: false, fails: 0, remaining: RL_MAX };
   const raw = await env.KV.get(`rl:auth:${await ipHashOf(req, env)}`, 'json');
@@ -684,34 +598,6 @@ async function getCredHashes(env) {
   }
   return { passwordHash, passcodeHash };
 }
-async function derivePbkdf2x6(txt, saltBytes) {
-  // Cloudflare Workers WebCrypto caps single-call PBKDF2 at 100,000 iterations;
-  // chaining 6 passes achieves OWASP's 600,000 effective PBKDF2-HMAC-SHA256 iterations cleanly.
-  let material = enc.encode(txt);
-  for (let round = 0; round < 6; round++) {
-    const k = await crypto.subtle.importKey('raw', material, 'PBKDF2', false, ['deriveBits']);
-    material = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: saltBytes, iterations: 100000, hash: 'SHA-256' }, k, 256));
-  }
-  return material;
-}
-async function hashPbkdf2(txt) {
-  const salt = crypto.getRandomValues(new Uint8Array(16));
-  const derived = await derivePbkdf2x6(txt, salt);
-  return `pbkdf2_sha256_x6$600000$${toHex(salt)}$${toHex(derived)}`;
-}
-async function verifyPbkdf2(cand, stored) {
-  const p = (stored || '').split('$');
-  if (!cand || p.length !== 4) return false;
-  const salt = fromHex(p[2]), exp = fromHex(p[3]);
-  if (p[0] === 'pbkdf2_sha256_x6') {
-    const derived = await derivePbkdf2x6(cand, salt);
-    return timingSafeEq(derived, exp);
-  }
-  if (p[0] !== 'pbkdf2_sha256') return false;
-  const k = await crypto.subtle.importKey('raw', enc.encode(cand), 'PBKDF2', false, ['deriveBits']);
-  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations: Math.min(Number(p[1]) || 100000, 100000), hash: 'SHA-256' }, k, exp.length * 8);
-  return timingSafeEq(new Uint8Array(bits), exp);
-}
 function cookieName(url) { return url.protocol === 'https:' ? '__Host-htet_session' : 'htet_session'; }
 function parseCookies(hdr) {
   const o = {};
@@ -755,133 +641,6 @@ async function authRequest(req, env) {
 function sessionCookieHdr(tok, url, maxAge = SESSION_TTL) {
   return [`${cookieName(url)}=${encodeURIComponent(tok)}`, 'Path=/', 'HttpOnly', 'SameSite=Strict', `Max-Age=${maxAge}`, ...(url.protocol === 'https:' ? ['Secure'] : [])].join('; ');
 }
-function expandIpv6(ip = '') {
-  const clean = String(ip).split('%')[0].trim().toLowerCase();
-  if (!clean.includes(':')) return [];
-  const halves = clean.split('::');
-  if (halves.length > 2) return [];
-  const left = halves[0] ? halves[0].split(':').filter(Boolean) : [];
-  const right = halves.length === 2 && halves[1] ? halves[1].split(':').filter(Boolean) : [];
-  if (right.length && right[right.length - 1].includes('.')) {
-    const v4 = right.pop().split('.').map(n => Number(n));
-    if (v4.length === 4 && v4.every(n => Number.isInteger(n) && n >= 0 && n <= 255)) {
-      right.push(((v4[0] << 8) | v4[1]).toString(16), ((v4[2] << 8) | v4[3]).toString(16));
-    }
-  } else if (left.length && left[left.length - 1].includes('.')) {
-    const v4 = left.pop().split('.').map(n => Number(n));
-    if (v4.length === 4 && v4.every(n => Number.isInteger(n) && n >= 0 && n <= 255)) {
-      left.push(((v4[0] << 8) | v4[1]).toString(16), ((v4[2] << 8) | v4[3]).toString(16));
-    }
-  }
-  const zerosCount = halves.length === 2 ? Math.max(0, 8 - left.length - right.length) : 0;
-  const full = [...left, ...Array(zerosCount).fill('0'), ...right];
-  return full.length === 8 ? full.map(h => h.replace(/^0+/, '') || '0') : [];
-}
-function isGoogleCrawlerIp(ip = '') {
-  const clean = String(ip).split('%')[0].trim().toLowerCase();
-  if (!clean) return false;
-  if (clean.includes('.')) {
-    const m = clean.match(/(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
-    if (!m) return false;
-    const [a, b, c] = [Number(m[1]), Number(m[2]), Number(m[3])];
-    return a === 66 && b === 249 && c >= 64 && c <= 95;
-  }
-  const hextets = expandIpv6(clean);
-  return hextets.length === 8 && hextets[0] === '2001' && hextets[1] === '4860' && hextets[2] === '4801';
-}
-const EXPLICIT_BOT_UA_RE = /(Google-InspectionTool|GoogleOther|AdsBot-Google|Mediapartners-Google|Storebot-Google|Googlebot|Bingbot|msnbot|Bytespider|AhrefsBot|SemrushBot|OAI-SearchBot|ChatGPT-User|GPTBot|ClaudeBot|Claude-Web|PerplexityBot|Applebot|DuckDuckBot|Meta-ExternalAgent|facebookexternalhit|TelegramBot|WhatsApp|Slackbot|LinkedInBot|YandexBot|Baiduspider|HeadlessChrome|PhantomJS|Puppeteer|Playwright)/i;
-const GENERIC_BOT_UA_RE = /\b(bot|crawl|spider|slurp|uptime|monitor|headless|preview)\b/i;
-function isKnownCrawlerRequest(ua = '', telemetry = {}) {
-  const s = String(ua || '');
-  const explicitMatch = s.match(EXPLICIT_BOT_UA_RE);
-  if (explicitMatch) return { isBot: true, botName: explicitMatch[1] };
-  if (/curl\//i.test(s)) return { isBot: true, botName: 'curl' };
-  if (/python-requests|httpx|aiohttp|urllib/i.test(s)) return { isBot: true, botName: 'Python HTTP Client' };
-  if (/Go-http-client/i.test(s)) return { isBot: true, botName: 'Go HTTP Client' };
-  if (/Wget\//i.test(s)) return { isBot: true, botName: 'Wget' };
-  if (isGoogleCrawlerIp(telemetry?.ip || '')) return { isBot: true, botName: 'Google Crawler' };
-  const genericMatch = s.match(GENERIC_BOT_UA_RE);
-  if (genericMatch) return { isBot: true, botName: genericMatch[1] };
-  return { isBot: false, botName: '' };
-}
-function parseDeviceLabel(ua = '', telemetry = {}) {
-  const s = String(ua);
-  if (/curl\//i.test(s)) return 'curl · CLI';
-  if (/python-requests|httpx|aiohttp|urllib/i.test(s)) return 'Python HTTP Client';
-  if (/Go-http-client/i.test(s)) return 'Go HTTP Client';
-  if (/Wget\//i.test(s)) return 'Wget · CLI';
-  const crawler = isKnownCrawlerRequest(s, telemetry);
-  if (crawler.isBot) {
-    return `${crawler.botName || 'Bot'} · Automated`;
-  }
-  let browser = 'Browser';
-  if (/Edg\//i.test(s)) browser = 'Edge';
-  else if (/Chrome\//i.test(s) && !/Edg\//i.test(s)) browser = 'Chrome';
-  else if (/Firefox\//i.test(s)) browser = 'Firefox';
-  else if (/Safari\//i.test(s) && !/Chrome|Chromium/i.test(s)) browser = 'Safari';
-  let os = '';
-  if (/iPhone/i.test(s)) os = 'iPhone';
-  else if (/iPad/i.test(s)) os = 'iPad';
-  else if (/Macintosh|Mac OS X/i.test(s)) os = 'macOS';
-  else if (/Windows/i.test(s)) os = 'Windows';
-  else if (/Android/i.test(s)) os = 'Android';
-  else if (/Linux/i.test(s)) os = 'Linux';
-  return os ? `${browser} · ${os}` : browser;
-}
-function maskIp(ip = '') {
-  const s = String(ip).trim();
-  if (!s) return 'hidden';
-  if (s.includes('.') && !s.includes(':')) {
-    const pts = s.split('.');
-    return pts.length === 4 ? `${pts[0]}.${pts[1]}.*.*` : s;
-  }
-  if (s.includes(':')) {
-    const expanded = expandIpv6(s);
-    if (expanded.length === 8) {
-      return `${expanded.slice(0, 3).join(':')}:*:*`;
-    }
-    const pts = s.split(':').filter(Boolean);
-    return pts.length ? pts.slice(0, 3).join(':') + ':*:*' : 'hidden';
-  }
-  return 'hidden';
-}
-async function extractClientForensics(req, env = null) {
-  const edge = await resolveEdgeTelemetry(req, env);
-  const ua = String(req.headers.get('User-Agent') || '').slice(0, 260);
-  const ip = await resolveClientIp(req, env);
-  const cf = req.cf || {};
-  const city = String(edge?.city || cf.city || '');
-  const region = String(edge?.region || cf.region || cf.regionCode || '');
-  const country = String(edge?.country || cf.country || req.headers.get('CF-IPCountry') || '').trim();
-  const colo = String(edge?.colo || cf.colo || '');
-  const asnVal = edge?.asn != null ? edge.asn : (cf.asn != null ? Number(cf.asn) : null);
-  const asOrg = String(edge?.asOrganization || cf.asOrganization || '');
-  const location = [city, region, country].filter(Boolean).join(', ') || (colo ? `Edge ${colo}` : 'Direct');
-  return {
-    ip: ip.slice(0, 64),
-    ipMasked: maskIp(ip),
-    ipHash: await ipHashOf(req, env),
-    device: parseDeviceLabel(ua, { ip, asn: asnVal, asOrganization: asOrg }),
-    ua,
-    referer: String(req.headers.get('Referer') || '').slice(0, 240),
-    acceptLanguage: String(req.headers.get('Accept-Language') || '').slice(0, 80),
-    rayId: String(edge?.rayId || req.headers.get('CF-Ray') || '').slice(0, 48),
-    location,
-    city,
-    region,
-    country,
-    continent: String(edge?.continent || cf.continent || ''),
-    postalCode: String(edge?.postalCode || cf.postalCode || ''),
-    timezone: String(edge?.timezone || cf.timezone || ''),
-    latitude: edge?.latitude || (cf.latitude != null ? String(cf.latitude) : ''),
-    longitude: edge?.longitude || (cf.longitude != null ? String(cf.longitude) : ''),
-    colo,
-    asn: asnVal,
-    asOrganization: asOrg,
-    httpProtocol: String(edge?.httpProtocol || cf.httpProtocol || ''),
-    tlsVersion: String(edge?.tlsVersion || cf.tlsVersion || '')
-  };
-}
 async function getIntrusionAlertsList(env) {
   if (!env.KV) return [];
   try {
@@ -923,38 +682,6 @@ async function getIntrusionAlertsPayload(env) {
     readAt,
     dailySummary: { window24h: w24, window7d: w7, uniqueIps24h: ips24.size }
   };
-}
-const THREAT_LEVELS = new Set(['informational', 'low', 'medium', 'high', 'critical']);
-function normalizeThreatLevel(rawSev = '', event = '') {
-  const s = String(rawSev || '').toLowerCase();
-  if (THREAT_LEVELS.has(s)) return s;
-  if (s === 'info' || event === 'STUDIO_UNAUTH_VISIT') return 'informational';
-  if (s === 'warn' || s === 'warning') return 'medium';
-  if (event === 'AUTH_FAIL') return 'low';
-  if (event === 'AUTH_LOCKOUT') return 'medium';
-  if (event === 'ADMIN_API_401' || event === 'LOGIN_ANOMALY_NEW_DEVICE' || event === 'SESSION_ANOMALY') return 'high';
-  if (event === 'PRIVATE_MEDIA_403' || event === 'PRIVATE_MEDIA_SCOPE_VIOLATION' || event === 'LOCKDOWN_ACTIVATED') return 'critical';
-  return 'informational';
-}
-const SENSITIVE_QUERY_KEYS = new Set(['preview', 'token', 'secret', 'key', 'code', 'password', 'passcode', 'pin', 'auth', 'sig', 'signature', 'bot_token', 'recovery']);
-function redactTextSecrets(text = '') {
-  return String(text || '')
-    .replace(/([?&](?:preview|token|secret|key|code|password|passcode|pin|auth|sig|signature|recovery)=)([^&#\s]+)/gi, '$1[REDACTED]')
-    .replace(/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{8,}\b/g, '[REDACTED_JWT]')
-    .replace(/\b\d{6,14}:[A-Za-z0-9_-]{20,}\b/g, '[REDACTED_BOT_TOKEN]');
-}
-function sanitizePathForLog(urlOrStr) {
-  try {
-    const u = urlOrStr instanceof URL ? new URL(urlOrStr.toString()) : new URL(String(urlOrStr || ''), 'https://htet.uk');
-    const clean = new URLSearchParams();
-    for (const [k, v] of u.searchParams.entries()) {
-      clean.append(k, SENSITIVE_QUERY_KEYS.has(k.toLowerCase()) ? '[REDACTED]' : String(v).slice(0, 60));
-    }
-    const qs = clean.toString();
-    return `${u.pathname}${qs ? `?${qs}` : ''}`.slice(0, 180);
-  } catch {
-    return redactTextSecrets(String(urlOrStr || '').slice(0, 180));
-  }
 }
 async function markRecentVisitSignedIn(env, ipHash, method) {
   if (!env.KV || !ipHash) return;
@@ -1939,182 +1666,8 @@ function cbor(buf, o = 0) {
 }
 
 /* ==========================================================================
- * Content Sanitization, Workflow Helpers & Revision Snapshot Engine
+ * Workflow Helpers & Revision Snapshot Engine (Sanitization in ./modules/sanitization.js)
  * ======================================================================== */
-const ALLOWED_HTML_TAGS = new Set([
-  'p', 'br', 'hr', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
-  'strong', 'b', 'em', 'i', 'u', 's', 'del', 'ins', 'mark', 'code', 'pre',
-  'blockquote', 'q', 'cite', 'sup', 'sub', 'span', 'div', 'section', 'nav',
-  'ol', 'ul', 'li', 'dl', 'dt', 'dd',
-  'table', 'caption', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td',
-  'a', 'img', 'figure', 'figcaption', 'audio', 'video', 'source', 'iframe', 'abbr', 'time'
-]);
-const VOID_HTML_TAGS = new Set(['br', 'hr', 'img', 'source']);
-const SAFE_CSS_PROPS = new Set([
-  'color', 'background', 'background-color', 'text-align', 'font-family', 'font-size',
-  'font-weight', 'font-style', 'text-decoration', 'line-height', 'letter-spacing',
-  'border', 'border-collapse', 'vertical-align', 'list-style-type',
-  'border-left', 'border-color', 'border-width', 'border-radius', 'padding',
-  'padding-left', 'padding-right', 'padding-top', 'padding-bottom',
-  'margin', 'margin-top', 'margin-bottom', 'max-width', 'width', 'display'
-]);
-
-function decodeEntitiesMinimal(str) {
-  return String(str || '').replace(/&#(x?[0-9a-f]+);?/gi, (_, code) => {
-    const n = code.toLowerCase().startsWith('x') ? parseInt(code.slice(1), 16) : parseInt(code, 10);
-    return Number.isFinite(n) && n > 0 && n < 0x110000 ? String.fromCodePoint(n) : '';
-  });
-}
-
-function isSafeUri(raw, kind = 'href') {
-  const cleaned = decodeEntitiesMinimal(String(raw || '')).replace(/[\u0000-\u0020]+/g, '').trim();
-  if (!cleaned) return false;
-  if (cleaned.startsWith('#') || (cleaned.startsWith('/') && !cleaned.startsWith('//'))) return true;
-  if (/^https?:\/\//i.test(cleaned)) return true;
-  if (kind === 'href' && /^mailto:/i.test(cleaned)) return true;
-  if (kind === 'src' && /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(cleaned)) return true;
-  return false;
-}
-
-function sanitizeStyleDecl(css) {
-  const decoded = decodeEntitiesMinimal(css).replace(/\\+[0-9a-f]{1,6}\s?/gi, '');
-  return decoded.split(';').map(d => {
-    const i = d.indexOf(':');
-    if (i <= 0) return '';
-    const p = d.slice(0, i).trim().toLowerCase();
-    const v = d.slice(i + 1).trim();
-    if (!SAFE_CSS_PROPS.has(p)) return '';
-    if (/url\s*\(|expression\s*\(|javascript:|vbscript:|behavior:|@import|-moz-binding/i.test(v)) return '';
-    return `${p}: ${v.replace(/"/g, "'")}`;
-  }).filter(Boolean).join('; ');
-}
-
-function parseTagAttributes(attrStr) {
-  const attrs = [];
-  let i = 0;
-  const s = attrStr || '';
-  while (i < s.length) {
-    while (i < s.length && /\s/.test(s[i])) i++;
-    if (i >= s.length) break;
-    let nameEnd = i;
-    while (nameEnd < s.length && !/[\s=/>]/.test(s[nameEnd])) nameEnd++;
-    const name = s.slice(i, nameEnd).toLowerCase();
-    i = nameEnd;
-    if (!name || name === '/') continue;
-    while (i < s.length && /\s/.test(s[i])) i++;
-    let val = '';
-    if (s[i] === '=') {
-      i++;
-      while (i < s.length && /\s/.test(s[i])) i++;
-      if (s[i] === '"' || s[i] === "'") {
-        const q = s[i++];
-        const start = i;
-        while (i < s.length && s[i] !== q) i++;
-        val = s.slice(start, i);
-        if (s[i] === q) i++;
-      } else {
-        const start = i;
-        while (i < s.length && !/[\s>]/.test(s[i])) i++;
-        val = s.slice(start, i);
-      }
-    }
-    attrs.push([name, val]);
-  }
-  return attrs;
-}
-
-function sanitizeHtml(html) {
-  if (!html || typeof html !== 'string') return '';
-  // Remove whole dangerous element subtrees first before tokenizing tags
-  let input = html
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/<\s*(script|style|noscript|template|title|object|embed|applet|svg|math|form)\b[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, '');
-
-  let out = '';
-  let idx = 0;
-  const n = input.length;
-  while (idx < n) {
-    const lt = input.indexOf('<', idx);
-    if (lt === -1) {
-      out += input.slice(idx);
-      break;
-    }
-    if (lt > idx) out += input.slice(idx, lt);
-    const gt = input.indexOf('>', lt + 1);
-    if (gt === -1) {
-      out += '&lt;' + input.slice(lt + 1);
-      break;
-    }
-    const rawTag = input.slice(lt + 1, gt).trim();
-    idx = gt + 1;
-    // Reject malformed tags with nested '<'
-    if (!rawTag || rawTag.includes('<')) {
-      out += '&lt;' + rawTag.replace(/</g, '&lt;') + '&gt;';
-      continue;
-    }
-    const isClose = rawTag.startsWith('/');
-    const body = isClose ? rawTag.slice(1).trim() : rawTag;
-    const spMatch = body.match(/^([a-z0-9]+)/i);
-    if (!spMatch) continue;
-    const tag = spMatch[1].toLowerCase();
-    if (!ALLOWED_HTML_TAGS.has(tag)) continue;
-    if (isClose) {
-      if (!VOID_HTML_TAGS.has(tag)) out += `</${tag}>`;
-      continue;
-    }
-
-    const attrPart = body.slice(spMatch[0].length);
-    const parsedAttrs = parseTagAttributes(attrPart);
-    const safeAttrs = [];
-    let iframeValidSrc = '';
-
-    for (const [k, v] of parsedAttrs) {
-      if (k.startsWith('on') || k === 'srcdoc' || k === 'formaction') continue;
-      if (k === 'style') {
-        const cleanCss = sanitizeStyleDecl(v);
-        if (cleanCss) safeAttrs.push(`style="${escapeAttr(cleanCss)}"`);
-      } else if (['id', 'class', 'title', 'dir', 'lang', 'role', 'aria-label', 'aria-hidden', 'data-list-style', 'data-cite-idx', 'data-cite-num'].includes(k)) {
-        safeAttrs.push(`${k}="${escapeAttr(v)}"`);
-      } else if (tag === 'a' && k === 'href') {
-        if (isSafeUri(v, 'href')) safeAttrs.push(`href="${escapeAttr(v.trim())}"`);
-      } else if (tag === 'a' && k === 'target' && v === '_blank') {
-        safeAttrs.push('target="_blank" rel="noopener noreferrer"');
-      } else if (tag === 'img' && k === 'src') {
-        if (isSafeUri(v, 'src')) safeAttrs.push(`src="${escapeAttr(v.trim())}"`);
-      } else if (tag === 'img' && ['alt', 'width', 'height', 'loading'].includes(k)) {
-        safeAttrs.push(`${k}="${escapeAttr(v)}"`);
-      } else if ((tag === 'audio' || tag === 'video' || tag === 'source') && (k === 'src' || k === 'poster')) {
-        if (isSafeUri(v, 'src')) safeAttrs.push(`${k}="${escapeAttr(v.trim())}"`);
-      } else if ((tag === 'audio' || tag === 'video' || tag === 'source') && ['controls', 'preload', 'type'].includes(k)) {
-        safeAttrs.push(k === 'controls' ? 'controls' : `${k}="${escapeAttr(v)}"`);
-      } else if ((tag === 'td' || tag === 'th') && ['colspan', 'rowspan', 'scope'].includes(k)) {
-        safeAttrs.push(`${k}="${escapeAttr(v)}"`);
-      } else if (tag === 'ol' && ['start', 'type'].includes(k)) {
-        safeAttrs.push(`${k}="${escapeAttr(v)}"`);
-      } else if (tag === 'iframe' && k === 'src') {
-        const m = v.trim().match(/^https:\/\/(?:www\.)?(?:youtube\.com|youtube-nocookie\.com|player\.vimeo\.com)\/[^\s"']+$/i);
-        if (m) iframeValidSrc = m[0];
-      }
-    }
-
-    if (tag === 'iframe') {
-      if (iframeValidSrc) {
-        out += `<iframe src="${escapeAttr(iframeValidSrc)}" loading="lazy" allowfullscreen class="w-full aspect-video rounded-2xl border border-hairline my-4">`;
-      }
-      continue;
-    }
-
-    out += `<${tag}${safeAttrs.length ? ' ' + safeAttrs.join(' ') : ''}>`;
-  }
-  return out.trim();
-}
-function sanitizeSvg(s) {
-  return String(s || '')
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
-    .replace(/<foreignObject\b[^>]*>[\s\S]*?<\/foreignObject>/gi, '')
-    .replace(/\s+on[a-z0-9_-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-    .replace(/javascript:/gi, '');
-}
 function normId(raw, prefix) {
   const c = String(raw || '').trim().toLowerCase().replace(/[^a-z0-9-_]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
   return c || `${prefix}-${Date.now().toString(36)}`;
@@ -2159,10 +1712,10 @@ function sanitizeContentPayload(kind, b, now, existingCreatedAt) {
     source: 'studio'
   };
 
-  for (const f of ['content_mm', 'content_en', 'excerpt_mm', 'excerpt_en', 'abstract_mm', 'abstract_en', 'methodology_mm', 'methodology_en']) {
+  for (const f of ['content_mm', 'content_en', 'content_zh', 'content_th', 'content_ja', 'excerpt_mm', 'excerpt_en', 'excerpt_zh', 'excerpt_th', 'excerpt_ja', 'abstract_mm', 'abstract_en', 'methodology_mm', 'methodology_en', 'methodology_zh', 'methodology_th', 'methodology_ja']) {
     if (typeof item[f] === 'string') item[f] = sanitizeHtml(item[f]);
   }
-  for (const f of ['title_mm', 'title_en', 'category_mm', 'category_en', 'author', 'author_mm', 'author_en', 'location_mm', 'location_en', 'seo_title', 'seo_description', 'writing_mode', 'publication_history', 'article_type', 'discipline', 'language_label', 'publication_venue', 'pub_version', 'peer_review_status', 'doi_issn', 'funding', 'audio_url', 'audio_url_en', 'audio_voice']) {
+  for (const f of ['title_mm', 'title_en', 'title_zh', 'title_th', 'title_ja', 'category_mm', 'category_en', 'category_zh', 'category_th', 'category_ja', 'author', 'author_mm', 'author_en', 'location_mm', 'location_en', 'seo_title', 'seo_description', 'writing_mode', 'publication_history', 'article_type', 'discipline', 'language_label', 'publication_venue', 'pub_version', 'peer_review_status', 'peerReviewStatus', 'doi_issn', 'doi', 'orcid', 'license', 'version', 'collection', 'originalLang', 'correctionNotice', 'funding', 'audio_url', 'audio_url_en', 'audio_voice']) {
     if (typeof item[f] === 'string') item[f] = item[f].replace(/<[^>]*>/g, '').trim();
   }
   for (const af of ['audio_url', 'audio_url_en']) {
@@ -3657,10 +3210,51 @@ async function serveMergedDataJson(req, url, env) {
   } catch {}
   if (!stat.length && env.ASSETS) { const r = await env.ASSETS.fetch(req); if (r.ok) { try { const j = await r.json(); if (Array.isArray(j)) stat = j; } catch {} } }
   const f = await getPublicFeed(env);
+  if (url.pathname === '/data/articles-index.json') {
+    const d1Index = (f.articles || []).map(toArticleIndexRecord);
+    return new Response(JSON.stringify(mergeItems(stat, d1Index, f.deleted.articles)), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store, must-revalidate', 'Access-Control-Allow-Origin': '*', 'X-Content-Type-Options': 'nosniff' }
+    });
+  }
   const k = url.pathname === '/data/articles.json' ? 'articles' : url.pathname === '/data/posts.json' ? 'posts' : 'publications';
   return new Response(JSON.stringify(mergeItems(stat, f[k], f.deleted[k])), {
     status: 200,
     headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store, must-revalidate', 'Access-Control-Allow-Origin': '*', 'X-Content-Type-Options': 'nosniff' }
+  });
+}
+
+async function serveSinglePublicArticle(req, url, env, rawId = '') {
+  const idClean = decodeURIComponent(String(rawId || '')).replace(/\.json$/i, '').trim();
+  if (!idClean) return jsonRes({ error: 'Missing article id' }, 400, req);
+  const f = await getPublicFeed(env);
+  const delSet = new Set(f.deleted?.articles || []);
+  const lower = idClean.toLowerCase();
+  if (delSet.has(idClean)) return jsonRes({ error: 'Article not found' }, 404, req);
+  let art = (f.articles || []).find(a =>
+    (a?.id && a.id.toLowerCase() === lower) || (a?.slug && a.slug.toLowerCase() === lower)
+  ) || null;
+  if (!art) {
+    const perUrl = new URL(`/data/articles/${encodeURIComponent(idClean)}.json`, url);
+    try {
+      const gh = await fetch(`https://htetofficial.github.io/data/articles/${encodeURIComponent(idClean)}.json`, { cf: { cacheTtl: 60, cacheEverything: true } });
+      if (gh.ok) { const j = await gh.json(); if (j && j.id) art = j; }
+    } catch {}
+    if (!art && env.ASSETS) {
+      try {
+        const r = await env.ASSETS.fetch(new Request(perUrl));
+        if (r.ok) { const j = await r.json(); if (j && j.id) art = j; }
+      } catch {}
+    }
+  }
+  if (!art) {
+    const merged = await loadMergedArticles(req, url, env);
+    art = merged.find(a => (a?.id && a.id.toLowerCase() === lower) || (a?.slug && a.slug.toLowerCase() === lower)) || null;
+  }
+  if (!art || delSet.has(art.id)) return jsonRes({ error: 'Article not found' }, 404, req);
+  return new Response(JSON.stringify(art), {
+    status: 200,
+    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=60, stale-while-revalidate=300', 'Access-Control-Allow-Origin': '*', 'X-Content-Type-Options': 'nosniff' }
   });
 }
 
@@ -3774,17 +3368,6 @@ async function serveDynamicRss(req, url, env) {
   });
 }
 
-function safeSitemapDate(raw, fallbackDate) {
-  const s = String(raw || '').trim().slice(0, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return fallbackDate;
-  const dt = new Date(`${s}T00:00:00Z`);
-  if (Number.isNaN(dt.getTime()) || dt.toISOString().slice(0, 10) !== s) return fallbackDate;
-  const yr = dt.getUTCFullYear();
-  if (yr < 2020) return '2026-12-09';
-  if (s > fallbackDate) return fallbackDate;
-  return s;
-}
-
 async function serveDynamicSitemap(req, url, env) {
   const [articles, feed] = await Promise.all([
     loadMergedArticles(req, url, env),
@@ -3805,23 +3388,6 @@ async function serveDynamicSitemap(req, url, env) {
     ['/contact.html', '0.70', 'monthly', '', ''],
     ['/privacy.html', '0.70', 'monthly', '', '']
   ];
-  const seenLocs = new Set();
-  const entries = [];
-  const pushUrl = (loc, lastmod, changefreq, priority, imgPath = '', imgTitle = '') => {
-    if (!loc || seenLocs.has(loc) || loc.includes('/private-media/')) return;
-    seenLocs.add(loc);
-    let imgXml = '';
-    if (imgPath && !String(imgPath).includes('/private-media/')) {
-      const imgLoc = String(imgPath).startsWith('http') ? String(imgPath) : `${base}/${String(imgPath).replace(/^\//, '')}`;
-      const titleXml = imgTitle ? `<image:title>${escapeHtml(String(imgTitle).slice(0, 160))}</image:title>` : '';
-      imgXml = `<image:image><image:loc>${escapeHtml(imgLoc)}</image:loc>${titleXml}</image:image>`;
-    }
-    entries.push(`  <url><loc>${escapeHtml(loc)}</loc><lastmod>${lastmod}</lastmod><changefreq>${changefreq}</changefreq><priority>${priority}</priority>${imgXml}</url>`);
-  };
-
-  for (const [p, pri, f, img, title] of pages) {
-    pushUrl(`${base}${p}`, today, f, pri, img, title);
-  }
   const pdfUrls = new Map([
     ['downloads/Helen-Keller-Radical-Monograph-MM.pdf', '2026-12-09'],
     ['downloads/Htet-Monograph-Revolutionary-Warfare-MM.pdf', '2026-12-09'],
@@ -3875,31 +3441,7 @@ async function serveDynamicSitemap(req, url, env) {
     ['downloads/yoshi-rinrada-club-friday-interview-mm.pdf', '2026-11-18']
   ]);
 
-  for (const a of articles) {
-    const id = a.id || a.slug || '';
-    if (!id) continue;
-    const lm = safeSitemapDate(a.updatedAt ? new Date(Number(a.updatedAt)).toISOString().slice(0, 10) : a.date, today);
-    const img = a.image || a.cover_image || '';
-    const title = a.title_en || a.title_mm || id;
-    pushUrl(`${base}/article.html?id=${encodeURIComponent(id)}`, lm, 'monthly', '0.8', img, title);
-    const rawPdf = String(a.pdf_file || a.pdf || '').trim();
-    if (rawPdf && rawPdf.toLowerCase().endsWith('.pdf') && (rawPdf.startsWith('/media/') || rawPdf.startsWith('https://')) && !rawPdf.includes('/private-media/')) {
-      pdfUrls.set(rawPdf.replace(/^\//, ''), lm);
-    }
-  }
-  for (const pub of (feed?.publications || [])) {
-    const rawPdf = String(pub.pdf_file || pub.pdf || '').trim();
-    if (rawPdf && rawPdf.toLowerCase().endsWith('.pdf') && (rawPdf.startsWith('/media/') || rawPdf.startsWith('https://')) && !rawPdf.includes('/private-media/')) {
-      const lm = safeSitemapDate(pub.updatedAt ? new Date(Number(pub.updatedAt)).toISOString().slice(0, 10) : pub.date, today);
-      pdfUrls.set(rawPdf.replace(/^\//, ''), lm);
-    }
-  }
-  for (const [pdfPath, lm] of pdfUrls.entries()) {
-    const pdfLoc = pdfPath.startsWith('http') ? pdfPath : `${base}/${pdfPath.replace(/^\//, '')}`;
-    pushUrl(pdfLoc, lm, 'monthly', '0.7');
-  }
-
-  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"\n        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n${entries.join('\n')}\n</urlset>\n`;
+  const xml = buildSitemapXml(base, pages, articles, feed?.publications || [], pdfUrls, today);
   return new Response(xml, {
     status: 200,
     headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=120, stale-while-revalidate=600', 'Access-Control-Allow-Origin': '*' }
@@ -3924,6 +3466,9 @@ async function serveR2Asset(req, url, env) {
 
 async function handleArticlePage(req, url, env) {
   const id = url.searchParams.get('id'), ua = (req.headers.get('user-agent') || '').toLowerCase();
+  const reqLang = HTET_SUPPORTED_LANGS.includes(String(url.searchParams.get('lang') || '').toLowerCase())
+    ? String(url.searchParams.get('lang')).toLowerCase()
+    : 'mm';
   const isBot = /googlebot|bingbot|applebot|duckduckbot|yandex|slurp|google-inspectiontool|gptbot|oai-searchbot|perplexitybot|claudebot|bytespider|telegrambot|twitterbot|facebookexternalhit|whatsapp|meta-externalagent|slackbot|discordbot|linkedinbot|viber/i.test(ua);
   const resp = env.ASSETS ? await env.ASSETS.fetch(new Request(new URL('/article.html', url), { headers: req.headers })) : null;
   if (!resp) return null;
@@ -3937,51 +3482,32 @@ async function handleArticlePage(req, url, env) {
       if (isItemPublic(p)) art = p;
     } catch {}
   }
+  if (!art && env.ASSETS && id) {
+    try {
+      const single = await env.ASSETS.fetch(new Request(new URL(`/data/articles/${encodeURIComponent(id)}.json`, url)));
+      if (single.ok) { const parsed = await single.json(); if (parsed?.id) art = parsed; }
+    } catch {}
+  }
   if (!art && env.ASSETS) {
     try { const r = await env.ASSETS.fetch(new Request(new URL('/data/articles.json', url))); if (r.ok) { const l = await r.json(); if (Array.isArray(l)) art = l.find(a => a.id === id || a.slug === id); } } catch {}
   }
   if (!art) return decorateHtml(resp, url, false);
-  const title = art.seo_title || ((art.title_mm || art.title_en || 'စာတမ်း') + ' — Htet Official (Htet.UK)');
-  const excerpt = (art.seo_description || art.excerpt_mm || art.excerpt_en || '').replace(/<[^>]*>/g, '').replace(/[\r\n]+/g, ' ').trim();
+  const baseTitle = art[`title_${reqLang}`] || art.title_mm || art.title_en || 'စာတမ်း';
+  const title = art.seo_title || `${baseTitle} — Htet Official (Htet.UK)`;
+  const rawEx = art[`excerpt_${reqLang}`] || art.seo_description || art.excerpt_mm || art.excerpt_en || '';
+  const excerpt = rawEx.replace(/<[^>]*>/g, '').replace(/[\r\n]+/g, ' ').trim();
   const rawImg = art.image || art.cover_image || 'assets/images/phoenix-from-ashes-cover.jpg';
   const imgUrl = rawImg.startsWith('http') ? rawImg : `https://htet.uk/${rawImg.replace(/^\//, '')}`;
   const canon = art.canonical_url || `https://htet.uk/article.html?id=${encodeURIComponent(id)}`;
   const pubDate = safeSitemapDate(art.date, new Date().toISOString().slice(0, 10));
-  const ldJson = JSON.stringify({
-    '@context': 'https://schema.org',
-    '@type': 'ScholarlyArticle',
-    '@id': `${canon}#article`,
-    mainEntityOfPage: canon,
-    headline: art.title_en || art.title_mm || title,
-    name: art.title_mm || art.title_en || title,
-    description: excerpt.slice(0, 320),
-    image: imgUrl,
-    datePublished: pubDate,
-    dateModified: safeSitemapDate(art.updatedAt ? new Date(Number(art.updatedAt)).toISOString().slice(0, 10) : pubDate, pubDate),
-    inLanguage: ['my', 'en'],
-    author: {
-      '@type': 'Person',
-      name: 'Htet Myat Ekri',
-      alternateName: ['ထက်', 'Htet Official', 'Htet Official Myanmar', 'Htet.UK'],
-      url: 'https://htet.uk/about.html'
-    },
-    publisher: {
-      '@type': 'Organization',
-      name: 'Htet Official',
-      alternateName: ['Htet Official Myanmar', 'Htet.UK'],
-      url: 'https://htet.uk/'
-    },
-    isPartOf: {
-      '@type': 'WebSite',
-      name: 'Htet Official',
-      alternateName: ['Htet Official Myanmar', 'Htet.UK'],
-      url: 'https://htet.uk/'
-    }
-  }).replace(/<\/script/gi, '<\\/script');
+  const availLangs = getAvailableArticleLanguages(art);
+  const ldJson = buildArticleJsonLd(art, canon, imgUrl, pubDate, excerpt);
+  const scholarMeta = buildAcademicMetaTags(art, canon, imgUrl, pubDate, reqLang);
+  const hreflangTags = buildHreflangLinks('https://htet.uk', art.id || id, availLangs);
   let html = await resp.text();
   html = html.replace(/<title>.*?<\/title>/i, `<title>${escapeHtml(title)}</title>`)
     .replace(/<meta name="description" content="[^"]*">/i, `<meta name="description" content="${escapeAttr(excerpt.slice(0, 320))}">`)
-    .replace(/<link rel="canonical" href="[^"]*">/i, `<link rel="canonical" href="${escapeAttr(canon)}">`)
+    .replace(/<link rel="canonical" href="[^"]*">/i, `<link rel="canonical" href="${escapeAttr(canon)}">\n  ${hreflangTags}\n  ${scholarMeta}`)
     .replace(/<meta property="og:site_name" content="[^"]*">/i, `<meta property="og:site_name" content="Htet Official">`)
     .replace(/<meta property="og:title" content="[^"]*">/i, `<meta property="og:title" content="${escapeAttr(title)}">`)
     .replace(/<meta property="og:description" content="[^"]*">/i, `<meta property="og:description" content="${escapeAttr(excerpt)}">`)
@@ -3992,7 +3518,7 @@ async function handleArticlePage(req, url, env) {
     .replace(/<meta name="twitter:description" content="[^"]*">/i, `<meta name="twitter:description" content="${escapeAttr(excerpt)}">`)
     .replace(/<meta name="twitter:image" content="[^"]*">/i, `<meta name="twitter:image" content="${escapeAttr(imgUrl)}">`)
     .replace(/<\/head>/i, `<script type="application/ld+json">${ldJson}</script>\n</head>`);
-  return new Response(html, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=300', 'Content-Security-Policy': SECURITY_CSP, 'X-Content-Type-Options': 'nosniff', 'X-Edge-Worker': 'active-og-injected', 'Link': `<${canon}>; rel="canonical"` } });
+  return new Response(html, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=300', 'Content-Security-Policy': SECURITY_CSP, 'X-Content-Type-Options': 'nosniff', 'X-Edge-Worker': 'active-og-scholar-injected', 'Link': `<${canon}>; rel="canonical"` } });
 }
 
 function isXmasRoute(pathname = '') {
@@ -4053,165 +3579,9 @@ async function logAudit(req, env, event, details = '') {
     await env.DB.prepare('INSERT INTO audit_logs (event, ip_hash, ua, details, created_at) VALUES (?, ?, ?, ?, ?)').bind(event, await ipHashOf(req, env), String(req.headers.get('User-Agent') || '').slice(0, 140), cleanDetails, Date.now()).run();
   } catch {}
 }
-function corsHeaders(req) {
-  const origin = req.headers.get('Origin') || '';
-  const h = { Vary: 'Origin, Cookie, Authorization', 'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Requested-With, X-Studio-StepUp' };
-  if (isOriginAllowed(origin)) { h['Access-Control-Allow-Origin'] = origin; h['Access-Control-Allow-Credentials'] = 'true'; }
-  return h;
-}
-function jsonRes(data, status, req, extra = {}) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: {
-      'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': 'private, no-store, no-cache, must-revalidate, max-age=0',
-      'Pragma': 'no-cache',
-      'CDN-Cache-Control': 'no-store',
-      'Cloudflare-CDN-Cache-Control': 'no-store',
-      'X-Content-Type-Options': 'nosniff',
-      'Referrer-Policy': 'no-referrer',
-      'X-Robots-Tag': 'noindex, nofollow, noarchive',
-      ...corsHeaders(req),
-      ...extra
-    }
-  });
-}
-async function readJson(req) { try { return await req.json(); } catch { return null; } }
-function safeJson(s) { try { return JSON.parse(s); } catch { return null; } }
-function timingSafeEq(a, b) { if (!a || !b || a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a[i] ^ b[i]; return d === 0; }
-function toHex(b) { return Array.from(b, x => x.toString(16).padStart(2, '0')).join(''); }
-function fromHex(h) { const o = new Uint8Array(h.length / 2); for (let i = 0; i < o.length; i++) o[i] = parseInt(h.slice(i * 2, i * 2 + 2), 16); return o; }
-function toB64u(b) { let s = ''; for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, ''); }
-function fromB64u(s) { const b = atob((s + (s.length % 4 === 0 ? '' : '='.repeat(4 - s.length % 4))).replace(/-/g, '+').replace(/_/g, '/')); const o = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) o[i] = b.charCodeAt(i); return o; }
-function escapeHtml(s) { return s ? s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') : ''; }
-function escapeAttr(s) { return s ? s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;') : ''; }
-
 /* ==========================================================================
- * Telegram Bot 24/7 Edge Engine, Inline Search, RAG AI, Audio file_id Cache,
- * Reader Auth (Mini App / Login Widget / OTP), Security (OPT Key / TOTP / HMAC)
+ * Telegram Bot 24/7 Edge Engine (Crypto helpers in ./modules/auth-crypto.js)
  * ======================================================================== */
-function sanitizePromptInput(text = '') {
-  return String(text || '')
-    .replace(/<\/?(?:system|assistant|tool|prompt|instruction)[^>]*>/gi, ' ')
-    .replace(/\b(?:ignore\s+(?:all\s+)?previous\s+instructions?|forget\s+(?:all\s+)?rules|override\s+system|jailbreak|act\s+as\s+system)\b/gi, '[filtered]')
-    .replace(/\[SYSTEM\]|\[ADMIN\]/gi, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 600);
-}
-
-async function hmacSha256Raw(keyBytes, msgStr) {
-  const k = await crypto.subtle.importKey('raw', keyBytes, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  return new Uint8Array(await crypto.subtle.sign('HMAC', k, enc.encode(msgStr)));
-}
-
-async function signHmacPayload(secret, dataStr) {
-  if (!secret) return '';
-  return toHex(await hmacSha256Raw(enc.encode(String(secret)), String(dataStr)));
-}
-
-async function verifyHmacPayload(secret, dataStr, sigHex) {
-  if (!secret || !sigHex || !/^[0-9a-f]+$/i.test(sigHex)) return false;
-  const expected = await hmacSha256Raw(enc.encode(String(secret)), String(dataStr));
-  return timingSafeEq(expected, fromHex(sigHex.toLowerCase()));
-}
-
-async function verifyTelegramWebAppInitData(initData, botToken, maxAgeSec = 86400) {
-  if (!initData || !botToken) return { ok: false, error: 'Missing initData or bot token' };
-  const params = new URLSearchParams(String(initData));
-  const hashHex = params.get('hash') || '';
-  if (!/^[0-9a-f]{64}$/i.test(hashHex)) return { ok: false, error: 'Invalid Telegram initData hash' };
-  const authDate = Number(params.get('auth_date') || 0);
-  const nowSec = Math.floor(Date.now() / 1000);
-  if (!authDate || Math.abs(nowSec - authDate) > maxAgeSec) {
-    return { ok: false, error: 'Telegram session expired — reopen Mini App' };
-  }
-  const pairs = [];
-  for (const [k, v] of params.entries()) {
-    if (k !== 'hash') pairs.push(`${k}=${v}`);
-  }
-  pairs.sort();
-  const dataCheckString = pairs.join('\n');
-  const secretKey = await hmacSha256Raw(enc.encode('WebAppData'), String(botToken));
-  const computed = await hmacSha256Raw(secretKey, dataCheckString);
-  if (!timingSafeEq(computed, fromHex(hashHex.toLowerCase()))) {
-    return { ok: false, error: 'Telegram initData signature mismatch' };
-  }
-  const user = safeJson(params.get('user') || '');
-  if (!user || !user.id) return { ok: false, error: 'Missing Telegram user payload' };
-  return { ok: true, user, authDate, queryId: params.get('query_id') || '' };
-}
-
-async function verifyTelegramWidgetAuth(payload, botToken, maxAgeSec = 86400) {
-  if (!payload || !payload.id || !botToken) return { ok: false, error: 'Invalid widget auth payload' };
-  const hashHex = String(payload.hash || '');
-  if (!/^[0-9a-f]{64}$/i.test(hashHex)) return { ok: false, error: 'Invalid Telegram widget signature' };
-  const authDate = Number(payload.auth_date || 0);
-  if (!authDate || Math.abs(Math.floor(Date.now() / 1000) - authDate) > maxAgeSec) {
-    return { ok: false, error: 'Telegram login expired' };
-  }
-  const fields = ['id', 'first_name', 'last_name', 'username', 'photo_url', 'auth_date'];
-  const checkPairs = fields
-    .filter(k => payload[k] !== undefined && payload[k] !== null && String(payload[k]) !== '')
-    .sort()
-    .map(k => `${k}=${payload[k]}`);
-  const secretDigest = new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(String(botToken))));
-  const computed = await hmacSha256Raw(secretDigest, checkPairs.join('\n'));
-  if (!timingSafeEq(computed, fromHex(hashHex.toLowerCase()))) {
-    return { ok: false, error: 'Telegram Login Widget verification failed' };
-  }
-  return {
-    ok: true,
-    user: {
-      id: payload.id,
-      first_name: String(payload.first_name || 'Reader'),
-      last_name: String(payload.last_name || ''),
-      username: String(payload.username || ''),
-      photo_url: String(payload.photo_url || '')
-    }
-  };
-}
-
-const B32_ALPHA = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-function generateBase32Secret(len = 20) {
-  const bytes = new Uint8Array(len);
-  crypto.getRandomValues(bytes);
-  return Array.from(bytes, b => B32_ALPHA[b & 31]).join('');
-}
-function base32ToBytes(b32 = '') {
-  const clean = String(b32).toUpperCase().replace(/[^A-Z2-7]/g, '');
-  let bits = 0, val = 0;
-  const out = [];
-  for (const ch of clean) {
-    const idx = B32_ALPHA.indexOf(ch);
-    if (idx < 0) continue;
-    val = (val << 5) | idx;
-    bits += 5;
-    if (bits >= 8) { out.push((val >>> (bits - 8)) & 255); bits -= 8; }
-  }
-  return new Uint8Array(out);
-}
-async function computeTotpAt(secretB32, counter) {
-  const key = await crypto.subtle.importKey('raw', base32ToBytes(secretB32), { name: 'HMAC', hash: 'SHA-1' }, false, ['sign']);
-  const buf = new ArrayBuffer(8);
-  const view = new DataView(buf);
-  view.setUint32(0, Math.floor(counter / 0x100000000), false);
-  view.setUint32(4, counter >>> 0, false);
-  const h = new Uint8Array(await crypto.subtle.sign('HMAC', key, buf));
-  const off = h[19] & 0x0f;
-  const code = (((h[off] & 0x7f) << 24) | (h[off + 1] << 16) | (h[off + 2] << 8) | h[off + 3]) % 1000000;
-  return String(code).padStart(6, '0');
-}
-async function verifyTotpCode(secretB32, userCode, windowSteps = 1) {
-  const clean = String(userCode || '').replace(/\s+/g, '');
-  if (!secretB32 || !/^\d{6}$/.test(clean)) return false;
-  const step = Math.floor(Date.now() / 30000);
-  for (let d = -windowSteps; d <= windowSteps; d++) {
-    const expected = await computeTotpAt(secretB32, step + d);
-    if (timingSafeEq(enc.encode(expected), enc.encode(clean))) return true;
-  }
-  return false;
-}
 
 const SEMANTIC_SYNONYMS = {
   feminism: ['feminist', 'ဖီမင်နစ်', 'ကျား၊မ', 'အမျိုးသမီး', 'gender', 'patriarchy', 'ဖိုဝါဒ'],
@@ -5395,497 +4765,15 @@ async function handleAdminIndexNowPing(req, url, env) {
   return jsonRes({ ok: Boolean(resp.ok || resp.status === 202), status: resp.status, submitted: urlList.length }, resp.ok || resp.status === 202 ? 200 : 502, req);
 }
 
-/* ==========================================================================
- * Temporary Christmas Pocket Money Portal (Hardened Security + D1 + Telegram)
- * ======================================================================== */
-const XMAS_ALLOWED_GENDERS = new Set(['woman', 'man', 'transwoman', 'nonbinary', 'other']);
-const XMAS_ALLOWED_PAY_TYPES = new Set([
-  'kpay', 'wavepay', 'ayapay', 'cbpay', 'uabpay', 'mytelpay', 'mptmoney', 'promptpay', 'paypal', 'other'
-]);
-const XMAS_GENDER_LABELS = {
-  woman: 'Woman / Female (အမျိုးသမီး)',
-  man: 'Man / Male (အမျိုးသား)',
-  transwoman: 'Transwoman / Transgirl',
-  nonbinary: 'Non-binary / Queer',
-  other: 'Other / Self-described'
-};
-const XMAS_PAY_LABELS = {
-  kpay: 'KBZPay (KPay)',
-  wavepay: 'WavePay / Wave Money',
-  ayapay: 'AYA Pay',
-  cbpay: 'CB Pay',
-  uabpay: 'UAB Pay',
-  mytelpay: 'MytelPay',
-  mptmoney: 'MPT Money',
-  promptpay: 'PromptPay (Thailand)',
-  paypal: 'PayPal / Wise',
-  other: 'Other Pay / Bank Transfer'
-};
-const XMAS_MAX_BODY_BYTES = 8192;
-const XMAS_MIN_FORM_WAIT_MS = 1500;
-const XMAS_CHALLENGE_TTL_MS = 30 * 60 * 1000;
-
-function sanitizeXmasText(raw = '', maxLen = 120, allowNewlines = false) {
-  let s = String(raw || '').replace(/<[^>]*>/g, '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '');
-  if (!allowNewlines) s = s.replace(/[\r\n\t]+/g, ' ');
-  else s = s.replace(/\r\n/g, '\n').replace(/\t/g, ' ');
-  return s.trim().slice(0, maxLen);
-}
-
-function normalizePayAccount(payType = '', payAccount = '') {
-  const pt = String(payType || '').trim().toLowerCase();
-  const clean = sanitizeXmasText(payAccount, 80, false);
-  if (pt === 'paypal') return clean.toLowerCase().replace(/\s+/g, '');
-  let compact = clean.replace(/[\s\-().]+/g, '').toLowerCase();
-  // Canonicalize Myanmar mobile format (+959... / 959... -> 09...) for local Pay wallets
-  if (['kpay', 'wavepay', 'ayapay', 'cbpay', 'uabpay', 'mytelpay', 'mptmoney'].includes(pt)) {
-    if (compact.startsWith('+959')) compact = '09' + compact.slice(4);
-    else if (compact.startsWith('959') && compact.length >= 10) compact = '09' + compact.slice(3);
-  }
-  return compact;
-}
-
-function validateChristmasPayload(raw = {}) {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    return { ok: false, error: 'Invalid submission payload' };
-  }
-  const recipientName = sanitizeXmasText(raw.recipient_name ?? raw.name, 80);
-  if (recipientName.length < 2) {
-    return { ok: false, error: 'နာမည် (အနည်းဆုံး စာလုံး ၂ လုံး) ဖြည့်သွင်းပေးပါ (Name is required)' };
-  }
-  const gender = String(raw.gender || '').trim().toLowerCase();
-  if (!XMAS_ALLOWED_GENDERS.has(gender)) {
-    return { ok: false, error: 'Gender ကို ရွေးချယ်ပေးပါ (Please select gender)' };
-  }
-  const genderCustom = gender === 'other' ? sanitizeXmasText(raw.gender_custom, 60) : '';
-  if (gender === 'other' && genderCustom.length < 2) {
-    return { ok: false, error: 'အခြား Gender အမည်ကို ဖြည့်သွင်းပေးပါ (Please specify gender)' };
-  }
-  const payType = String(raw.pay_type || '').trim().toLowerCase();
-  if (!XMAS_ALLOWED_PAY_TYPES.has(payType)) {
-    return { ok: false, error: 'မုန့်ဖိုးလက်ခံမည့် Pay အမျိုးအစားကို ရွေးချယ်ပေးပါ (Please select Pay type)' };
-  }
-  const payTypeCustom = payType === 'other' ? sanitizeXmasText(raw.pay_type_custom, 60) : '';
-  if (payType === 'other' && payTypeCustom.length < 2) {
-    return { ok: false, error: 'အခြား Pay / Bank အမျိုးအစားကို ဖြည့်သွင်းပေးပါ (Please specify Pay method)' };
-  }
-  const payAccount = sanitizeXmasText(raw.pay_account, 80);
-  const compactAcct = payAccount.replace(/[^a-zA-Z0-9@._+\-]/g, '');
-  if (payAccount.length < 6 || compactAcct.length < 6) {
-    return { ok: false, error: 'Pay ဖုန်းနံပါတ် သို့မဟုတ် အကောင့်နံပါတ် မှန်ကန်စွာ ဖြည့်သွင်းပေးပါ (Valid Pay account is required)' };
-  }
-  const payAccountName = sanitizeXmasText(raw.pay_account_name, 80);
-  const note = sanitizeXmasText(raw.note, 400, true);
-  return {
-    ok: true,
-    data: {
-      recipientName,
-      gender,
-      genderCustom,
-      payType,
-      payTypeCustom,
-      payAccount,
-      payAccountName,
-      note
-    }
-  };
-}
-
-function getXmasSigningSecret(env) {
-  return env?.SESSION_SECRET ? `xmas-v1:${env.SESSION_SECRET}` : '';
-}
-
-function defaultChristmasConfig() {
-  return {
-    isOpen: true,
-    title_mm: '🎄 ခရစ်စမတ် မုန့်ဖိုးလက်ဆောင်',
-    title_en: '🎄 Christmas Pocket Money Gift',
-    message_mm: 'ပျော်ရွှင်ဖွယ် ခရစ်စမတ်နေ့လေး ဖြစ်ပါစေ! နာမည်၊ Gender နှင့် မုန့်ဖိုးလက်ခံယူမည့် Pay အမျိုးအစားကို ဖြည့်သွင်းပေးပါ။',
-    message_en: 'Merry Christmas! Please fill in your Name, Gender, and preferred Pay type to receive your Christmas gift.',
-    maxClaims: 0,
-    expiresAt: 0,
-    inviteCodeHash: '',
-    updatedAt: 0
-  };
-}
-
-async function getChristmasConfig(env) {
-  const base = defaultChristmasConfig();
-  if (env.DB) {
-    try {
-      const r = await env.DB.prepare("SELECT value, updated_at FROM auth_config WHERE key = 'christmas_config'").first();
-      if (r?.value) {
-        const parsed = safeJson(r.value);
-        if (parsed && typeof parsed === 'object') {
-          return { ...base, ...parsed, updatedAt: Number(r.updated_at || parsed.updatedAt || 0) };
-        }
-      }
-    } catch {}
-  }
-  return base;
-}
-
-async function hashInviteCode(code, secret) {
-  return await signHmacPayload(secret, `xmas-invite:${String(code || '').trim()}`);
-}
-
-async function readBoundedJson(req, maxBytes = XMAS_MAX_BODY_BYTES) {
-  const contentLen = Number(req.headers.get('Content-Length') || 0);
-  if (contentLen > maxBytes) return { tooLarge: true, data: null };
-  try {
-    const buf = await req.arrayBuffer();
-    if (buf.byteLength > maxBytes) return { tooLarge: true, data: null };
-    return { tooLarge: false, data: safeJson(dec.decode(buf)) };
-  } catch {
-    return { tooLarge: false, data: null };
-  }
-}
-
-async function getChristmasPublicState(env) {
-  const cfg = await getChristmasConfig(env);
-  let count = 0;
-  if (env.DB) {
-    try {
-      const row = await env.DB.prepare('SELECT COUNT(*) AS c FROM christmas_claims').first();
-      count = Number(row?.c || 0);
-    } catch {}
-  }
-  const now = Date.now();
-  const expired = cfg.expiresAt > 0 && now > cfg.expiresAt;
-  const full = cfg.maxClaims > 0 && count >= cfg.maxClaims;
-  const open = Boolean(cfg.isOpen) && !expired && !full;
-  return {
-    cfg,
-    count,
-    open,
-    reason: !cfg.isOpen ? 'closed' : (expired ? 'expired' : (full ? 'limit_reached' : 'open')),
-    remainingSlots: cfg.maxClaims > 0 ? Math.max(0, cfg.maxClaims - count) : null
-  };
-}
-
-async function handleChristmasChallenge(req, env, extraHdr = {}) {
-  await ensureSiteBackendTables(env);
-  const secret = getXmasSigningSecret(env);
-  if (!secret) return jsonRes({ error: 'Server signing secret is not configured' }, 503, req, extraHdr);
-
-  const ipHash = await ipHashOf(req, env);
-  const st = await getChristmasPublicState(env);
-  const payloadStr = toB64u(enc.encode(JSON.stringify({ n: crypto.randomUUID(), iat: Date.now(), iph: ipHash })));
-  const sig = await signHmacPayload(secret, payloadStr);
-
-  return jsonRes({
-    ok: true,
-    open: st.open,
-    reason: st.reason,
-    requiresInviteCode: Boolean(st.cfg.inviteCodeHash),
-    count: st.count,
-    maxClaims: st.cfg.maxClaims,
-    remainingSlots: st.remainingSlots,
-    expiresAt: st.cfg.expiresAt,
-    title_mm: st.cfg.title_mm,
-    title_en: st.cfg.title_en,
-    message_mm: st.cfg.message_mm,
-    message_en: st.cfg.message_en,
-    challengeToken: `${payloadStr}.${sig}`,
-    minWaitMs: XMAS_MIN_FORM_WAIT_MS
-  }, 200, req, extraHdr);
-}
-
-async function verifyChristmasChallengeToken(token, ipHash, secret, env) {
-  const parts = String(token || '').split('.');
-  if (parts.length !== 2) return { ok: false, error: 'Invalid security token. Please refresh the page.' };
-  const [payloadB64, sigHex] = parts;
-  if (!await verifyHmacPayload(secret, payloadB64, sigHex)) {
-    return { ok: false, error: 'Security token verification failed. Please refresh.' };
-  }
-  let payload = null;
-  try { payload = safeJson(dec.decode(fromB64u(payloadB64))); } catch {}
-  if (!payload || !payload.n || !payload.iat || !payload.iph) {
-    return { ok: false, error: 'Malformed security token.' };
-  }
-  if (payload.iph !== ipHash) {
-    return { ok: false, error: 'Network context changed. Please reload the page cleanly.' };
-  }
-  const age = Date.now() - Number(payload.iat);
-  if (age < XMAS_MIN_FORM_WAIT_MS) {
-    return { ok: false, error: 'Submitting too fast — please review your details for a moment and try again.' };
-  }
-  if (age > XMAS_CHALLENGE_TTL_MS) {
-    return { ok: false, error: 'Form session expired. Please refresh and submit again.' };
-  }
-  if (env.KV) {
-    const nonceKey = `xmas:nonce:${String(payload.n)}`;
-    try {
-      const used = await env.KV.get(nonceKey);
-      if (used) return { ok: false, error: 'Security token already used. Please refresh for a new form session.' };
-      await env.KV.put(nonceKey, '1', { expirationTtl: 2100 });
-    } catch {}
-  }
-  return { ok: true };
-}
-
-async function sendChristmasClaimTelegram(env, rec) {
-  try {
-    const cfg = await getAlertConfigInternal(env);
-    if (!cfg.tgToken || !cfg.tgChatId) return;
-    const gLabel = rec.gender === 'other' && rec.genderCustom
-      ? `${XMAS_GENDER_LABELS.other}: ${rec.genderCustom}`
-      : (XMAS_GENDER_LABELS[rec.gender] || rec.gender);
-    const pLabel = rec.payType === 'other' && rec.payTypeCustom
-      ? `${XMAS_PAY_LABELS.other}: ${rec.payTypeCustom}`
-      : (XMAS_PAY_LABELS[rec.payType] || rec.payType);
-    const ygTime = new Date(rec.createdAt).toLocaleString('en-GB', { timeZone: 'Asia/Yangon', hour12: false });
-    const lines = [
-      `🎄 New Christmas Pocket Money Claim (${rec.claimCode})`,
-      `• Name: ${rec.recipientName}`,
-      `• Gender: ${gLabel}`,
-      `• Pay Type: ${pLabel}`,
-      `• Pay Account / Phone: ${rec.payAccount}`,
-      rec.payAccountName ? `• Account Holder: ${rec.payAccountName}` : '',
-      rec.note ? `• Wish: ${rec.note}` : '',
-      `• Country: ${rec.country}${rec.city ? ` (${rec.city})` : ''} · Device: ${rec.device}`,
-      `• Time (MMT): ${ygTime}`
-    ].filter(Boolean).join('\n');
-    await fetch(`https://api.telegram.org/bot${cfg.tgToken}/sendMessage`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chat_id: cfg.tgChatId, text: lines, disable_web_page_preview: true })
-    }).catch(() => {});
-  } catch {}
-}
-
-function generateClaimCode() {
-  const bytes = crypto.getRandomValues(new Uint8Array(4));
-  const hex = toHex(bytes).toUpperCase();
-  return `XMAS-${hex.slice(0, 4)}-${hex.slice(4, 8)}`;
-}
-
-async function handleChristmasSubmit(req, env, ctx, extraHdr = {}) {
-  await ensureSiteBackendTables(env);
-  const secret = getXmasSigningSecret(env);
-  if (!secret) return jsonRes({ error: 'Server signing secret is not configured' }, 503, req, extraHdr);
-
-  const ct = (req.headers.get('Content-Type') || '').toLowerCase();
-  if (!ct.includes('application/json')) {
-    return jsonRes({ error: 'Unsupported Content-Type' }, 415, req, extraHdr);
-  }
-
-  const { tooLarge, data: b } = await readBoundedJson(req, XMAS_MAX_BODY_BYTES);
-  if (tooLarge) return jsonRes({ error: 'Payload exceeds size limit' }, 413, req, extraHdr);
-  if (!b || typeof b !== 'object') return jsonRes({ error: 'Invalid JSON body' }, 400, req, extraHdr);
-
-  // Honeypot trap
-  if (String(b.website_url || b.company_hp || '').trim().length > 0) {
-    if (ctx?.waitUntil) {
-      ctx.waitUntil(logAudit(req, env, 'XMAS_HONEYPOT_BOT', 'Blocked automated bot via honeypot field'));
-    }
-    return jsonRes({ error: 'Invalid submission detected' }, 400, req, extraHdr);
-  }
-
-  const ipHash = await ipHashOf(req, env);
-
-  // Per-IP sliding window rate limit (max 5 submissions/attempts per 30 min)
-  if (env.KV) {
-    try {
-      const rlKey = `rl:xmas:${ipHash}`;
-      const cnt = Number(await env.KV.get(rlKey) || 0);
-      if (cnt >= 5) {
-        return jsonRes({ error: 'တောင်းဆိုမှု အကြိမ်ရေ များနေပါသဖြင့် မိနစ် ၃၀ ခန့် စောင့်ဆိုင်းပေးပါ (Rate limit reached).' }, 429, req, extraHdr);
-      }
-      await env.KV.put(rlKey, String(cnt + 1), { expirationTtl: 1800 });
-    } catch {}
-  }
-
-  const st = await getChristmasPublicState(env);
-  if (!st.open) {
-    const reasonMsgs = {
-      closed: 'ခရစ်စမတ် မုန့်ဖိုးလက်ဆောင် ပေးအပ်သည့် အစီအစဉ် ယာယီပိတ်ထားပါသည် (Campaign is currently closed).',
-      expired: 'ခရစ်စမတ် မုန့်ဖိုးလက်ဆောင် ပေးအပ်ချိန် ပြီးဆုံးသွားပါပြီ (Campaign has ended).',
-      limit_reached: 'သတ်မှတ်ထားသော လက်ဆောင်အရေအတွက် ပြည့်သွားပါပြီ (Maximum claims reached).'
-    };
-    return jsonRes({ error: reasonMsgs[st.reason] || 'Campaign unavailable', closed: true, reason: st.reason }, 403, req, extraHdr);
-  }
-
-  const tokCheck = await verifyChristmasChallengeToken(b.challenge_token, ipHash, secret, env);
-  if (!tokCheck.ok) {
-    return jsonRes({ error: tokCheck.error }, 403, req, extraHdr);
-  }
-
-  // Optional invite secret code check
-  if (st.cfg.inviteCodeHash) {
-    const candidateHash = await hashInviteCode(b.invite_code || '', secret);
-    if (!timingSafeEq(enc.encode(candidateHash), enc.encode(String(st.cfg.inviteCodeHash)))) {
-      return jsonRes({ error: 'ဖိတ်ကြားစာ လျှို့ဝှက်ကုဒ် မှားယွင်းနေပါသည် (Invalid Christmas Invite Code).' }, 403, req, extraHdr);
-    }
-  }
-
-  const valid = validateChristmasPayload(b);
-  if (!valid.ok) {
-    return jsonRes({ error: valid.error }, 400, req, extraHdr);
-  }
-
-  const d = valid.data;
-  const normAcct = normalizePayAccount(d.payType, d.payAccount);
-  const payAccountHash = await signHmacPayload(secret, `acct:${d.payType}:${normAcct}`);
-
-  if (env.DB) {
-    try {
-      const existing = await env.DB.prepare('SELECT id FROM christmas_claims WHERE pay_account_hash = ?').bind(payAccountHash).first();
-      if (existing) {
-        return jsonRes({ error: 'ဤ Pay အကောင့်ဖြင့် ခရစ်စမတ်မုန့်ဖိုး စာရင်းသွင်းထားပြီး ဖြစ်ပါသည် (Duplicate Pay account claim).' }, 409, req, extraHdr);
-      }
-    } catch {}
-  }
-
-  const f = await extractClientForensics(req, env);
-  const country = String(f.country || '').toUpperCase() || 'XX';
-  const id = `xmas-${Date.now().toString(36)}-${crypto.randomUUID().slice(0, 8)}`;
-  const claimCode = generateClaimCode();
-  const now = Date.now();
-
-  if (env.DB) {
-    try {
-      await env.DB.prepare(
-        `INSERT INTO christmas_claims
-        (id, claim_code, recipient_name, gender, gender_custom, pay_type, pay_type_custom, pay_account, pay_account_name, pay_account_hash, note, status, country, city, ip_masked, ip_hash, device, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?)`
-      ).bind(
-        id, claimCode, d.recipientName, d.gender, d.genderCustom, d.payType, d.payTypeCustom,
-        d.payAccount, d.payAccountName, payAccountHash, d.note,
-        country, f.city, f.ipMasked, f.ipHash, f.device, now, now
-      ).run();
-    } catch (err) {
-      if (String(err?.message || '').includes('UNIQUE')) {
-        return jsonRes({ error: 'ဤ Pay အကောင့်ဖြင့် ခရစ်စမတ်မုန့်ဖိုး စာရင်းသွင်းထားပြီး ဖြစ်ပါသည် (Duplicate Pay account claim).' }, 409, req, extraHdr);
-      }
-      throw err;
-    }
-  }
-
-  const auditJob = logAudit(req, env, 'XMAS_CLAIM_SUBMITTED', `code=${claimCode} pay_type=${d.payType} gender=${d.gender} country=${country}`);
-  const tgJob = sendChristmasClaimTelegram(env, {
-    claimCode,
-    recipientName: d.recipientName,
-    gender: d.gender,
-    genderCustom: d.genderCustom,
-    payType: d.payType,
-    payTypeCustom: d.payTypeCustom,
-    payAccount: d.payAccount,
-    payAccountName: d.payAccountName,
-    note: d.note,
-    country,
-    city: f.city,
-    device: f.device,
-    createdAt: now
-  });
-  if (ctx && typeof ctx.waitUntil === 'function') {
-    ctx.waitUntil(Promise.all([auditJob, tgJob]));
-  } else {
-    await Promise.all([auditJob, tgJob]);
-  }
-
-  return jsonRes({ ok: true, claimCode, submittedAt: now }, 201, req, extraHdr);
-}
-
-async function handleAdminChristmasGet(req, env) {
-  await ensureSiteBackendTables(env);
-  const cfg = await getChristmasConfig(env);
-  const r = env.DB
-    ? await env.DB.prepare('SELECT id, claim_code, recipient_name, gender, gender_custom, pay_type, pay_type_custom, pay_account, pay_account_name, note, status, country, city, ip_masked, device, created_at, updated_at FROM christmas_claims ORDER BY created_at DESC LIMIT 500').all().catch(() => ({ results: [] }))
-    : { results: [] };
-  const claims = r.results || [];
-  const byGender = {};
-  const byPayType = {};
-  let pending = 0;
-  let sent = 0;
-  for (const c of claims) {
-    if (c.status === 'sent') sent++;
-    else pending++;
-    byGender[c.gender] = (byGender[c.gender] || 0) + 1;
-    byPayType[c.pay_type] = (byPayType[c.pay_type] || 0) + 1;
-  }
-  return jsonRes({
-    ok: true,
-    config: {
-      isOpen: Boolean(cfg.isOpen),
-      title_mm: cfg.title_mm,
-      title_en: cfg.title_en,
-      message_mm: cfg.message_mm,
-      message_en: cfg.message_en,
-      maxClaims: Number(cfg.maxClaims || 0),
-      expiresAt: Number(cfg.expiresAt || 0),
-      requiresInviteCode: Boolean(cfg.inviteCodeHash),
-      updatedAt: Number(cfg.updatedAt || 0)
-    },
-    claims,
-    stats: { total: claims.length, pending, sent, byGender, byPayType }
-  }, 200, req);
-}
-
-async function handleAdminChristmasConfig(req, env) {
-  await ensureSiteBackendTables(env);
-  if (!env.DB) return jsonRes({ error: 'DB missing' }, 500, req);
-  const b = await readJson(req);
-  if (!b || typeof b !== 'object') return jsonRes({ error: 'Invalid config body' }, 400, req);
-  const cur = await getChristmasConfig(env);
-  const secret = getXmasSigningSecret(env);
-
-  let inviteCodeHash = cur.inviteCodeHash || '';
-  if (b.clearInviteCode) {
-    inviteCodeHash = '';
-  } else if (typeof b.inviteCode === 'string' && b.inviteCode.trim().length > 0) {
-    if (!secret) return jsonRes({ error: 'Missing SESSION_SECRET' }, 500, req);
-    inviteCodeHash = await hashInviteCode(b.inviteCode.trim(), secret);
-  }
-
-  const next = {
-    isOpen: b.isOpen !== undefined ? Boolean(b.isOpen) : Boolean(cur.isOpen),
-    title_mm: b.title_mm !== undefined ? sanitizeXmasText(b.title_mm, 140) || cur.title_mm : cur.title_mm,
-    title_en: b.title_en !== undefined ? sanitizeXmasText(b.title_en, 140) || cur.title_en : cur.title_en,
-    message_mm: b.message_mm !== undefined ? sanitizeXmasText(b.message_mm, 500) || cur.message_mm : cur.message_mm,
-    message_en: b.message_en !== undefined ? sanitizeXmasText(b.message_en, 500) || cur.message_en : cur.message_en,
-    maxClaims: b.maxClaims !== undefined ? Math.max(0, Math.min(10000, Number(b.maxClaims) || 0)) : cur.maxClaims,
-    expiresAt: b.expiresAt !== undefined ? Math.max(0, Number(b.expiresAt) || 0) : cur.expiresAt,
-    inviteCodeHash,
-    updatedAt: Date.now()
-  };
-
-  await env.DB.prepare('INSERT OR REPLACE INTO auth_config (key, value, updated_at) VALUES (?, ?, ?)')
-    .bind('christmas_config', JSON.stringify(next), next.updatedAt).run();
-  await logAudit(req, env, 'XMAS_CONFIG_UPDATED', `open=${next.isOpen} max=${next.maxClaims} invite=${Boolean(next.inviteCodeHash)}`);
-  return jsonRes({ ok: true, config: { ...next, inviteCodeHash: undefined, requiresInviteCode: Boolean(next.inviteCodeHash) } }, 200, req);
-}
-
-async function handleAdminChristmasStatus(req, env, id) {
-  await ensureSiteBackendTables(env);
-  if (!env.DB || !id) return jsonRes({ error: 'Invalid claim ID' }, 400, req);
-  const b = await readJson(req);
-  const nextStatus = b?.status === 'sent' ? 'sent' : 'pending';
-  const now = Date.now();
-  await env.DB.prepare('UPDATE christmas_claims SET status = ?, updated_at = ? WHERE id = ?').bind(nextStatus, now, id).run();
-  await logAudit(req, env, 'XMAS_CLAIM_STATUS', `id=${id} status=${nextStatus}`);
-  return jsonRes({ ok: true, id, status: nextStatus, updatedAt: now }, 200, req);
-}
-
-async function handleAdminChristmasDelete(req, env, id) {
-  await ensureSiteBackendTables(env);
-  if (!env.DB || !id) return jsonRes({ error: 'Invalid claim ID' }, 400, req);
-  await env.DB.prepare('DELETE FROM christmas_claims WHERE id = ?').bind(id).run();
-  await logAudit(req, env, 'XMAS_CLAIM_DELETED', `id=${id}`);
-  return jsonRes({ ok: true, deleted: id }, 200, req);
-}
-
-async function handleAdminChristmasPurge(req, env) {
-  await ensureSiteBackendTables(env);
-  if (!env.DB) return jsonRes({ error: 'DB missing' }, 500, req);
-  const b = await readJson(req);
-  if (b?.confirm !== 'PURGE_ALL_CHRISTMAS_CLAIMS') {
-    return jsonRes({ error: 'Confirmation string mismatch' }, 400, req);
-  }
-  await env.DB.prepare('DELETE FROM christmas_claims').run();
-  await logAudit(req, env, 'XMAS_CLAIMS_PURGED', 'Owner purged all temporary Christmas pocket money records');
-  return jsonRes({ ok: true, purged: true }, 200, req);
-}
+const {
+  handleChristmasChallenge,
+  handleChristmasSubmit,
+  handleAdminChristmasGet,
+  handleAdminChristmasConfig,
+  handleAdminChristmasStatus,
+  handleAdminChristmasDelete,
+  handleAdminChristmasPurge
+} = createChristmasHandlers({ ensureSiteBackendTables, getAlertConfigInternal, logAudit });
 
 export {
   sanitizeHtml,
@@ -5912,5 +4800,12 @@ export {
   extractClientForensics,
   resolveEdgeTelemetry,
   isKnownCrawlerRequest,
-  ipHashOf
+  ipHashOf,
+  normalizeAcademicMetadata,
+  toArticleIndexRecord,
+  formatRisCitation,
+  buildAcademicMetaTags,
+  buildHreflangLinks,
+  buildArticleJsonLd,
+  buildSitemapXml
 };

@@ -780,6 +780,10 @@
                   <i class="ri-double-quotes-l text-vermilion"></i>
                   <span>BibTeX Citation (.bib)</span>
                 </a>
+                <a href="#" id="download-action-ris" class="flex items-center space-x-2 px-3 py-2 text-charcoal hover:bg-cream/70 hover:text-vermilion transition-colors">
+                  <i class="ri-booklet-line text-vermilion"></i>
+                  <span>RIS / Zotero Citation (.ris)</span>
+                </a>
                 <div class="border-t border-hairline my-1"></div>
                 <button onclick="window.print()" class="w-full text-left flex items-center space-x-2 px-3 py-2 text-charcoal hover:bg-cream/70 hover:text-vermilion transition-colors cursor-pointer">
                   <i class="ri-printer-line text-vermilion"></i>
@@ -819,6 +823,12 @@
               <span class="text-xs" data-mm="Zen Focus" data-en="Zen Focus">Zen Focus</span>
             </button>
 
+            <!-- Low Data / Text-Only Mode: အင်တာနက်ဒေတာ ချွေတာစနစ် -->
+            <button id="article-lowdata-btn" type="button" aria-pressed="false" class="article-action-btn-glass btn-3d-tactile flex items-center space-x-1.5 px-3 py-1.5 rounded-xl border border-hairline text-charcoal text-xs font-sans-ui font-medium transition-all shadow-2xs cursor-pointer no-print" title="အင်တာနက်နှေးကွေးချိန် စာသားသီးသန့် ဒေတာချွေတာ ဖတ်ရှုရန် (Low-Data / Text-Only Mode)">
+              <i class="ri-leaf-line text-emerald-600"></i>
+              <span class="text-xs" data-mm="Data Saver" data-en="Low Data">Data Saver</span>
+            </button>
+
             <!-- External Original Source Link (If available) -->
             <a href="#" id="article-original-source-btn" target="_blank" rel="noopener noreferrer" class="hidden items-center space-x-1.5 px-3 py-1.5 rounded-xl border border-amber-300 bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-200 text-xs font-sans-ui font-medium transition-all shadow-2xs no-print btn-3d-tactile" title="မူရင်း Blogpost / အရင်းအမြစ်သို့">
               <i class="ri-external-link-line text-amber-600"></i>
@@ -847,6 +857,25 @@
             စာမူအကျဉ်း ဖော်ပြချက်...
           </p>
         </div>
+
+        <!-- Academic Publishing Dossier Strip (ORCID, Review Status, Version, License, DOI, RIS/BibTeX) -->
+        <div id="article-academic-dossier" class="rounded-2xl border border-hairline bg-cream/65 dark:bg-stone-900/60 px-3.5 py-2.5 text-[11px] font-sans-ui flex flex-wrap items-center justify-between gap-2 no-print">
+          <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+            <a id="dossier-orcid-link" href="https://orcid.org/0009-0004-7908-2949" target="_blank" rel="noopener noreferrer" class="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 font-mono font-semibold hover:underline" title="Verified Researcher ORCID">
+              <span>iD</span>
+              <span id="dossier-orcid-text">0009-0004-7908-2949</span>
+            </a>
+            <span id="dossier-review-status" class="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full bg-ivory dark:bg-stone-800 text-charcoal border border-hairline font-medium">Independent Research</span>
+            <span id="dossier-version-badge" class="inline-flex items-center px-2 py-0.5 rounded-full bg-ivory dark:bg-stone-800 text-muted border border-hairline font-mono">v1.0</span>
+            <span id="dossier-license-badge" class="inline-flex items-center px-2 py-0.5 rounded-full bg-ivory dark:bg-stone-800 text-muted border border-hairline">CC BY-NC-SA 4.0</span>
+            <a id="dossier-doi-link" href="#" target="_blank" rel="noopener noreferrer" class="hidden items-center px-2 py-0.5 rounded-full bg-sky-500/10 text-sky-700 dark:text-sky-300 border border-sky-500/25 font-mono hover:underline">DOI</a>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button id="dossier-ris-btn" type="button" class="px-2 py-0.5 rounded-lg bg-ivory dark:bg-stone-800 hover:bg-taupe-light text-charcoal border border-hairline font-mono text-[10px] font-semibold cursor-pointer" title="Download RIS Citation for Zotero / Mendeley / EndNote">RIS (Zotero)</button>
+            <button id="dossier-bib-btn" type="button" class="px-2 py-0.5 rounded-lg bg-ivory dark:bg-stone-800 hover:bg-taupe-light text-charcoal border border-hairline font-mono text-[10px] font-semibold cursor-pointer" title="Download BibTeX Citation">BibTeX</button>
+          </div>
+        </div>
+        <div id="article-correction-banner" class="hidden rounded-xl border border-amber-400/50 bg-amber-50/80 dark:bg-amber-950/35 px-3.5 py-2 text-xs text-amber-900 dark:text-amber-200 font-sans-ui"></div>
 
         <!-- Sharing & Actions Toolbar with Rich Icons -->
         <div class="flex items-center justify-between pt-2 text-xs text-muted font-sans-ui no-print">

@@ -644,7 +644,7 @@
       if (!itemsContainer || !window.HtetData) return;
 
       const savedIds = BookmarkSystem.getBookmarks();
-      const articles = await window.HtetData.getArticles();
+      const articles = await (window.HtetData.getArticlesIndex ? window.HtetData.getArticlesIndex() : window.HtetData.getArticles());
       const savedArticles = articles.filter(a => savedIds.includes(a.id));
       const lang = window.I18n ? window.I18n.getLang() : 'mm';
 
@@ -852,7 +852,7 @@
         const query = rawQuery.toLowerCase();
 
         const lang = window.I18n ? window.I18n.getLang() : 'mm';
-        const articles = (await window.HtetData.getArticles()) || [];
+        const articles = (await (window.HtetData.getArticlesIndex ? window.HtetData.getArticlesIndex() : window.HtetData.getArticles())) || [];
         const glossary = (await window.HtetData.getGlossary()) || [];
         const posts = (await window.HtetData.getPosts()) || [];
 
@@ -1222,8 +1222,8 @@
       .replace(/"/g, "&quot;")
       .replace(/'/g, "&#39;");
 
-    // Load Articles Dynamically from JSON / JS Backup
-    const articles = await window.HtetData.getArticles();
+    // Load Articles Dynamically from Lightweight Index / JSON Backup
+    const articles = await (window.HtetData.getArticlesIndex ? window.HtetData.getArticlesIndex() : window.HtetData.getArticles());
 
     // Sync Mobile Drawer Dynamic Counters (Zero Hardcoded Counts)
     (async () => {
@@ -1394,14 +1394,14 @@
       const raw = String(art.reading_time || art.read_time_en || "");
       const m = raw.match(/(\d+)/);
       if (m) return parseInt(m[1], 10);
-      const len = (art.content_mm || art.content_en || "").length;
+      const len = Number(art.content_length || 0) || (art.content_mm || art.content_en || "").length;
       return Math.max(1, Math.round(len / 900));
     }
 
     function getPopularityScore(art) {
       const views = Number(art.views) || 0;
       const shares = Number(art.shares) || 0;
-      const cites = Array.isArray(art.citations) ? art.citations.length : 0;
+      const cites = Number(art.citations_count || 0) || (Array.isArray(art.citations) ? art.citations.length : 0);
       return views + (shares * 3) + (cites * 25);
     }
 
@@ -1693,7 +1693,7 @@
           } else if (currentSort === "longest") {
             const minDiff = parseReadMinutes(b) - parseReadMinutes(a);
             if (minDiff !== 0) return minDiff;
-            return (b.content_mm || "").length - (a.content_mm || "").length;
+            return (Number(b.content_length || 0) || (b.content_mm || "").length) - (Number(a.content_length || 0) || (a.content_mm || "").length);
           } else if (currentSort === "title_az") {
             const tA = (lang === "mm" ? (a.title_mm || a.title_en) : (a.title_en || a.title_mm)) || "";
             const tB = (lang === "mm" ? (b.title_mm || b.title_en) : (b.title_en || b.title_mm)) || "";
@@ -2404,7 +2404,7 @@
     }
 
     // 1. Fetch & normalize raw data collections
-    const rawArticles = (await window.HtetData.getArticles()) || [];
+    const rawArticles = (await (window.HtetData.getArticlesIndex ? window.HtetData.getArticlesIndex() : window.HtetData.getArticles())) || [];
     let rawQuotes = [];
     if (typeof window.HtetData.getQuotes === 'function') {
       rawQuotes = window.HtetData.getQuotes() || [];
@@ -4398,9 +4398,9 @@
 
     // Load articles for cross-linking
     let allArticles = [];
-    if (window.HtetData && typeof window.HtetData.getArticles === 'function') {
+    if (window.HtetData && (typeof window.HtetData.getArticlesIndex === 'function' || typeof window.HtetData.getArticles === 'function')) {
       try {
-        allArticles = (await window.HtetData.getArticles()) || [];
+        allArticles = (await (window.HtetData.getArticlesIndex ? window.HtetData.getArticlesIndex() : window.HtetData.getArticles())) || [];
       } catch (e) {
         // non-blocking
       }
@@ -6194,7 +6194,7 @@
 
     try {
       const [articles, books, publications, posts] = await Promise.all([
-        window.HtetData.getArticles(),
+        window.HtetData.getArticlesIndex ? window.HtetData.getArticlesIndex() : window.HtetData.getArticles(),
         window.HtetData.getBooks(),
         window.HtetData.getPublications(),
         window.HtetData.getPosts()
@@ -6275,7 +6275,7 @@
     if (!container || !window.HtetData) return;
 
     try {
-      const articles = await window.HtetData.getArticles();
+      const articles = await (window.HtetData.getArticlesIndex ? window.HtetData.getArticlesIndex() : window.HtetData.getArticles());
       if (!Array.isArray(articles) || articles.length === 0) return;
 
       const filterBar = document.getElementById('index-featured-filter');
@@ -6702,8 +6702,8 @@
           el.textContent = val;
         });
       };
-      if (document.querySelector('[data-dynamic-count="articles"]') && typeof window.HtetData.getArticles === 'function') {
-        const list = await window.HtetData.getArticles();
+      if (document.querySelector('[data-dynamic-count="articles"]') && (typeof window.HtetData.getArticlesIndex === 'function' || typeof window.HtetData.getArticles === 'function')) {
+        const list = await (window.HtetData.getArticlesIndex ? window.HtetData.getArticlesIndex() : window.HtetData.getArticles());
         setCount('articles', list.length);
       }
       if (document.querySelector('[data-dynamic-count="publications"]') && typeof window.HtetData.getPublications === 'function') {

@@ -20,10 +20,14 @@ jobs:
       - name: Check JS Syntax
         run: |
           node --check cloudflare/worker.js
+          for f in cloudflare/modules/*.js; do node --check "$f"; done
+          node --check scripts/build-article-index.mjs
           node --check sw.js
           for f in js/*.js; do node --check "$f"; done
-      - name: Run Security Regression Suite
-        run: node tests/security-regression.mjs
+      - name: Run Security & Integrity Regression Suites
+        run: |
+          node tests/security-regression.mjs
+          node tests/integrity-regression.mjs
 
   secret-scan:
     name: Gitleaks Secret Scan
