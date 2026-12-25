@@ -2802,6 +2802,104 @@
     });
   }
 
+  async function refreshChristmasAdmin() {
+    try {
+      const res = await apiFetch('/api/admin/christmas');
+      state.christmasConfig = res.config || {};
+      state.christmasClaims = res.claims || [];
+      state.christmasStats = res.stats || { total: 0, pending: 0, sent: 0 };
+      renderChristmasAdmin();
+    } catch {}
+  }
+
+  function csvSafeCell(val) {
+    let s = String(val ?? '').replace(/\r?\n/g, ' ');
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    return `"${s.replace(/"/g, '""')}"`;
+  }
+
+  function renderChristmasAdmin() {
+    const cfg = state.christmasConfig || {};
+    const claims = Array.isArray(state.christmasClaims) ? state.christmasClaims : [];
+    const st = state.christmasStats || { total: claims.length, pending: 0, sent: 0 };
+
+    if ($('#xmas-admin-count')) $('#xmas-admin-count').textContent = `${st.pending} Pending / ${claims.length}`;
+    if ($('#xmas-cfg-open')) $('#xmas-cfg-open').checked = cfg.isOpen !== false;
+    if ($('#xmas-cfg-max')) $('#xmas-cfg-max').value = String(cfg.maxClaims || 0);
+    if ($('#xmas-cfg-invite-status')) {
+      $('#xmas-cfg-invite-status').textContent = cfg.requiresInviteCode
+        ? 'Invite Lock: 🔒 ON (Secret code required)'
+        : 'Invite Lock: Off (Open via shared link)';
+    }
+    if ($('#xmas-admin-stats')) {
+      $('#xmas-admin-stats').textContent = `Total: ${st.total || 0} · Pending: ${st.pending || 0} · Sent: ${st.sent || 0}`;
+    }
+
+    const listEl = $('#xmas-admin-claims-list');
+    if (!listEl) return;
+    if (!claims.length) {
+      listEl.innerHTML = '<div class="p-4 rounded-2xl bg-cream border border-hairline text-muted text-xs">ခရစ်စမတ်မုန့်ဖိုး စာရင်းသွင်းမှု မရှိသေးပါ။</div>';
+      return;
+    }
+
+    listEl.innerHTML = '';
+    claims.forEach(c => {
+      const isPending = c.status !== 'sent';
+      const dt = c.created_at ? new Date(Number(c.created_at)).toLocaleString('en-GB', { timeZone: 'Asia/Yangon', hour12: false }) : '';
+      const genderLabel = c.gender === 'other' && c.gender_custom ? `Other: ${c.gender_custom}` : c.gender;
+      const payLabel = c.pay_type === 'other' && c.pay_type_custom ? `Other: ${c.pay_type_custom}` : String(c.pay_type || '').toUpperCase();
+
+      const card = document.createElement('article');
+      card.className = `p-3.5 rounded-2xl border ${isPending ? 'border-amber-500/45 bg-amber-500/5' : 'border-emerald-500/35 bg-emerald-500/5'} space-y-2`;
+      card.innerHTML = `
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <div class="min-w-0">
+            <div class="font-bold text-charcoal flex items-center gap-1.5 flex-wrap">
+              <span class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${isPending ? 'bg-amber-500 text-white' : 'bg-emerald-600 text-white'}">${isPending ? 'PENDING' : 'SENT'}</span>
+              <span>${escapeHtml(c.recipient_name || '')}</span>
+              <span class="px-1.5 py-0.5 rounded bg-card border border-hairline text-[10px] font-mono">${escapeHtml(genderLabel)}</span>
+            </div>
+            <div class="text-[11px] font-mono text-charcoal mt-1 flex flex-wrap items-center gap-1.5">
+              <span class="px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-700 dark:text-rose-300 font-bold">${escapeHtml(payLabel)}</span>
+              <span class="font-bold select-all">${escapeHtml(c.pay_account || '')}</span>
+              ${c.pay_account_name ? `<span class="text-muted">(${escapeHtml(c.pay_account_name)})</span>` : ''}
+            </div>
+          </div>
+          <div class="text-right shrink-0">
+            <div class="text-[10px] font-mono font-bold text-vermilion">${escapeHtml(c.claim_code || '')}</div>
+            <time class="text-[10px] font-mono text-muted">${escapeHtml(dt)}</time>
+          </div>
+        </div>
+        ${c.note ? `<p class="text-xs text-charcoal bg-card p-2 rounded-xl border border-hairline/70 whitespace-pre-wrap">${escapeHtml(c.note)}</p>` : ''}
+        <div class="flex flex-wrap items-center justify-between gap-2 text-[10px] text-muted">
+          <span class="truncate">${escapeHtml(c.country || 'XX')}${c.city ? ` · ${escapeHtml(c.city)}` : ''} · ${escapeHtml(c.device || '')}</span>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" class="xmas-copy-btn px-2 py-1 rounded-lg bg-card border border-hairline font-bold text-charcoal cursor-pointer">📋 Copy Pay</button>
+            <button type="button" class="xmas-status-btn px-2 py-1 rounded-lg ${isPending ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30' : 'bg-amber-500/15 text-amber-700 border-amber-500/30'} border font-bold cursor-pointer">${isPending ? '✓ Mark Sent' : '↺ Mark Pending'}</button>
+            <button type="button" class="xmas-del-btn px-2 py-1 rounded-lg bg-rose-500/10 text-rose-700 border border-rose-500/25 font-bold cursor-pointer">🗑</button>
+          </div>
+        </div>`;
+      card.querySelector('.xmas-copy-btn')?.addEventListener('click', () => copyText(c.pay_account || '', 'Pay account copied ✓'));
+      card.querySelector('.xmas-status-btn')?.addEventListener('click', async () => {
+        try {
+          await apiFetch(`/api/admin/christmas/claims/${encodeURIComponent(c.id)}/status`, {
+            method: 'POST',
+            body: JSON.stringify({ status: isPending ? 'sent' : 'pending' })
+          });
+          await refreshChristmasAdmin();
+        } catch (err) { toast(err.message, 'error'); }
+      });
+      card.querySelector('.xmas-del-btn')?.addEventListener('click', async () => {
+        if (!window.confirm(`Delete claim ${c.claim_code}?`)) return;
+        try {
+          await apiFetch(`/api/admin/christmas/claims/${encodeURIComponent(c.id)}`, { method: 'DELETE' });
+          await refreshChristmasAdmin();
+        } catch (err) { toast(err.message, 'error'); }
+      });
+      listEl.appendChild(card);
+    });
+  }
+
   async function refreshPagesAndInbox() {
     try {
       const res = await apiFetch('/api/admin/pages');
@@ -2810,6 +2908,7 @@
       populatePageCmsForm($('#page-cms-slug')?.value || 'about');
       renderContactInbox();
     } catch {}
+    await refreshChristmasAdmin();
   }
 
   async function refreshTelegramTab() {
@@ -4726,6 +4825,71 @@
     $('#page-cms-slug')?.addEventListener('change', (e) => populatePageCmsForm(e.target.value));
     $('#btn-save-page-cms')?.addEventListener('click', saveCurrentPageCms);
     $('#btn-refresh-pages-cms')?.addEventListener('click', refreshPagesAndInbox);
+
+    // Christmas Pocket Money Admin Actions
+    $('#btn-xmas-refresh')?.addEventListener('click', refreshChristmasAdmin);
+    $('#btn-xmas-save-cfg')?.addEventListener('click', async () => {
+      try {
+        await apiFetch('/api/admin/christmas/config', {
+          method: 'POST',
+          body: JSON.stringify({
+            isOpen: Boolean($('#xmas-cfg-open')?.checked),
+            maxClaims: Number($('#xmas-cfg-max')?.value || 0),
+            inviteCode: ($('#xmas-cfg-invite')?.value || '').trim() || undefined
+          })
+        });
+        if ($('#xmas-cfg-invite')) $('#xmas-cfg-invite').value = '';
+        toast('🎄 Christmas settings saved ✓', 'ok');
+        await refreshChristmasAdmin();
+      } catch (err) { toast(err.message, 'error'); }
+    });
+    $('#btn-xmas-clear-invite')?.addEventListener('click', async () => {
+      try {
+        await apiFetch('/api/admin/christmas/config', {
+          method: 'POST',
+          body: JSON.stringify({ clearInviteCode: true })
+        });
+        toast('Invite lock cleared ✓', 'ok');
+        await refreshChristmasAdmin();
+      } catch (err) { toast(err.message, 'error'); }
+    });
+    $('#btn-xmas-export-csv')?.addEventListener('click', () => {
+      const claims = Array.isArray(state.christmasClaims) ? state.christmasClaims : [];
+      if (!claims.length) { toast('No claims to export yet', 'info'); return; }
+      const headers = ['ClaimCode', 'Status', 'Name', 'Gender', 'PayType', 'PayAccount', 'HolderName', 'Note', 'Country', 'CreatedMMT'];
+      const rows = claims.map(c => [
+        csvSafeCell(c.claim_code),
+        csvSafeCell(c.status),
+        csvSafeCell(c.recipient_name),
+        csvSafeCell(c.gender === 'other' && c.gender_custom ? c.gender_custom : c.gender),
+        csvSafeCell(c.pay_type === 'other' && c.pay_type_custom ? c.pay_type_custom : c.pay_type),
+        csvSafeCell(c.pay_account),
+        csvSafeCell(c.pay_account_name),
+        csvSafeCell(c.note),
+        csvSafeCell(c.country),
+        csvSafeCell(c.created_at ? new Date(Number(c.created_at)).toISOString() : '')
+      ].join(','));
+      const blob = new Blob([[headers.join(','), ...rows].join('\n')], { type: 'text/csv;charset=utf-8' });
+      const u = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = u;
+      a.download = `htet-christmas-claims-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(u);
+    });
+    $('#btn-xmas-purge-all')?.addEventListener('click', async () => {
+      if (!window.confirm('ခရစ်စမတ်မုန့်ဖိုး ယာယီစာရင်းများ အားလုံးကို အပြီးတိုင် ဖျက်သိမ်းမည်လား?')) return;
+      try {
+        await apiFetch('/api/admin/christmas/purge', {
+          method: 'POST',
+          body: JSON.stringify({ confirm: 'PURGE_ALL_CHRISTMAS_CLAIMS' })
+        });
+        toast('🧹 Temporary Christmas claims purged ✓', 'ok');
+        await refreshChristmasAdmin();
+      } catch (err) { toast(err.message, 'error'); }
+    });
 
     // Telegram Bot Admin Dashboard Controls
     $('#btn-tg-refresh-status')?.addEventListener('click', refreshTelegramTab);

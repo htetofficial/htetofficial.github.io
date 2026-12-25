@@ -40,6 +40,20 @@ const STUDIO_CSP = [
   "form-action 'self'"
 ].join('; ');
 
+const XMAS_CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self'",
+  "img-src 'self' data:",
+  "font-src 'self' data:",
+  "connect-src 'self'",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "frame-ancestors 'none'",
+  "form-action 'self'",
+  "require-trusted-types-for 'script'"
+].join('; ');
+
 const STEP_UP_MAX_AGE_SEC = 600; // Require fresh Passkey/Password step-up if session > 10m old
 
 const ALLOWED_ORIGINS = new Set([
@@ -97,6 +111,17 @@ export default {
       if (r2Prefixes.some(p => path.startsWith(p) || path === p) && env.CDN_BUCKET) {
         const r2Res = await serveR2Asset(request, url, env);
         if (r2Res) return r2Res;
+      }
+      if (path === '/christmas' || path === '/christmas/' || path === '/christmas.html' || path === '/xmas' || path === '/xmas/') {
+        if (isGetOrHead) {
+          const xmasReq = new Request(new URL('/christmas.html', url), request);
+          const resp = env.ASSETS ? await env.ASSETS.fetch(xmasReq) : null;
+          if (resp && resp.ok) return decorateHtml(resp, url, true);
+          try {
+            const ghXmas = await fetch('https://htetofficial.github.io/christmas.html', { cf: { cacheTtl: 15, cacheEverything: true } });
+            if (ghXmas.ok) return decorateHtml(ghXmas, url, true);
+          } catch {}
+        }
       }
       if (path === '/studio' || path === '/studio/' || path === '/studio.html') {
         if (isGetOrHead && ctx && typeof ctx.waitUntil === 'function') {
@@ -185,6 +210,26 @@ async function handleApi(request, url, env, ctx) {
       return jsonRes({ error: 'Untrusted origin' }, 403, request);
     }
     return handleContactSubmit(request, env, ctx);
+  }
+
+  // Temporary Christmas Pocket Money Portal (Hardened Anti-Replay + Rate Limit + Fetch Metadata)
+  if (path.startsWith('/api/christmas/')) {
+    const fetchSite = (request.headers.get('Sec-Fetch-Site') || '').toLowerCase();
+    const varyHdr = { 'Vary': 'Sec-Fetch-Dest, Sec-Fetch-Mode, Sec-Fetch-Site' };
+    if (fetchSite === 'cross-site') {
+      return jsonRes({ error: 'Blocked cross-site request' }, 403, request, varyHdr);
+    }
+    const origin = request.headers.get('Origin');
+    if (origin && origin !== url.origin && !isOriginAllowed(origin)) {
+      return jsonRes({ error: 'Untrusted origin' }, 403, request, varyHdr);
+    }
+    if (path === '/api/christmas/challenge' && method === 'GET') {
+      return handleChristmasChallenge(request, env, varyHdr);
+    }
+    if (path === '/api/christmas/submit' && method === 'POST') {
+      return handleChristmasSubmit(request, env, ctx, varyHdr);
+    }
+    return jsonRes({ error: 'Endpoint not found' }, 404, request, varyHdr);
   }
 
   // Telegram Bot 24/7 Edge Webhook (Authenticated via X-Telegram-Bot-Api-Secret-Token)
@@ -438,6 +483,18 @@ async function handleApi(request, url, env, ctx) {
   }
   if (path.startsWith('/api/admin/messages/') && method === 'DELETE') {
     return handleDeleteContactMessage(request, env, decodeURIComponent(path.slice(20)));
+  }
+
+  // Temporary Christmas Pocket Money Admin Management (Owner Session + CSRF Protected)
+  if (path === '/api/admin/christmas' && method === 'GET') return handleAdminChristmasGet(request, env);
+  if (path === '/api/admin/christmas/config' && method === 'POST') return handleAdminChristmasConfig(request, env);
+  if (path === '/api/admin/christmas/purge' && method === 'POST') return handleAdminChristmasPurge(request, env);
+  if (path.startsWith('/api/admin/christmas/claims/') && path.endsWith('/status') && method === 'POST') {
+    const id = decodeURIComponent(path.slice(28, -7));
+    return handleAdminChristmasStatus(request, env, id);
+  }
+  if (path.startsWith('/api/admin/christmas/claims/') && method === 'DELETE') {
+    return handleAdminChristmasDelete(request, env, decodeURIComponent(path.slice(28)));
   }
 
   // Telegram Bot Admin Dashboard, Security & Broadcast Control Plane
@@ -2681,7 +2738,8 @@ async function ensureSiteBackendTables(env) {
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS analytics_countries (day TEXT NOT NULL, country TEXT NOT NULL, path TEXT NOT NULL, views INTEGER DEFAULT 1, PRIMARY KEY (day, country, path))`).run().catch(() => {}),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS reader_profiles (tg_id TEXT PRIMARY KEY, username TEXT, first_name TEXT, photo_url TEXT, lang TEXT DEFAULT 'mm', interests_json TEXT DEFAULT '[]', bookmarks_json TEXT DEFAULT '[]', history_json TEXT DEFAULT '[]', subscriptions_json TEXT DEFAULT '[]', created_at INTEGER, updated_at INTEGER)`).run().catch(() => {}),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS outreach_campaigns (id TEXT PRIMARY KEY, slug TEXT UNIQUE, campaign_name TEXT NOT NULL, category TEXT DEFAULT 'fellowship', recipient TEXT DEFAULT '', target_path TEXT DEFAULT '/about.html', utm_source TEXT DEFAULT 'email_outreach', utm_medium TEXT DEFAULT 'outreach', utm_content TEXT DEFAULT '', notify INTEGER DEFAULT 1, clicks INTEGER DEFAULT 0, last_visit_at INTEGER DEFAULT 0, created_at INTEGER)`).run().catch(() => {}),
-    env.DB.prepare(`CREATE TABLE IF NOT EXISTS outreach_visits (id TEXT PRIMARY KEY, campaign_slug TEXT, campaign_name TEXT, category TEXT, recipient TEXT, utm_source TEXT, utm_medium TEXT, utm_content TEXT, path TEXT, item_id TEXT, country TEXT, city TEXT, region TEXT, location TEXT, ip_masked TEXT, ip_hash TEXT, device TEXT, as_org TEXT, engaged_sec INTEGER DEFAULT 0, scroll_pct INTEGER DEFAULT 0, is_foreign INTEGER DEFAULT 0, created_at INTEGER)`).run().catch(() => {})
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS outreach_visits (id TEXT PRIMARY KEY, campaign_slug TEXT, campaign_name TEXT, category TEXT, recipient TEXT, utm_source TEXT, utm_medium TEXT, utm_content TEXT, path TEXT, item_id TEXT, country TEXT, city TEXT, region TEXT, location TEXT, ip_masked TEXT, ip_hash TEXT, device TEXT, as_org TEXT, engaged_sec INTEGER DEFAULT 0, scroll_pct INTEGER DEFAULT 0, is_foreign INTEGER DEFAULT 0, created_at INTEGER)`).run().catch(() => {}),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS christmas_claims (id TEXT PRIMARY KEY, claim_code TEXT NOT NULL, recipient_name TEXT NOT NULL, gender TEXT NOT NULL, gender_custom TEXT DEFAULT '', pay_type TEXT NOT NULL, pay_type_custom TEXT DEFAULT '', pay_account TEXT NOT NULL, pay_account_name TEXT DEFAULT '', pay_account_hash TEXT UNIQUE, note TEXT DEFAULT '', status TEXT DEFAULT 'pending', country TEXT DEFAULT 'XX', city TEXT DEFAULT '', ip_masked TEXT DEFAULT '', ip_hash TEXT DEFAULT '', device TEXT DEFAULT '', created_at INTEGER NOT NULL, updated_at INTEGER DEFAULT 0)`).run().catch(() => {})
   ]);
 }
 function slugifyOutreachCode(raw = '') {
@@ -3791,14 +3849,18 @@ async function handleArticlePage(req, url, env) {
   return new Response(html, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=300', 'Content-Security-Policy': SECURITY_CSP, 'X-Content-Type-Options': 'nosniff', 'X-Edge-Worker': 'active-og-injected', 'Link': `<${canon}>; rel="canonical"` } });
 }
 
+function isXmasRoute(pathname = '') {
+  return pathname === '/christmas' || pathname === '/christmas/' || pathname === '/christmas.html' || pathname === '/xmas' || pathname === '/xmas/';
+}
 function decorateHtml(resp, url, noIndex) {
   const h = new Headers(resp.headers);
   const isStudio = url.pathname.startsWith('/studio');
+  const isXmas = isXmasRoute(url.pathname);
   h.set('Strict-Transport-Security', 'max-age=63072000; includeSubDomains; preload');
   h.set('X-Content-Type-Options', 'nosniff');
-  h.set('Content-Security-Policy', isStudio ? STUDIO_CSP : SECURITY_CSP);
+  h.set('Content-Security-Policy', isXmas ? XMAS_CSP : (isStudio ? STUDIO_CSP : SECURITY_CSP));
   h.set('Content-Type', 'text/html; charset=utf-8');
-  if (noIndex || isStudio) {
+  if (noIndex || isStudio || isXmas) {
     h.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
     h.set('Cache-Control', 'private, no-store, no-cache, must-revalidate, max-age=0');
     h.set('Pragma', 'no-cache');
@@ -3807,6 +3869,11 @@ function decorateHtml(resp, url, noIndex) {
     h.set('Vary', 'Cookie, Origin');
     h.set('Referrer-Policy', 'no-referrer');
     h.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
+    if (isXmas) {
+      h.set('X-Frame-Options', 'DENY');
+      h.set('Cross-Origin-Opener-Policy', 'same-origin');
+      h.set('Cross-Origin-Resource-Policy', 'same-origin');
+    }
   } else if (url.hostname && url.hostname !== 'htet.uk') {
     const canonPath = url.pathname === '/index.html' ? '/' : url.pathname;
     h.set('Link', `<https://htet.uk${canonPath}${url.search}>; rel="canonical"`);
@@ -5182,6 +5249,498 @@ async function handleAdminIndexNowPing(req, url, env) {
   return jsonRes({ ok: Boolean(resp.ok || resp.status === 202), status: resp.status, submitted: urlList.length }, resp.ok || resp.status === 202 ? 200 : 502, req);
 }
 
+/* ==========================================================================
+ * Temporary Christmas Pocket Money Portal (Hardened Security + D1 + Telegram)
+ * ======================================================================== */
+const XMAS_ALLOWED_GENDERS = new Set(['woman', 'man', 'transwoman', 'nonbinary', 'other']);
+const XMAS_ALLOWED_PAY_TYPES = new Set([
+  'kpay', 'wavepay', 'ayapay', 'cbpay', 'uabpay', 'mytelpay', 'mptmoney', 'promptpay', 'paypal', 'other'
+]);
+const XMAS_GENDER_LABELS = {
+  woman: 'Woman / Female (အမျိုးသမီး)',
+  man: 'Man / Male (အမျိုးသား)',
+  transwoman: 'Transwoman / Transgirl',
+  nonbinary: 'Non-binary / Queer',
+  other: 'Other / Self-described'
+};
+const XMAS_PAY_LABELS = {
+  kpay: 'KBZPay (KPay)',
+  wavepay: 'WavePay / Wave Money',
+  ayapay: 'AYA Pay',
+  cbpay: 'CB Pay',
+  uabpay: 'UAB Pay',
+  mytelpay: 'MytelPay',
+  mptmoney: 'MPT Money',
+  promptpay: 'PromptPay (Thailand)',
+  paypal: 'PayPal / Wise',
+  other: 'Other Pay / Bank Transfer'
+};
+const XMAS_MAX_BODY_BYTES = 8192;
+const XMAS_MIN_FORM_WAIT_MS = 1500;
+const XMAS_CHALLENGE_TTL_MS = 30 * 60 * 1000;
+
+function sanitizeXmasText(raw = '', maxLen = 120, allowNewlines = false) {
+  let s = String(raw || '').replace(/<[^>]*>/g, '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '');
+  if (!allowNewlines) s = s.replace(/[\r\n\t]+/g, ' ');
+  else s = s.replace(/\r\n/g, '\n').replace(/\t/g, ' ');
+  return s.trim().slice(0, maxLen);
+}
+
+function normalizePayAccount(payType = '', payAccount = '') {
+  const pt = String(payType || '').trim().toLowerCase();
+  const clean = sanitizeXmasText(payAccount, 80, false);
+  if (pt === 'paypal') return clean.toLowerCase().replace(/\s+/g, '');
+  let compact = clean.replace(/[\s\-().]+/g, '').toLowerCase();
+  // Canonicalize Myanmar mobile format (+959... / 959... -> 09...) for local Pay wallets
+  if (['kpay', 'wavepay', 'ayapay', 'cbpay', 'uabpay', 'mytelpay', 'mptmoney'].includes(pt)) {
+    if (compact.startsWith('+959')) compact = '09' + compact.slice(4);
+    else if (compact.startsWith('959') && compact.length >= 10) compact = '09' + compact.slice(3);
+  }
+  return compact;
+}
+
+function validateChristmasPayload(raw = {}) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ok: false, error: 'Invalid submission payload' };
+  }
+  const recipientName = sanitizeXmasText(raw.recipient_name ?? raw.name, 80);
+  if (recipientName.length < 2) {
+    return { ok: false, error: 'နာမည် (အနည်းဆုံး စာလုံး ၂ လုံး) ဖြည့်သွင်းပေးပါ (Name is required)' };
+  }
+  const gender = String(raw.gender || '').trim().toLowerCase();
+  if (!XMAS_ALLOWED_GENDERS.has(gender)) {
+    return { ok: false, error: 'Gender ကို ရွေးချယ်ပေးပါ (Please select gender)' };
+  }
+  const genderCustom = gender === 'other' ? sanitizeXmasText(raw.gender_custom, 60) : '';
+  if (gender === 'other' && genderCustom.length < 2) {
+    return { ok: false, error: 'အခြား Gender အမည်ကို ဖြည့်သွင်းပေးပါ (Please specify gender)' };
+  }
+  const payType = String(raw.pay_type || '').trim().toLowerCase();
+  if (!XMAS_ALLOWED_PAY_TYPES.has(payType)) {
+    return { ok: false, error: 'မုန့်ဖိုးလက်ခံမည့် Pay အမျိုးအစားကို ရွေးချယ်ပေးပါ (Please select Pay type)' };
+  }
+  const payTypeCustom = payType === 'other' ? sanitizeXmasText(raw.pay_type_custom, 60) : '';
+  if (payType === 'other' && payTypeCustom.length < 2) {
+    return { ok: false, error: 'အခြား Pay / Bank အမျိုးအစားကို ဖြည့်သွင်းပေးပါ (Please specify Pay method)' };
+  }
+  const payAccount = sanitizeXmasText(raw.pay_account, 80);
+  const compactAcct = payAccount.replace(/[^a-zA-Z0-9@._+\-]/g, '');
+  if (payAccount.length < 6 || compactAcct.length < 6) {
+    return { ok: false, error: 'Pay ဖုန်းနံပါတ် သို့မဟုတ် အကောင့်နံပါတ် မှန်ကန်စွာ ဖြည့်သွင်းပေးပါ (Valid Pay account is required)' };
+  }
+  const payAccountName = sanitizeXmasText(raw.pay_account_name, 80);
+  const note = sanitizeXmasText(raw.note, 400, true);
+  return {
+    ok: true,
+    data: {
+      recipientName,
+      gender,
+      genderCustom,
+      payType,
+      payTypeCustom,
+      payAccount,
+      payAccountName,
+      note
+    }
+  };
+}
+
+function getXmasSigningSecret(env) {
+  return env?.SESSION_SECRET ? `xmas-v1:${env.SESSION_SECRET}` : '';
+}
+
+function defaultChristmasConfig() {
+  return {
+    isOpen: true,
+    title_mm: '🎄 ခရစ်စမတ် မုန့်ဖိုးလက်ဆောင်',
+    title_en: '🎄 Christmas Pocket Money Gift',
+    message_mm: 'ပျော်ရွှင်ဖွယ် ခရစ်စမတ်နေ့လေး ဖြစ်ပါစေ! နာမည်၊ Gender နှင့် မုန့်ဖိုးလက်ခံယူမည့် Pay အမျိုးအစားကို ဖြည့်သွင်းပေးပါ။',
+    message_en: 'Merry Christmas! Please fill in your Name, Gender, and preferred Pay type to receive your Christmas gift.',
+    maxClaims: 0,
+    expiresAt: 0,
+    inviteCodeHash: '',
+    updatedAt: 0
+  };
+}
+
+async function getChristmasConfig(env) {
+  const base = defaultChristmasConfig();
+  if (env.DB) {
+    try {
+      const r = await env.DB.prepare("SELECT value, updated_at FROM auth_config WHERE key = 'christmas_config'").first();
+      if (r?.value) {
+        const parsed = safeJson(r.value);
+        if (parsed && typeof parsed === 'object') {
+          return { ...base, ...parsed, updatedAt: Number(r.updated_at || parsed.updatedAt || 0) };
+        }
+      }
+    } catch {}
+  }
+  return base;
+}
+
+async function hashInviteCode(code, secret) {
+  return await signHmacPayload(secret, `xmas-invite:${String(code || '').trim()}`);
+}
+
+async function readBoundedJson(req, maxBytes = XMAS_MAX_BODY_BYTES) {
+  const contentLen = Number(req.headers.get('Content-Length') || 0);
+  if (contentLen > maxBytes) return { tooLarge: true, data: null };
+  try {
+    const buf = await req.arrayBuffer();
+    if (buf.byteLength > maxBytes) return { tooLarge: true, data: null };
+    return { tooLarge: false, data: safeJson(dec.decode(buf)) };
+  } catch {
+    return { tooLarge: false, data: null };
+  }
+}
+
+async function getChristmasPublicState(env) {
+  const cfg = await getChristmasConfig(env);
+  let count = 0;
+  if (env.DB) {
+    try {
+      const row = await env.DB.prepare('SELECT COUNT(*) AS c FROM christmas_claims').first();
+      count = Number(row?.c || 0);
+    } catch {}
+  }
+  const now = Date.now();
+  const expired = cfg.expiresAt > 0 && now > cfg.expiresAt;
+  const full = cfg.maxClaims > 0 && count >= cfg.maxClaims;
+  const open = Boolean(cfg.isOpen) && !expired && !full;
+  return {
+    cfg,
+    count,
+    open,
+    reason: !cfg.isOpen ? 'closed' : (expired ? 'expired' : (full ? 'limit_reached' : 'open')),
+    remainingSlots: cfg.maxClaims > 0 ? Math.max(0, cfg.maxClaims - count) : null
+  };
+}
+
+async function handleChristmasChallenge(req, env, extraHdr = {}) {
+  await ensureSiteBackendTables(env);
+  const secret = getXmasSigningSecret(env);
+  if (!secret) return jsonRes({ error: 'Server signing secret is not configured' }, 503, req, extraHdr);
+
+  const ipHash = await ipHashOf(req);
+  const st = await getChristmasPublicState(env);
+  const payloadStr = toB64u(enc.encode(JSON.stringify({ n: crypto.randomUUID(), iat: Date.now(), iph: ipHash })));
+  const sig = await signHmacPayload(secret, payloadStr);
+
+  return jsonRes({
+    ok: true,
+    open: st.open,
+    reason: st.reason,
+    requiresInviteCode: Boolean(st.cfg.inviteCodeHash),
+    count: st.count,
+    maxClaims: st.cfg.maxClaims,
+    remainingSlots: st.remainingSlots,
+    expiresAt: st.cfg.expiresAt,
+    title_mm: st.cfg.title_mm,
+    title_en: st.cfg.title_en,
+    message_mm: st.cfg.message_mm,
+    message_en: st.cfg.message_en,
+    challengeToken: `${payloadStr}.${sig}`,
+    minWaitMs: XMAS_MIN_FORM_WAIT_MS
+  }, 200, req, extraHdr);
+}
+
+async function verifyChristmasChallengeToken(token, ipHash, secret, env) {
+  const parts = String(token || '').split('.');
+  if (parts.length !== 2) return { ok: false, error: 'Invalid security token. Please refresh the page.' };
+  const [payloadB64, sigHex] = parts;
+  if (!await verifyHmacPayload(secret, payloadB64, sigHex)) {
+    return { ok: false, error: 'Security token verification failed. Please refresh.' };
+  }
+  let payload = null;
+  try { payload = safeJson(dec.decode(fromB64u(payloadB64))); } catch {}
+  if (!payload || !payload.n || !payload.iat || !payload.iph) {
+    return { ok: false, error: 'Malformed security token.' };
+  }
+  if (payload.iph !== ipHash) {
+    return { ok: false, error: 'Network context changed. Please reload the page cleanly.' };
+  }
+  const age = Date.now() - Number(payload.iat);
+  if (age < XMAS_MIN_FORM_WAIT_MS) {
+    return { ok: false, error: 'Submitting too fast — please review your details for a moment and try again.' };
+  }
+  if (age > XMAS_CHALLENGE_TTL_MS) {
+    return { ok: false, error: 'Form session expired. Please refresh and submit again.' };
+  }
+  if (env.KV) {
+    const nonceKey = `xmas:nonce:${String(payload.n)}`;
+    try {
+      const used = await env.KV.get(nonceKey);
+      if (used) return { ok: false, error: 'Security token already used. Please refresh for a new form session.' };
+      await env.KV.put(nonceKey, '1', { expirationTtl: 2100 });
+    } catch {}
+  }
+  return { ok: true };
+}
+
+async function sendChristmasClaimTelegram(env, rec) {
+  try {
+    const cfg = await getAlertConfigInternal(env);
+    if (!cfg.tgToken || !cfg.tgChatId) return;
+    const gLabel = rec.gender === 'other' && rec.genderCustom
+      ? `${XMAS_GENDER_LABELS.other}: ${rec.genderCustom}`
+      : (XMAS_GENDER_LABELS[rec.gender] || rec.gender);
+    const pLabel = rec.payType === 'other' && rec.payTypeCustom
+      ? `${XMAS_PAY_LABELS.other}: ${rec.payTypeCustom}`
+      : (XMAS_PAY_LABELS[rec.payType] || rec.payType);
+    const ygTime = new Date(rec.createdAt).toLocaleString('en-GB', { timeZone: 'Asia/Yangon', hour12: false });
+    const lines = [
+      `🎄 New Christmas Pocket Money Claim (${rec.claimCode})`,
+      `• Name: ${rec.recipientName}`,
+      `• Gender: ${gLabel}`,
+      `• Pay Type: ${pLabel}`,
+      `• Pay Account / Phone: ${rec.payAccount}`,
+      rec.payAccountName ? `• Account Holder: ${rec.payAccountName}` : '',
+      rec.note ? `• Wish: ${rec.note}` : '',
+      `• Country: ${rec.country}${rec.city ? ` (${rec.city})` : ''} · Device: ${rec.device}`,
+      `• Time (MMT): ${ygTime}`
+    ].filter(Boolean).join('\n');
+    await fetch(`https://api.telegram.org/bot${cfg.tgToken}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chat_id: cfg.tgChatId, text: lines, disable_web_page_preview: true })
+    }).catch(() => {});
+  } catch {}
+}
+
+function generateClaimCode() {
+  const bytes = crypto.getRandomValues(new Uint8Array(4));
+  const hex = toHex(bytes).toUpperCase();
+  return `XMAS-${hex.slice(0, 4)}-${hex.slice(4, 8)}`;
+}
+
+async function handleChristmasSubmit(req, env, ctx, extraHdr = {}) {
+  await ensureSiteBackendTables(env);
+  const secret = getXmasSigningSecret(env);
+  if (!secret) return jsonRes({ error: 'Server signing secret is not configured' }, 503, req, extraHdr);
+
+  const ct = (req.headers.get('Content-Type') || '').toLowerCase();
+  if (!ct.includes('application/json')) {
+    return jsonRes({ error: 'Unsupported Content-Type' }, 415, req, extraHdr);
+  }
+
+  const { tooLarge, data: b } = await readBoundedJson(req, XMAS_MAX_BODY_BYTES);
+  if (tooLarge) return jsonRes({ error: 'Payload exceeds size limit' }, 413, req, extraHdr);
+  if (!b || typeof b !== 'object') return jsonRes({ error: 'Invalid JSON body' }, 400, req, extraHdr);
+
+  // Honeypot trap
+  if (String(b.website_url || b.company_hp || '').trim().length > 0) {
+    if (ctx?.waitUntil) {
+      ctx.waitUntil(logAudit(req, env, 'XMAS_HONEYPOT_BOT', 'Blocked automated bot via honeypot field'));
+    }
+    return jsonRes({ error: 'Invalid submission detected' }, 400, req, extraHdr);
+  }
+
+  const ipHash = await ipHashOf(req);
+
+  // Per-IP sliding window rate limit (max 5 submissions/attempts per 30 min)
+  if (env.KV) {
+    try {
+      const rlKey = `rl:xmas:${ipHash}`;
+      const cnt = Number(await env.KV.get(rlKey) || 0);
+      if (cnt >= 5) {
+        return jsonRes({ error: 'တောင်းဆိုမှု အကြိမ်ရေ များနေပါသဖြင့် မိနစ် ၃၀ ခန့် စောင့်ဆိုင်းပေးပါ (Rate limit reached).' }, 429, req, extraHdr);
+      }
+      await env.KV.put(rlKey, String(cnt + 1), { expirationTtl: 1800 });
+    } catch {}
+  }
+
+  const st = await getChristmasPublicState(env);
+  if (!st.open) {
+    const reasonMsgs = {
+      closed: 'ခရစ်စမတ် မုန့်ဖိုးလက်ဆောင် ပေးအပ်သည့် အစီအစဉ် ယာယီပိတ်ထားပါသည် (Campaign is currently closed).',
+      expired: 'ခရစ်စမတ် မုန့်ဖိုးလက်ဆောင် ပေးအပ်ချိန် ပြီးဆုံးသွားပါပြီ (Campaign has ended).',
+      limit_reached: 'သတ်မှတ်ထားသော လက်ဆောင်အရေအတွက် ပြည့်သွားပါပြီ (Maximum claims reached).'
+    };
+    return jsonRes({ error: reasonMsgs[st.reason] || 'Campaign unavailable', closed: true, reason: st.reason }, 403, req, extraHdr);
+  }
+
+  const tokCheck = await verifyChristmasChallengeToken(b.challenge_token, ipHash, secret, env);
+  if (!tokCheck.ok) {
+    return jsonRes({ error: tokCheck.error }, 403, req, extraHdr);
+  }
+
+  // Optional invite secret code check
+  if (st.cfg.inviteCodeHash) {
+    const candidateHash = await hashInviteCode(b.invite_code || '', secret);
+    if (!timingSafeEq(enc.encode(candidateHash), enc.encode(String(st.cfg.inviteCodeHash)))) {
+      return jsonRes({ error: 'ဖိတ်ကြားစာ လျှို့ဝှက်ကုဒ် မှားယွင်းနေပါသည် (Invalid Christmas Invite Code).' }, 403, req, extraHdr);
+    }
+  }
+
+  const valid = validateChristmasPayload(b);
+  if (!valid.ok) {
+    return jsonRes({ error: valid.error }, 400, req, extraHdr);
+  }
+
+  const d = valid.data;
+  const normAcct = normalizePayAccount(d.payType, d.payAccount);
+  const payAccountHash = await signHmacPayload(secret, `acct:${d.payType}:${normAcct}`);
+
+  if (env.DB) {
+    try {
+      const existing = await env.DB.prepare('SELECT id FROM christmas_claims WHERE pay_account_hash = ?').bind(payAccountHash).first();
+      if (existing) {
+        return jsonRes({ error: 'ဤ Pay အကောင့်ဖြင့် ခရစ်စမတ်မုန့်ဖိုး စာရင်းသွင်းထားပြီး ဖြစ်ပါသည် (Duplicate Pay account claim).' }, 409, req, extraHdr);
+      }
+    } catch {}
+  }
+
+  const f = await extractClientForensics(req);
+  const country = String(f.country || '').toUpperCase() || 'XX';
+  const id = `xmas-${Date.now().toString(36)}-${crypto.randomUUID().slice(0, 8)}`;
+  const claimCode = generateClaimCode();
+  const now = Date.now();
+
+  if (env.DB) {
+    try {
+      await env.DB.prepare(
+        `INSERT INTO christmas_claims
+        (id, claim_code, recipient_name, gender, gender_custom, pay_type, pay_type_custom, pay_account, pay_account_name, pay_account_hash, note, status, country, city, ip_masked, ip_hash, device, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?)`
+      ).bind(
+        id, claimCode, d.recipientName, d.gender, d.genderCustom, d.payType, d.payTypeCustom,
+        d.payAccount, d.payAccountName, payAccountHash, d.note,
+        country, f.city, f.ipMasked, f.ipHash, f.device, now, now
+      ).run();
+    } catch (err) {
+      if (String(err?.message || '').includes('UNIQUE')) {
+        return jsonRes({ error: 'ဤ Pay အကောင့်ဖြင့် ခရစ်စမတ်မုန့်ဖိုး စာရင်းသွင်းထားပြီး ဖြစ်ပါသည် (Duplicate Pay account claim).' }, 409, req, extraHdr);
+      }
+      throw err;
+    }
+  }
+
+  const auditJob = logAudit(req, env, 'XMAS_CLAIM_SUBMITTED', `code=${claimCode} pay_type=${d.payType} gender=${d.gender} country=${country}`);
+  const tgJob = sendChristmasClaimTelegram(env, {
+    claimCode,
+    recipientName: d.recipientName,
+    gender: d.gender,
+    genderCustom: d.genderCustom,
+    payType: d.payType,
+    payTypeCustom: d.payTypeCustom,
+    payAccount: d.payAccount,
+    payAccountName: d.payAccountName,
+    note: d.note,
+    country,
+    city: f.city,
+    device: f.device,
+    createdAt: now
+  });
+  if (ctx && typeof ctx.waitUntil === 'function') {
+    ctx.waitUntil(Promise.all([auditJob, tgJob]));
+  } else {
+    await Promise.all([auditJob, tgJob]);
+  }
+
+  return jsonRes({ ok: true, claimCode, submittedAt: now }, 201, req, extraHdr);
+}
+
+async function handleAdminChristmasGet(req, env) {
+  await ensureSiteBackendTables(env);
+  const cfg = await getChristmasConfig(env);
+  const r = env.DB
+    ? await env.DB.prepare('SELECT id, claim_code, recipient_name, gender, gender_custom, pay_type, pay_type_custom, pay_account, pay_account_name, note, status, country, city, ip_masked, device, created_at, updated_at FROM christmas_claims ORDER BY created_at DESC LIMIT 500').all().catch(() => ({ results: [] }))
+    : { results: [] };
+  const claims = r.results || [];
+  const byGender = {};
+  const byPayType = {};
+  let pending = 0;
+  let sent = 0;
+  for (const c of claims) {
+    if (c.status === 'sent') sent++;
+    else pending++;
+    byGender[c.gender] = (byGender[c.gender] || 0) + 1;
+    byPayType[c.pay_type] = (byPayType[c.pay_type] || 0) + 1;
+  }
+  return jsonRes({
+    ok: true,
+    config: {
+      isOpen: Boolean(cfg.isOpen),
+      title_mm: cfg.title_mm,
+      title_en: cfg.title_en,
+      message_mm: cfg.message_mm,
+      message_en: cfg.message_en,
+      maxClaims: Number(cfg.maxClaims || 0),
+      expiresAt: Number(cfg.expiresAt || 0),
+      requiresInviteCode: Boolean(cfg.inviteCodeHash),
+      updatedAt: Number(cfg.updatedAt || 0)
+    },
+    claims,
+    stats: { total: claims.length, pending, sent, byGender, byPayType }
+  }, 200, req);
+}
+
+async function handleAdminChristmasConfig(req, env) {
+  await ensureSiteBackendTables(env);
+  if (!env.DB) return jsonRes({ error: 'DB missing' }, 500, req);
+  const b = await readJson(req);
+  if (!b || typeof b !== 'object') return jsonRes({ error: 'Invalid config body' }, 400, req);
+  const cur = await getChristmasConfig(env);
+  const secret = getXmasSigningSecret(env);
+
+  let inviteCodeHash = cur.inviteCodeHash || '';
+  if (b.clearInviteCode) {
+    inviteCodeHash = '';
+  } else if (typeof b.inviteCode === 'string' && b.inviteCode.trim().length > 0) {
+    if (!secret) return jsonRes({ error: 'Missing SESSION_SECRET' }, 500, req);
+    inviteCodeHash = await hashInviteCode(b.inviteCode.trim(), secret);
+  }
+
+  const next = {
+    isOpen: b.isOpen !== undefined ? Boolean(b.isOpen) : Boolean(cur.isOpen),
+    title_mm: b.title_mm !== undefined ? sanitizeXmasText(b.title_mm, 140) || cur.title_mm : cur.title_mm,
+    title_en: b.title_en !== undefined ? sanitizeXmasText(b.title_en, 140) || cur.title_en : cur.title_en,
+    message_mm: b.message_mm !== undefined ? sanitizeXmasText(b.message_mm, 500) || cur.message_mm : cur.message_mm,
+    message_en: b.message_en !== undefined ? sanitizeXmasText(b.message_en, 500) || cur.message_en : cur.message_en,
+    maxClaims: b.maxClaims !== undefined ? Math.max(0, Math.min(10000, Number(b.maxClaims) || 0)) : cur.maxClaims,
+    expiresAt: b.expiresAt !== undefined ? Math.max(0, Number(b.expiresAt) || 0) : cur.expiresAt,
+    inviteCodeHash,
+    updatedAt: Date.now()
+  };
+
+  await env.DB.prepare('INSERT OR REPLACE INTO auth_config (key, value, updated_at) VALUES (?, ?, ?)')
+    .bind('christmas_config', JSON.stringify(next), next.updatedAt).run();
+  await logAudit(req, env, 'XMAS_CONFIG_UPDATED', `open=${next.isOpen} max=${next.maxClaims} invite=${Boolean(next.inviteCodeHash)}`);
+  return jsonRes({ ok: true, config: { ...next, inviteCodeHash: undefined, requiresInviteCode: Boolean(next.inviteCodeHash) } }, 200, req);
+}
+
+async function handleAdminChristmasStatus(req, env, id) {
+  await ensureSiteBackendTables(env);
+  if (!env.DB || !id) return jsonRes({ error: 'Invalid claim ID' }, 400, req);
+  const b = await readJson(req);
+  const nextStatus = b?.status === 'sent' ? 'sent' : 'pending';
+  const now = Date.now();
+  await env.DB.prepare('UPDATE christmas_claims SET status = ?, updated_at = ? WHERE id = ?').bind(nextStatus, now, id).run();
+  await logAudit(req, env, 'XMAS_CLAIM_STATUS', `id=${id} status=${nextStatus}`);
+  return jsonRes({ ok: true, id, status: nextStatus, updatedAt: now }, 200, req);
+}
+
+async function handleAdminChristmasDelete(req, env, id) {
+  await ensureSiteBackendTables(env);
+  if (!env.DB || !id) return jsonRes({ error: 'Invalid claim ID' }, 400, req);
+  await env.DB.prepare('DELETE FROM christmas_claims WHERE id = ?').bind(id).run();
+  await logAudit(req, env, 'XMAS_CLAIM_DELETED', `id=${id}`);
+  return jsonRes({ ok: true, deleted: id }, 200, req);
+}
+
+async function handleAdminChristmasPurge(req, env) {
+  await ensureSiteBackendTables(env);
+  if (!env.DB) return jsonRes({ error: 'DB missing' }, 500, req);
+  const b = await readJson(req);
+  if (b?.confirm !== 'PURGE_ALL_CHRISTMAS_CLAIMS') {
+    return jsonRes({ error: 'Confirmation string mismatch' }, 400, req);
+  }
+  await env.DB.prepare('DELETE FROM christmas_claims').run();
+  await logAudit(req, env, 'XMAS_CLAIMS_PURGED', 'Owner purged all temporary Christmas pocket money records');
+  return jsonRes({ ok: true, purged: true }, 200, req);
+}
+
 export {
   sanitizeHtml,
   sanitizeSvg,
@@ -5198,5 +5757,8 @@ export {
   verifyTotpCode,
   signHmacPayload,
   verifyHmacPayload,
-  semanticSearchCatalog
+  semanticSearchCatalog,
+  validateChristmasPayload,
+  normalizePayAccount,
+  XMAS_CSP
 };

@@ -20,7 +20,10 @@ import worker, {
   verifyTotpCode,
   signHmacPayload,
   verifyHmacPayload,
-  semanticSearchCatalog
+  semanticSearchCatalog,
+  validateChristmasPayload,
+  normalizePayAccount,
+  XMAS_CSP
 } from '../cloudflare/worker.js';
 const readerProfiles = new Map();
 
@@ -702,6 +705,206 @@ async function runTests() {
   const idxKeyRes = await worker.fetch(new Request('https://htet.uk/htet-indexnow-2026-official-mm.txt'), botEnv, mockCtx);
   assert.equal(idxKeyRes.status, 200);
   assert.equal(await idxKeyRes.text(), 'htet-indexnow-2026-official-mm');
+
+  // 16. Temporary Christmas Pocket Money Portal Security Verification
+  console.log('16. Testing Christmas Pocket Money Portal Security (CSP, Anti-Replay, Validation, Dedupe & Owner Auth)...');
+  assert.ok(!XMAS_CSP.includes("'unsafe-inline'") && !XMAS_CSP.includes("'unsafe-eval'"), 'XMAS_CSP must disallow unsafe-inline and unsafe-eval');
+  assert.ok(XMAS_CSP.includes("require-trusted-types-for 'script'") && XMAS_CSP.includes("frame-ancestors 'none'"));
+
+  assert.equal(normalizePayAccount('kpay', '+959-420 123 456'), '09420123456');
+  assert.equal(normalizePayAccount('kpay', '09420123456'), '09420123456');
+  const badXmas = validateChristmasPayload({ recipient_name: 'A', gender: 'invalid', pay_type: 'bitcoin', pay_account: '123' });
+  assert.equal(badXmas.ok, false);
+  const cleanXmas = validateChristmasPayload({
+    recipient_name: '<b>Su</b> <script>alert(1)</script>',
+    gender: 'transwoman',
+    pay_type: 'kpay',
+    pay_account: '09420123456',
+    note: '<img onerror=alert(1)> Merry Xmas!'
+  });
+  assert.equal(cleanXmas.ok, true);
+  assert.doesNotMatch(cleanXmas.data.recipientName, /<script|<b>/i);
+  assert.doesNotMatch(cleanXmas.data.note, /<img|onerror/i);
+
+  const xmasClaimsMap = new Map();
+  const xmasConfigMap = new Map();
+  const xmasKvMap = new Map();
+  const xmasEnv = {
+    ...mockEnv,
+    KV: {
+      get: async (k, type) => {
+        const v = xmasKvMap.get(k);
+        if (v === undefined) return null;
+        return type === 'json' ? JSON.parse(v) : v;
+      },
+      put: async (k, v) => { xmasKvMap.set(k, typeof v === 'string' ? v : JSON.stringify(v)); },
+      delete: async (k) => { xmasKvMap.delete(k); }
+    },
+    ASSETS: {
+      fetch: async (r) => new Response('<html><head></head><body>xmas</body></html>', { status: 200 })
+    },
+    DB: {
+      prepare(sql) {
+        const stmt = {
+          _p: [],
+          bind(...p) { stmt._p = p; return stmt; },
+          async first() {
+            if (sql.includes("key = 'christmas_config'")) return xmasConfigMap.get('christmas_config') || null;
+            if (sql.includes('COUNT(*) AS c FROM christmas_claims')) return { c: xmasClaimsMap.size };
+            if (sql.includes('FROM christmas_claims WHERE pay_account_hash = ?')) {
+              return [...xmasClaimsMap.values()].find(c => c.pay_account_hash === stmt._p[0]) || null;
+            }
+            if (sql.includes("key = 'session_version'")) return { value: '1' };
+            return null;
+          },
+          async all() {
+            if (sql.includes('FROM christmas_claims')) return { results: [...xmasClaimsMap.values()] };
+            return { results: [] };
+          },
+          async run() {
+            if (sql.includes("INSERT OR REPLACE INTO auth_config") && stmt._p[0] === 'christmas_config') {
+              xmasConfigMap.set('christmas_config', { key: 'christmas_config', value: stmt._p[1], updated_at: stmt._p[2] });
+            } else if (sql.includes('INSERT INTO christmas_claims')) {
+              const p = stmt._p;
+              xmasClaimsMap.set(p[0], {
+                id: p[0], claim_code: p[1], recipient_name: p[2], gender: p[3], gender_custom: p[4],
+                pay_type: p[5], pay_type_custom: p[6], pay_account: p[7], pay_account_name: p[8],
+                pay_account_hash: p[9], note: p[10], status: 'pending', country: p[11], city: p[12],
+                ip_masked: p[13], ip_hash: p[14], device: p[15], created_at: p[16], updated_at: p[17]
+              });
+            } else if (sql.includes('UPDATE christmas_claims SET status')) {
+              const row = xmasClaimsMap.get(stmt._p[2]);
+              if (row) { row.status = stmt._p[0]; row.updated_at = stmt._p[1]; }
+            } else if (sql.includes('DELETE FROM christmas_claims WHERE id = ?')) {
+              xmasClaimsMap.delete(stmt._p[0]);
+            } else if (sql.includes('DELETE FROM christmas_claims')) {
+              xmasClaimsMap.clear();
+            }
+            return { meta: { changes: 1 } };
+          }
+        };
+        return stmt;
+      }
+    }
+  };
+
+  // Serve /christmas with strict XMAS_CSP & noindex
+  const xmasPageRes = await worker.fetch(new Request('https://htet.uk/christmas'), xmasEnv, mockCtx);
+  assert.equal(xmasPageRes.status, 200);
+  assert.equal(xmasPageRes.headers.get('Content-Security-Policy'), XMAS_CSP);
+  assert.equal(xmasPageRes.headers.get('X-Frame-Options'), 'DENY');
+  assert.match(xmasPageRes.headers.get('X-Robots-Tag') || '', /noindex/);
+
+  // Block cross-site Fetch Metadata
+  const crossSiteRes = await worker.fetch(new Request('https://htet.uk/api/christmas/challenge', {
+    headers: { 'Sec-Fetch-Site': 'cross-site' }
+  }), xmasEnv, mockCtx);
+  assert.equal(crossSiteRes.status, 403);
+
+  // Issue challenge token
+  const chRes = await worker.fetch(new Request('https://htet.uk/api/christmas/challenge', {
+    headers: { 'CF-Connecting-IP': '103.42.1.50' }
+  }), xmasEnv, mockCtx);
+  assert.equal(chRes.status, 200);
+  const chJson = await chRes.json();
+  assert.equal(chJson.open, true);
+  assert.ok(chJson.challengeToken);
+
+  // Instant bot submission (< 1500ms) must fail
+  const fastBotRes = await worker.fetch(new Request('https://htet.uk/api/christmas/submit', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Origin': 'https://htet.uk', 'CF-Connecting-IP': '103.42.1.50' },
+    body: JSON.stringify({ recipient_name: 'Fast Bot', gender: 'woman', pay_type: 'kpay', pay_account: '09420999888', challenge_token: chJson.challengeToken })
+  }), xmasEnv, mockCtx);
+  assert.equal(fastBotRes.status, 403);
+
+  // Craft valid aged signed token (aged 2.5s) from same IP hash
+  const origNow = Date.now;
+  let validTok = '';
+  try {
+    Date.now = () => origNow() - 2500;
+    const agedCh = await (await worker.fetch(new Request('https://htet.uk/api/christmas/challenge', {
+      headers: { 'CF-Connecting-IP': '103.42.1.50' }
+    }), xmasEnv, mockCtx)).json();
+    validTok = agedCh.challengeToken;
+  } finally {
+    Date.now = origNow;
+  }
+
+  // Honeypot trap blocks submission
+  const hpRes = await worker.fetch(new Request('https://htet.uk/api/christmas/submit', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Origin': 'https://htet.uk', 'CF-Connecting-IP': '103.42.1.50' },
+    body: JSON.stringify({ recipient_name: 'Bot', gender: 'woman', pay_type: 'kpay', pay_account: '09420111222', website_url: 'https://spam.invalid', challenge_token: validTok })
+  }), xmasEnv, mockCtx);
+  assert.equal(hpRes.status, 400);
+
+  // Legitimate claim succeeds (201)
+  const validSubmitRes = await worker.fetch(new Request('https://htet.uk/api/christmas/submit', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Origin': 'https://htet.uk', 'CF-Connecting-IP': '103.42.1.50' },
+    body: JSON.stringify({
+      recipient_name: 'Su Su',
+      gender: 'transwoman',
+      pay_type: 'kpay',
+      pay_account: '+959-420-123-456',
+      pay_account_name: 'Su Su',
+      note: 'Merry Christmas!',
+      challenge_token: validTok
+    })
+  }), xmasEnv, mockCtx);
+  assert.equal(validSubmitRes.status, 201);
+  const validSubmitJson = await validSubmitRes.json();
+  assert.match(validSubmitJson.claimCode, /^XMAS-[A-F0-9]{4}-[A-F0-9]{4}$/);
+
+  // Replaying same single-use challenge token must fail (403)
+  const replayRes = await worker.fetch(new Request('https://htet.uk/api/christmas/submit', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Origin': 'https://htet.uk', 'CF-Connecting-IP': '103.42.1.50' },
+    body: JSON.stringify({
+      recipient_name: 'Replay User',
+      gender: 'woman',
+      pay_type: 'wavepay',
+      pay_account: '09777888999',
+      challenge_token: validTok
+    })
+  }), xmasEnv, mockCtx);
+  assert.equal(replayRes.status, 403);
+
+  // Duplicate normalized Pay account from another IP must return 409 Conflict
+  let validTok2 = '';
+  try {
+    Date.now = () => origNow() - 2500;
+    const ch2 = await (await worker.fetch(new Request('https://htet.uk/api/christmas/challenge', {
+      headers: { 'CF-Connecting-IP': '103.42.9.99' }
+    }), xmasEnv, mockCtx)).json();
+    validTok2 = ch2.challengeToken;
+  } finally {
+    Date.now = origNow;
+  }
+  const dupRes = await worker.fetch(new Request('https://htet.uk/api/christmas/submit', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Origin': 'https://htet.uk', 'CF-Connecting-IP': '103.42.9.99' },
+    body: JSON.stringify({
+      recipient_name: 'Same Person',
+      gender: 'transwoman',
+      pay_type: 'kpay',
+      pay_account: '09420123456',
+      challenge_token: validTok2
+    })
+  }), xmasEnv, mockCtx);
+  assert.equal(dupRes.status, 409);
+
+  // Unauthenticated admin list must fail with 401; authenticated owner session succeeds
+  const unauthAdmin = await worker.fetch(new Request('https://htet.uk/api/admin/christmas'), xmasEnv, mockCtx);
+  assert.equal(unauthAdmin.status, 401);
+  const authAdmin = await worker.fetch(new Request('https://htet.uk/api/admin/christmas', {
+    headers: { Cookie: sessionCookie }
+  }), xmasEnv, mockCtx);
+  assert.equal(authAdmin.status, 200);
+  const adminJson = await authAdmin.json();
+  assert.equal(adminJson.claims.length, 1);
+  assert.equal(adminJson.claims[0].recipient_name, 'Su Su');
 
   console.log('ALL_SECURITY_REGRESSION_TESTS_PASSED');
 }

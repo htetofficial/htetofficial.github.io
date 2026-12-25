@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <meta name="referrer" content="no-referrer">
+  <title>🎄 ခရစ်စမတ် မုန့်ဖိုးလက်ဆောင် | Htet Official</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <link rel="stylesheet" href="css/remixicon.css">
+  <link rel="stylesheet" href="css/christmas.css?v=1.0">
+</head>
+<body>
+  <a href="#main-content" class="visually-hidden">Skip to main content</a>
+
+  <div class="xmas-snow-layer" aria-hidden="true">
+    <span class="xmas-flake">❄</span>
+    <span class="xmas-flake">✦</span>
+    <span class="xmas-flake">❅</span>
+    <span class="xmas-flake">❄</span>
+    <span class="xmas-flake">❆</span>
+    <span class="xmas-flake">✦</span>
+  </div>
+
+  <header class="xmas-topbar">
+    <div class="xmas-garland" aria-hidden="true"></div>
+    <div class="xmas-topbar-inner">
+      <a href="index.html" class="xmas-brand">
+        <span class="xmas-brand-badge" aria-hidden="true">🎄</span>
+        <span id="xmas-brand-title">Htet Official · Christmas Gift</span>
+      </a>
+      <div class="xmas-top-actions">
+        <button id="xmas-lang-btn" type="button" class="xmas-pill-btn">🌐 EN / MM</button>
+        <button id="xmas-theme-btn" type="button" class="xmas-pill-btn">🌙 Dark</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content" class="xmas-main">
+    <section class="xmas-card" aria-labelledby="xmas-hero-title">
+      <header class="xmas-hero">
+        <div id="xmas-status-chip" class="xmas-status-chip" role="status">
+          <i class="ri-shield-check-fill" aria-hidden="true"></i>
+          <span id="xmas-status-text">လုံခြုံရေးစနစ် ချိတ်ဆက်စစ်ဆေးနေပါသည်...</span>
+        </div>
+        <h1 id="xmas-hero-title">🎄 ခရစ်စမတ် မုန့်ဖိုးလက်ဆောင်</h1>
+        <p id="xmas-hero-desc">
+          ပျော်ရွှင်ဖွယ် ခရစ်စမတ်နေ့လေး ဖြစ်ပါစေ! နာမည်၊ Gender နှင့် မုန့်ဖိုးလက်ခံယူမည့် Pay အမျိုးအစားကို ဖြည့်သွင်းပေးပါ။
+        </p>
+
+        <div class="xmas-trust-strip" aria-label="Security Protections">
+          <span class="xmas-trust-badge"><i class="ri-lock-2-fill" aria-hidden="true"></i> Strict CSP + HTTPS</span>
+          <span class="xmas-trust-badge"><i class="ri-key-2-fill" aria-hidden="true"></i> Single-Use HMAC Token</span>
+          <span class="xmas-trust-badge"><i class="ri-eye-off-fill" aria-hidden="true"></i> Private Owner-Only View</span>
+        </div>
+      </header>
+
+      <!-- Closed / Limit Reached State -->
+      <div id="xmas-closed-banner" class="xmas-alert is-hidden" role="alert">
+        ခရစ်စမတ် မုန့်ဖိုးလက်ဆောင် စာရင်းလက်ခံခြင်း ယာယီပိတ်သိမ်းထားပါသည်။
+      </div>
+
+      <!-- Claim Form -->
+      <div id="xmas-form-section">
+        <form id="xmas-form" class="xmas-form" action="/api/christmas/submit" method="POST" aria-labelledby="xmas-hero-title">
+          <!-- Honeypot Trap (Hidden from Users & Screen Readers) -->
+          <div class="xmas-hp-trap" aria-hidden="true">
+            <label for="xmas-hp-url">Website</label>
+            <input type="text" id="xmas-hp-url" name="website_url" tabindex="-1" autocomplete="off">
+          </div>
+
+          <!-- 1. Name -->
+          <div class="xmas-field">
+            <label for="recipient-name" class="xmas-label">
+              <span id="lbl-recipient-name">သင့်နာမည်</span><span class="xmas-req" aria-hidden="true">*</span>
+            </label>
+            <span id="hint-recipient-name" class="xmas-hint">မုန့်ဖိုးပေးပို့ရာတွင် မှတ်သားနိုင်ရန် သင့်နာမည်အပြည့်အစုံ သို့မဟုတ် ခေါ်ဝေါ်သည့်နာမည်</span>
+            <input
+              type="text"
+              id="recipient-name"
+              name="recipient_name"
+              class="xmas-input"
+              required
+              minlength="2"
+              maxlength="80"
+              autocomplete="name"
+              enterkeyhint="next"
+              aria-describedby="hint-recipient-name"
+              data-error="err-recipient-name"
+            >
+            <div id="err-recipient-name" class="xmas-error-msg">
+              <span role="img" aria-label="Error">❌</span>
+              <span id="err-recipient-name-text">ကျေးဇူးပြု၍ နာမည် (အနည်းဆုံး စာလုံး ၂ လုံး) ဖြည့်သွင်းပါ။</span>
+            </div>
+          </div>
+
+          <!-- 2. Gender (5 mutually exclusive radio options inside fieldset/legend) -->
+          <fieldset id="gender-fieldset" class="xmas-fieldset" aria-describedby="hint-gender">
+            <legend class="xmas-legend">
+              <span id="legend-gender">Gender ရွေးချယ်ပါ</span><span class="xmas-req" aria-hidden="true">*</span>
+            </legend>
+            <span id="hint-gender" class="xmas-hint">သင်နှင့်ကိုက်ညီသော Gender ကို ရွေးချယ်ပေးပါ။</span>
+
+            <div class="xmas-radio-grid">
+              <div class="xmas-radio-option">
+                <input type="radio" id="gender-woman" name="gender" value="woman" class="xmas-radio-input" required data-error="err-gender">
+                <label for="gender-woman" class="xmas-radio-card">Woman (အမျိုးသမီး)</label>
+              </div>
+              <div class="xmas-radio-option">
+                <input type="radio" id="gender-man" name="gender" value="man" class="xmas-radio-input" required data-error="err-gender">
+                <label for="gender-man" class="xmas-radio-card">Man (အမျိုးသား)</label>
+              </div>
+              <div class="xmas-radio-option">
+                <input type="radio" id="gender-transwoman" name="gender" value="transwoman" class="xmas-radio-input" required data-error="err-gender">
+                <label for="gender-transwoman" class="xmas-radio-card">Transwoman / Transgirl</label>
+              </div>
+              <div class="xmas-radio-option">
+                <input type="radio" id="gender-nonbinary" name="gender" value="nonbinary" class="xmas-radio-input" required data-error="err-gender">
+                <label for="gender-nonbinary" class="xmas-radio-card">Non-binary / Queer</label>
+              </div>
+              <div class="xmas-radio-option">
+                <input type="radio" id="gender-other" name="gender" value="other" class="xmas-radio-input" required data-error="err-gender">
+                <label for="gender-other" class="xmas-radio-card">Other (အခြား)</label>
+              </div>
+            </div>
+
+            <div id="err-gender" class="xmas-error-msg">
+              <span role="img" aria-label="Error">❌</span>
+              <span id="err-gender-text">ကျေးဇူးပြု၍ Gender တစ်ခုခုကို ရွေးချယ်ပါ။</span>
+            </div>
+          </fieldset>
+
+          <!-- Conditional Gender Custom Input -->
+          <div id="gender-custom-wrap" class="xmas-field is-hidden">
+            <label for="gender-custom" class="xmas-label">
+              <span id="lbl-gender-custom">သင့် Gender ကို ဖော်ပြပါ</span><span class="xmas-req" aria-hidden="true">*</span>
+            </label>
+            <input
+              type="text"
+              id="gender-custom"
+              name="gender_custom"
+              class="xmas-input"
+              minlength="2"
+              maxlength="60"
+              enterkeyhint="next"
+              data-error="err-gender-custom"
+            >
+            <div id="err-gender-custom" class="xmas-error-msg">
+              <span role="img" aria-label="Error">❌</span>
+              <span id="err-gender-custom-text">ကျေးဇူးပြု၍ Gender အမည်ကို ဖြည့်သွင်းပါ။</span>
+            </div>
+          </div>
+
+          <!-- 3. Pay Type (Select Menu Interaction for 10 options) -->
+          <div class="xmas-field">
+            <label for="pay-type" class="xmas-label">
+              <span id="legend-pay-type">မုန့်ဖိုးယူမည့် Pay အမျိုးအစား</span><span class="xmas-req" aria-hidden="true">*</span>
+            </label>
+            <span id="hint-pay-type" class="xmas-hint">KBZPay, WavePay, AYA Pay, CB Pay သို့မဟုတ် အခြား Pay ကို ရွေးချယ်ပါ။</span>
+            <select
+              id="pay-type"
+              name="pay_type"
+              class="xmas-select"
+              required
+              aria-describedby="hint-pay-type"
+              data-error="err-pay-type"
+            >
+              <option id="opt-pay-default" value="" disabled selected>Pay အမျိုးအစား ရွေးချယ်ပါ...</option>
+              <option value="kpay">KBZPay (KPay)</option>
+              <option value="wavepay">WavePay / Wave Money</option>
+              <option value="ayapay">AYA Pay</option>
+              <option value="cbpay">CB Pay</option>
+              <option value="uabpay">UAB Pay</option>
+              <option value="mytelpay">MytelPay</option>
+              <option value="mptmoney">MPT Money</option>
+              <option value="promptpay">PromptPay (Thailand)</option>
+              <option value="paypal">PayPal / Wise</option>
+              <option value="other">Other Pay / Bank Transfer (အခြား)</option>
+            </select>
+            <div id="err-pay-type" class="xmas-error-msg">
+              <span role="img" aria-label="Error">❌</span>
+              <span id="err-pay-type-text">ကျေးဇူးပြု၍ Pay အမျိုးအစား တစ်ခုကို ရွေးချယ်ပါ။</span>
+            </div>
+          </div>
+
+          <!-- Conditional Other Pay Type -->
+          <div id="pay-custom-wrap" class="xmas-field is-hidden">
+            <label for="pay-custom" class="xmas-label">
+              <span id="lbl-pay-custom">အခြား Pay / Bank အမည်</span><span class="xmas-req" aria-hidden="true">*</span>
+            </label>
+            <input
+              type="text"
+              id="pay-custom"
+              name="pay_type_custom"
+              class="xmas-input"
+              minlength="2"
+              maxlength="60"
+              enterkeyhint="next"
+              data-error="err-pay-custom"
+            >
+            <div id="err-pay-custom" class="xmas-error-msg">
+              <span role="img" aria-label="Error">❌</span>
+              <span id="err-pay-custom-text">ကျေးဇူးပြု၍ Pay / Bank အမည်ကို ဖြည့်သွင်းပါ။</span>
+            </div>
+          </div>
+
+          <!-- 4. Pay Account / Phone -->
+          <div class="xmas-field">
+            <label for="pay-account" class="xmas-label">
+              <span id="lbl-pay-account">Pay ဖုန်းနံပါတ် / အကောင့် ID</span><span class="xmas-req" aria-hidden="true">*</span>
+            </label>
+            <span id="hint-pay-account" class="xmas-hint">ဥပမာ — 09xxxxxxxxx (သို့) PromptPay / PayPal ID</span>
+            <input
+              type="text"
+              id="pay-account"
+              name="pay_account"
+              class="xmas-input"
+              required
+              minlength="6"
+              maxlength="80"
+              autocomplete="tel"
+              autocorrect="off"
+              autocapitalize="none"
+              spellcheck="false"
+              enterkeyhint="next"
+              aria-describedby="hint-pay-account"
+              data-error="err-pay-account"
+            >
+            <div id="err-pay-account" class="xmas-error-msg">
+              <span role="img" aria-label="Error">❌</span>
+              <span id="err-pay-account-text">ကျေးဇူးပြု၍ Pay ဖုန်းနံပါတ် သို့မဟုတ် အကောင့် (အနည်းဆုံး ၆ လုံး) ဖြည့်သွင်းပါ။</span>
+            </div>
+          </div>
+
+          <!-- 5. Account Holder Verification Name (Optional) -->
+          <div class="xmas-field">
+            <label for="pay-holder" class="xmas-label" id="lbl-pay-holder">Pay အကောင့်ပိုင်ရှင် နာမည် (စစ်ဆေးရန်)</label>
+            <span id="hint-pay-holder" class="xmas-hint">ငွေလွှဲရာတွင် မမှားယွင်းစေရန် KPay/WavePay တွင် ပေါ်နေသည့် နာမည် (Optional)</span>
+            <input
+              type="text"
+              id="pay-holder"
+              name="pay_account_name"
+              class="xmas-input"
+              maxlength="80"
+              enterkeyhint="next"
+              aria-describedby="hint-pay-holder"
+            >
+          </div>
+
+          <!-- Conditional Invite Code (Shown only if Owner enabled Invite Lock in Studio) -->
+          <div id="invite-code-wrap" class="xmas-field is-hidden">
+            <label for="invite-code" class="xmas-label">
+              <span id="lbl-invite-code">ခရစ်စမတ် ဖိတ်ကြားစာ လျှို့ဝှက်ကုဒ်</span><span class="xmas-req" aria-hidden="true">*</span>
+            </label>
+            <span id="hint-invite-code" class="xmas-hint">စာရေးသူ မျှဝေပေးထားသည့် Invite Code ကို ဖြည့်ပါ။</span>
+            <input
+              type="password"
+              id="invite-code"
+              name="invite_code"
+              class="xmas-input"
+              maxlength="64"
+              autocomplete="one-time-code"
+              autocorrect="off"
+              autocapitalize="none"
+              spellcheck="false"
+              enterkeyhint="next"
+              aria-describedby="hint-invite-code"
+              data-error="err-invite-code"
+            >
+            <div id="err-invite-code" class="xmas-error-msg">
+              <span role="img" aria-label="Error">❌</span>
+              <span id="err-invite-code-text">ဖိတ်ကြားစာ လျှို့ဝှက်ကုဒ် ထည့်သွင်းပါ။</span>
+            </div>
+          </div>
+
+          <!-- 6. Optional Greeting / Note -->
+          <div class="xmas-field">
+            <label for="xmas-note" class="xmas-label" id="lbl-note">ခရစ်စမတ် ဆုတောင်းစကား / မှတ်ချက် (Optional)</label>
+            <span id="hint-note" class="xmas-hint">မိမိပြောချင်သည့် ခရစ်စမတ်ဆုတောင်း သို့မဟုတ် မှတ်ချက်ရေးနိုင်ပါသည် (အများဆုံး စာလုံး ၄၀၀)။</span>
+            <textarea
+              id="xmas-note"
+              name="note"
+              class="xmas-textarea"
+              maxlength="400"
+              aria-describedby="hint-note"
+            ></textarea>
+            <div id="xmas-note-count" class="xmas-char-count">0 / 400</div>
+          </div>
+
+          <div id="xmas-form-error" class="xmas-alert is-hidden" role="alert"></div>
+
+          <button id="xmas-submit-btn" type="submit" class="xmas-submit-btn">
+            <span id="xmas-submit-text">🎁 ခရစ်စမတ်မုန့်ဖိုး စာရင်းသွင်းမည်</span>
+          </button>
+        </form>
+      </div>
+
+      <!-- Success Receipt Card -->
+      <div id="xmas-receipt-section" class="xmas-receipt is-hidden" role="status" aria-live="polite">
+        <div class="xmas-receipt-icon" aria-hidden="true">
+          <i class="ri-gift-2-fill"></i>
+        </div>
+        <h2 id="xmas-receipt-title">ခရစ်စမတ်မုန့်ဖိုး စာရင်းသွင်းပြီးပါပြီ!</h2>
+        <p id="xmas-receipt-sub">
+          Merry Christmas! သင်၏ အချက်အလက်များကို လုံခြုံစွာ သိမ်းဆည်းပြီး စာရေးသူထံ တိုက်ရိုက် အကြောင်းကြားပြီး ဖြစ်ပါသည်။ အောက်ပါ Reference Code ကို သိမ်းထားနိုင်ပါသည်။
+        </p>
+        <div id="xmas-receipt-code" class="xmas-receipt-code">XMAS-0000-0000</div>
+        <div id="xmas-receipt-name" class="xmas-hint"></div>
+        <button id="xmas-copy-code-btn" type="button" class="xmas-pill-btn">📋 Code ကူးယူမည်</button>
+      </div>
+    </section>
+
+    <p id="xmas-footer-note" class="xmas-footer-note">
+      🔐 ယာယီ ခရစ်စမတ်အစီအစဉ် စာမျက်နှာ · HTTPS + HMAC Anti-Replay + Strict CSP · ပွဲပြီးဆုံးပါက အချက်အလက်များ ဖျက်သိမ်းပါမည်။
+    </p>
+  </main>
+
+  <script src="js/christmas.js?v=1.0" defer></script>
+</body>
+</html>

@@ -1812,6 +1812,57 @@
           </div>
         </div>
       </div>
+
+      <!-- Christmas Pocket Money Temporary Portal Control & Claims Inbox -->
+      <div class="bg-card border border-rose-500/30 rounded-3xl p-5 sm:p-6 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="font-serif-editorial text-lg sm:text-xl font-bold flex items-center gap-2 text-rose-700 dark:text-rose-300">
+              <span>🎄 Christmas Pocket Money Claims &amp; Control</span>
+              <span id="xmas-admin-count" class="px-2 py-0.5 rounded-full bg-cream border border-hairline text-[11px] font-mono font-bold text-charcoal">0</span>
+            </h2>
+            <p class="text-xs text-muted mt-0.5">
+              ယာယီလင့်ခ်: <a href="/christmas.html" target="_blank" rel="noopener noreferrer" class="text-vermilion font-mono underline">https://htet.uk/christmas</a> (နာမည်၊ Gender၊ Pay အမျိုးအစား စာရင်းများ)
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <button id="btn-xmas-refresh" type="button" class="studio-focusable px-3 py-1.5 rounded-xl bg-cream border border-hairline font-semibold cursor-pointer">↻ Refresh</button>
+            <button id="btn-xmas-export-csv" type="button" class="studio-focusable px-3 py-1.5 rounded-xl bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 font-bold cursor-pointer">⬇ Export CSV</button>
+            <button id="btn-xmas-purge-all" type="button" class="studio-focusable px-3 py-1.5 rounded-xl bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30 font-bold cursor-pointer">🧹 Purge Temporary Data</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div class="lg:col-span-5 p-4 rounded-2xl bg-cream border border-hairline space-y-3 text-xs">
+            <div class="flex items-center justify-between gap-2">
+              <label for="xmas-cfg-open" class="font-bold text-charcoal">Campaign Open (စာရင်းလက်ခံရန် ဖွင့်ထားမည်)</label>
+              <input id="xmas-cfg-open" type="checkbox" checked class="w-4 h-4 accent-rose-600 cursor-pointer">
+            </div>
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label for="xmas-cfg-max" class="block font-semibold mb-1">Max Claims (0 = Unlimited)</label>
+                <input id="xmas-cfg-max" type="number" min="0" max="10000" value="0" class="studio-field studio-focusable w-full px-3 py-2 rounded-xl bg-card border border-hairline font-mono">
+              </div>
+              <div>
+                <label for="xmas-cfg-invite" class="block font-semibold mb-1">New Invite Code (Optional)</label>
+                <input id="xmas-cfg-invite" type="text" placeholder="Leave blank to keep..." class="studio-field studio-focusable w-full px-3 py-2 rounded-xl bg-card border border-hairline">
+              </div>
+            </div>
+            <div class="flex items-center justify-between gap-2 text-[11px] text-muted">
+              <span id="xmas-cfg-invite-status">Invite Lock: Off (Public Link)</span>
+              <button id="btn-xmas-clear-invite" type="button" class="text-rose-600 hover:underline font-semibold cursor-pointer">Clear Invite Lock</button>
+            </div>
+            <button id="btn-xmas-save-cfg" type="button" class="studio-focusable w-full py-2.5 rounded-xl bg-vermilion text-white font-bold cursor-pointer hover:opacity-95">💾 Save Christmas Campaign Settings</button>
+            <div id="xmas-admin-stats" class="text-[11px] font-mono text-muted pt-1 border-t border-hairline">Pending: 0 · Sent: 0</div>
+          </div>
+
+          <div class="lg:col-span-7">
+            <div id="xmas-admin-claims-list" class="space-y-2.5 max-h-[420px] overflow-y-auto studio-scroll text-xs">
+              <p class="text-muted">ခရစ်စမတ်မုန့်ဖိုး စာရင်းသွင်းမှု မရှိသေးပါ။</p>
+            </div>
+          </div>
+        </div>
+      </div>
     </section>
 
     <!-- ======================================================================

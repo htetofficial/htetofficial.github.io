@@ -1,0 +1,558 @@
+:root {
+  color-scheme: light dark;
+  --xmas-bg-1: #fff6f7;
+  --xmas-bg-2: #fdf2e9;
+  --xmas-card: rgba(255, 255, 255, 0.84);
+  --xmas-card-solid: #ffffff;
+  --xmas-surface: #faf5f2;
+  --xmas-text: #251a1c;
+  --xmas-muted: #665558;
+  --xmas-border: rgba(184, 58, 45, 0.18);
+  --xmas-accent: #b83a2d;
+  --xmas-accent-hover: #962c21;
+  --xmas-pine: #166534;
+  --xmas-gold: #b45309;
+  --xmas-danger: #c62828;
+  --xmas-danger-bg: #fdecea;
+  --xmas-success: #15803d;
+  --xmas-shadow: 0 22px 55px rgba(120, 22, 34, 0.11);
+}
+
+html[data-xmas-theme="dark"] {
+  --xmas-bg-1: #160c10;
+  --xmas-bg-2: #121713;
+  --xmas-card: rgba(31, 20, 24, 0.88);
+  --xmas-card-solid: #211619;
+  --xmas-surface: #2a1d21;
+  --xmas-text: #fdf4f5;
+  --xmas-muted: #cfb9be;
+  --xmas-border: rgba(244, 162, 174, 0.22);
+  --xmas-accent: #e05246;
+  --xmas-accent-hover: #c93f34;
+  --xmas-pine: #34d399;
+  --xmas-gold: #fbbf24;
+  --xmas-danger: #ff7b7b;
+  --xmas-danger-bg: rgba(198, 40, 40, 0.22);
+  --xmas-success: #4ade80;
+  --xmas-shadow: 0 24px 60px rgba(0, 0, 0, 0.48);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: "Pyidaungsu", "Noto Sans Myanmar", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  color: var(--xmas-text);
+  background:
+    radial-gradient(circle at 12% 10%, rgba(184, 58, 45, 0.14), transparent 36%),
+    radial-gradient(circle at 88% 12%, rgba(22, 101, 52, 0.13), transparent 34%),
+    radial-gradient(circle at 50% 95%, rgba(217, 119, 6, 0.12), transparent 42%),
+    linear-gradient(155deg, var(--xmas-bg-1), var(--xmas-bg-2));
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+.visually-hidden {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+.xmas-hp-trap {
+  position: absolute;
+  left: -9999px;
+  top: -9999px;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Festive Garland & Gentle Snowflakes */
+.xmas-garland {
+  height: 5px;
+  width: 100%;
+  background: repeating-linear-gradient(
+    90deg,
+    #b83a2d 0 22px,
+    #15803d 22px 44px,
+    #d97706 44px 66px,
+    #e11d48 66px 88px
+  );
+  opacity: 0.9;
+}
+
+.xmas-snow-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 1;
+}
+
+.xmas-flake {
+  position: absolute;
+  top: -2rem;
+  color: rgba(184, 58, 45, 0.22);
+  font-size: 1rem;
+  animation: xmas-fall 13s linear infinite;
+  user-select: none;
+}
+
+html[data-xmas-theme="dark"] .xmas-flake {
+  color: rgba(255, 232, 236, 0.22);
+}
+
+.xmas-flake:nth-child(1) { left: 8%; animation-duration: 12s; animation-delay: 0s; font-size: 0.9rem; }
+.xmas-flake:nth-child(2) { left: 22%; animation-duration: 16s; animation-delay: 2s; font-size: 1.25rem; }
+.xmas-flake:nth-child(3) { left: 38%; animation-duration: 14s; animation-delay: 4s; font-size: 0.85rem; }
+.xmas-flake:nth-child(4) { left: 56%; animation-duration: 11s; animation-delay: 1s; font-size: 1.1rem; }
+.xmas-flake:nth-child(5) { left: 73%; animation-duration: 15s; animation-delay: 3s; font-size: 0.95rem; }
+.xmas-flake:nth-child(6) { left: 89%; animation-duration: 13s; animation-delay: 5s; font-size: 1.2rem; }
+
+@keyframes xmas-fall {
+  0% { transform: translateY(-3vh) rotate(0deg); opacity: 0; }
+  12% { opacity: 0.85; }
+  88% { opacity: 0.7; }
+  100% { transform: translateY(104vh) rotate(320deg); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .xmas-snow-layer { display: none; }
+}
+
+/* Header & Navigation */
+.xmas-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  background: var(--xmas-card);
+  border-bottom: 1px solid var(--xmas-border);
+}
+
+.xmas-topbar-inner {
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 0.7rem 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.xmas-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  text-decoration: none;
+  color: inherit;
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+
+.xmas-brand-badge {
+  width: 2.1rem;
+  height: 2.1rem;
+  border-radius: 0.7rem;
+  background: linear-gradient(135deg, #b83a2d, #e11d48);
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.1rem;
+  box-shadow: 0 6px 16px rgba(184, 58, 45, 0.28);
+}
+
+.xmas-top-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.xmas-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.42rem 0.75rem;
+  min-height: 36px;
+  border-radius: 999px;
+  border: 1px solid var(--xmas-border);
+  background: var(--xmas-card-solid);
+  color: var(--xmas-text);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.2s, transform 0.15s;
+}
+
+.xmas-pill-btn:hover {
+  border-color: var(--xmas-accent);
+  transform: translateY(-1px);
+}
+
+/* Main Shell */
+.xmas-main {
+  position: relative;
+  z-index: 2;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 1.6rem 1rem 3.5rem;
+}
+
+.xmas-card {
+  background: var(--xmas-card);
+  backdrop-filter: blur(22px) saturate(145%);
+  -webkit-backdrop-filter: blur(22px) saturate(145%);
+  border: 1px solid var(--xmas-border);
+  border-radius: 1.75rem;
+  box-shadow: var(--xmas-shadow);
+  padding: 1.5rem;
+}
+
+@media (min-width: 640px) {
+  .xmas-card { padding: 2.25rem; }
+}
+
+/* Hero Banner */
+.xmas-hero {
+  text-align: center;
+  margin-bottom: 1.75rem;
+}
+
+.xmas-status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.3rem 0.85rem;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  background: rgba(21, 128, 61, 0.12);
+  color: var(--xmas-pine);
+  border: 1px solid rgba(21, 128, 61, 0.28);
+  margin-bottom: 0.85rem;
+}
+
+.xmas-status-chip.is-closed {
+  background: rgba(184, 58, 45, 0.12);
+  color: var(--xmas-danger);
+  border-color: rgba(184, 58, 45, 0.3);
+}
+
+.xmas-hero h1 {
+  margin: 0 0 0.55rem;
+  font-size: clamp(1.5rem, 3.8vw, 2.05rem);
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
+.xmas-hero p {
+  margin: 0 auto;
+  max-width: 56ch;
+  color: var(--xmas-muted);
+  font-size: 0.94rem;
+}
+
+/* Security Trust Strip */
+.xmas-trust-strip {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-top: 1.05rem;
+}
+
+.xmas-trust-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.28rem 0.65rem;
+  border-radius: 999px;
+  background: var(--xmas-surface);
+  border: 1px solid var(--xmas-border);
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--xmas-muted);
+}
+
+.xmas-trust-badge i {
+  color: var(--xmas-pine);
+}
+
+/* Form Layout & Accessibility (Modern Web Guidance) */
+.xmas-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.4rem;
+}
+
+.xmas-field {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.32rem;
+}
+
+.xmas-label {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--xmas-text);
+}
+
+.xmas-req {
+  color: var(--xmas-accent);
+  margin-inline-start: 0.18rem;
+}
+
+.xmas-hint {
+  font-size: 0.82rem;
+  color: var(--xmas-muted);
+  margin-bottom: 0.15rem;
+}
+
+.xmas-input,
+.xmas-select,
+.xmas-textarea {
+  font: inherit;
+  font-size: max(1rem, 1em);
+  width: 100%;
+  min-height: 48px;
+  padding: 0.72rem 0.92rem;
+  border-radius: 0.95rem;
+  border: 1.5px solid var(--xmas-border);
+  background: var(--xmas-card-solid);
+  color: var(--xmas-text);
+  transition: border-color 0.2s, box-shadow 0.2s, background-color 0.2s;
+}
+
+.xmas-textarea {
+  min-height: 104px;
+  resize: vertical;
+}
+
+.xmas-input:focus-visible,
+.xmas-select:focus-visible,
+.xmas-textarea:focus-visible,
+.xmas-radio-input:focus-visible + .xmas-radio-card,
+.xmas-submit-btn:focus-visible,
+.xmas-pill-btn:focus-visible {
+  outline: 3px solid #0b57d0;
+  outline-offset: 2px;
+}
+
+/* Defer validation styling strictly until interaction */
+.xmas-input:is(:user-invalid, .user-invalid-fallback),
+.xmas-select:is(:user-invalid, .user-invalid-fallback),
+.xmas-textarea:is(:user-invalid, .user-invalid-fallback) {
+  border-color: var(--xmas-danger);
+  background-color: var(--xmas-danger-bg);
+}
+
+.xmas-input:is(:user-valid, .user-valid-fallback),
+.xmas-select:is(:user-valid, .user-valid-fallback) {
+  border-color: var(--xmas-success);
+}
+
+.xmas-error-msg {
+  display: none;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--xmas-danger);
+  margin-top: 0.2rem;
+}
+
+:is(.xmas-input, .xmas-select, .xmas-textarea):is(:user-invalid, .user-invalid-fallback) ~ .xmas-error-msg,
+.xmas-fieldset.is-invalid .xmas-error-msg {
+  display: block;
+}
+
+/* Fieldset + Radio Grid for 5 Gender Options */
+.xmas-fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+
+.xmas-legend {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--xmas-text);
+  padding: 0;
+  margin-bottom: 0.35rem;
+}
+
+.xmas-radio-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 0.55rem;
+  margin-top: 0.35rem;
+}
+
+.xmas-radio-option {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.xmas-radio-input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+}
+
+.xmas-radio-card {
+  width: 100%;
+  min-height: 48px;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.65rem 0.85rem;
+  border-radius: 0.95rem;
+  border: 1.5px solid var(--xmas-border);
+  background: var(--xmas-card-solid);
+  color: var(--xmas-text);
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.2s, background-color 0.2s, transform 0.15s;
+}
+
+.xmas-radio-card::before {
+  content: "";
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+  border: 2px solid #767676;
+  flex-shrink: 0;
+  transition: border-color 0.2s, background-color 0.2s;
+}
+
+.xmas-radio-input:checked + .xmas-radio-card {
+  border-color: var(--xmas-accent);
+  background: rgba(184, 58, 45, 0.08);
+  color: var(--xmas-accent);
+}
+
+.xmas-radio-input:checked + .xmas-radio-card::before {
+  border-color: var(--xmas-accent);
+  background: radial-gradient(circle, var(--xmas-accent) 45%, transparent 52%);
+}
+
+@media (pointer: coarse) {
+  .xmas-input,
+  .xmas-select,
+  .xmas-radio-card,
+  .xmas-submit-btn {
+    min-height: 52px;
+  }
+}
+
+.xmas-char-count {
+  text-align: right;
+  font-size: 0.76rem;
+  color: var(--xmas-muted);
+}
+
+/* Primary Submit Button */
+.xmas-submit-btn {
+  width: 100%;
+  min-height: 52px;
+  border: 0;
+  border-radius: 1rem;
+  padding: 0.9rem 1.4rem;
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 700;
+  color: #ffffff;
+  background: linear-gradient(135deg, #b83a2d, #d9384a);
+  box-shadow: 0 12px 26px rgba(184, 58, 45, 0.32);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  transition: transform 0.15s, opacity 0.2s, filter 0.2s;
+}
+
+.xmas-submit-btn:hover:not(:disabled) {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+
+.xmas-submit-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+/* Alerts & Result States */
+.xmas-alert {
+  padding: 0.95rem 1.1rem;
+  border-radius: 1rem;
+  border: 1.5px solid rgba(198, 40, 40, 0.35);
+  background: var(--xmas-danger-bg);
+  color: var(--xmas-danger);
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.xmas-receipt {
+  text-align: center;
+  padding: 1.6rem 1rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.85rem;
+}
+
+.xmas-receipt-icon {
+  width: 4.25rem;
+  height: 4.25rem;
+  border-radius: 1.25rem;
+  background: rgba(21, 128, 61, 0.14);
+  color: var(--xmas-pine);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 2.1rem;
+}
+
+.xmas-receipt-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 1.28rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  padding: 0.65rem 1.15rem;
+  border-radius: 0.95rem;
+  background: var(--xmas-surface);
+  border: 1.5px dashed var(--xmas-accent);
+  color: var(--xmas-accent);
+  user-select: all;
+}
+
+.xmas-footer-note {
+  margin-top: 1.5rem;
+  text-align: center;
+  font-size: 0.78rem;
+  color: var(--xmas-muted);
+}
+
+.is-hidden {
+  display: none !important;
+}
